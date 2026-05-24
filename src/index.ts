@@ -56,9 +56,9 @@ export default {
 
     registerHandlers(bot, config, db, agreemod);
 
-    // Проверка webhook secret
-    const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
-    if (secret !== config.webhookSecret) {
+    // Проверка webhook secret (timing-safe сравнение)
+    const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
+    if (!(await timingSafeEqual(secret, config.webhookSecret))) {
       return new Response('Forbidden', { status: 403 });
     }
 
@@ -67,3 +67,16 @@ export default {
     return handleUpdate(request);
   },
 };
+
+/**
+ * Константное по времени сравнение строк через SHA-256 + timingSafeEqual.
+ * Исключает timing side-channel при сравнении webhook secret.
+ */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ]);
+  return crypto.subtle.timingSafeEqual(hashA, hashB);
+}

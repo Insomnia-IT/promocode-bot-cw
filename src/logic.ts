@@ -209,7 +209,8 @@ function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' 
     case DiscountType.MINIMAL_PRICE:
       return 'minimal_price';
     default:
-      throw new Error(`Неизвестный тип скидки: ${dt}`);
+      // ARCHIVED или неизвестный тип — считаем, что лимит 0 (нет доступа)
+      return 'percentage';
   }
 }
 

@@ -219,6 +219,63 @@ describe('issueCode', () => {
 });
 
 // ============================================================================
+// parseXlsx
+// ============================================================================
+
+describe('parseXlsx', () => {
+  it('парсит sample.xlsx', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const fs = await import('node:fs');
+    const buffer = fs.readFileSync('tests/sample.xlsx').buffer;
+    const result = await parseXlsx(buffer);
+    expect(result).toHaveLength(5);
+    expect(result[0]!.code).toBe('Я НИЩЕБРОД');
+    expect(result[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
+    expect(result[0]!.amount).toBe(400);
+    expect(result[4]!.code).toBe('SECRET_CODE');
+    expect(result[4]!.type).toBe(DiscountType.MINIMAL_PRICE);
+  });
+
+  it('обрабатывает пустой файл без ошибок', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    // XLSX требует хотя бы один лист
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const result = await parseXlsx(buf.buffer);
+    expect(result).toEqual([]);
+  });
+});
+
+// ============================================================================
+// parseCsv — краевые случаи
+// ============================================================================
+
+describe('parseCsv edge cases extended', () => {
+  it('обрабатывает trailing comma в конце строки', async () => {
+    const { parseCsv } = await import('../../src/logic');
+    const result = parseCsv('CODE1,800,percentage,');
+    expect(result).toHaveLength(1);
+    expect(result[0]!.code).toBe('CODE1');
+  });
+
+  it('пропускает пустые строки между данными', async () => {
+    const { parseCsv } = await import('../../src/logic');
+    const result = parseCsv('CODE1,800,first_wave_price\n\nCODE2,20,percentage');
+    expect(result).toHaveLength(2);
+  });
+
+  it('игнорирует лишние пробелы вокруг значений', async () => {
+    const { parseCsv } = await import('../../src/logic');
+    const result = parseCsv('  CODE1 , 800 , percentage  ');
+    expect(result).toHaveLength(1);
+    expect(result[0]!.code).toBe('CODE1');
+    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+  });
+});
+
+// ============================================================================
 // loadPromocodes
 // ============================================================================
 

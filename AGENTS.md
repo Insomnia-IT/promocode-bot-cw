@@ -336,7 +336,7 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 ### 9.6 Выдача промокода
 
 1. `canClaim()` — проверка лимитов
-2. `db.getFreeCode(type, year)` — поиск свободного
+2. `db.getFreeCode(type)` — поиск свободного
 3. `db.claimCode()` — атомарно: UPDATE code + INSERT log_code_usage
 4. Ответ: `TEXTS.codeIssued(code)`
 
