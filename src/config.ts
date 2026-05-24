@@ -40,13 +40,7 @@ export interface AppConfig extends AppPublicConfig {
 /**
  * Все обязательные секреты.
  */
-const REQUIRED_SECRETS = [
-  'BOT_TOKEN',
-  'WEBHOOK_SECRET',
-  'AGREEMOD_URL',
-  'AGREEMOD_LOGIN',
-  'AGREEMOD_PASSWORD',
-] as const;
+const REQUIRED_SECRETS = ['BOT_TOKEN'] as const;
 
 /**
  * Загружает конфигурацию из секретов env и публичного appConfig.
@@ -72,11 +66,11 @@ export function loadConfig(
   return {
     ...appConfig,
     botToken: env.BOT_TOKEN!,
-    webhookSecret: env.WEBHOOK_SECRET!,
+    webhookSecret: env.WEBHOOK_SECRET ?? '',
     admins,
-    agreemodUrl: env.AGREEMOD_URL!,
-    agreemodLogin: env.AGREEMOD_LOGIN!,
-    agreemodPassword: env.AGREEMOD_PASSWORD!,
+    agreemodUrl: env.AGREEMOD_URL ?? '',
+    agreemodLogin: env.AGREEMOD_LOGIN ?? '',
+    agreemodPassword: env.AGREEMOD_PASSWORD ?? '',
     orgList: hardcodedLists.orgList,
     hrList: hardcodedLists.hrList,
     volunteerList: hardcodedLists.volunteerList,

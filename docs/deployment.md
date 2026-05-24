@@ -47,26 +47,50 @@ npx wrangler d1 create promocode-bot-db-production
 Секреты хранятся зашифрованными в Cloudflare и загружаются ОДИН раз на окружение.
 При обновлении секрета — повторная команда, передеплой не нужен.
 
+**Обязательный секрет:**
+
 ```bash
-# Staging
 npx wrangler secret put --env staging BOT_TOKEN
+```
+
+**Опциональные секреты** (рекомендуются для продакшена):
+
+```bash
 npx wrangler secret put --env staging WEBHOOK_SECRET
 npx wrangler secret put --env staging AGREEMOD_URL
 npx wrangler secret put --env staging AGREEMOD_LOGIN
 npx wrangler secret put --env staging AGREEMOD_PASSWORD
 ```
 
-| Секрет | Описание | Как получить |
-|---|---|---|
-| `BOT_TOKEN` | Токен бота | `@BotFather` → `/mybots` → API Token |
-| `WEBHOOK_SECRET` | Защита webhook | `openssl rand -hex 32` |
-| `AGREEMOD_URL` | URL Agreemod API | Для staging: `http://agreemod-dev.insomniafest.ru/api/v1/contacts/search` |
-| `AGREEMOD_LOGIN` | Логин Agreemod | Выдаётся администратором Agreemod |
-| `AGREEMOD_PASSWORD` | Пароль Agreemod | Выдаётся администратором Agreemod |
+| Секрет | Обязательный? | Описание | Как получить |
+|---|---|---|---|
+| `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
+| `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
+| `AGREEMOD_URL` | Нет | URL Agreemod API | Если не задан — бот работает только через hardcoded-списки |
+| `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
+| `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
 
 > **`.dev.vars` нужен только для локальной разработки (`wrangler dev`).**
 > Если вы только деплоите и не запускаете бота локально — пропустите этот шаг.
 > Шаблон: `.dev.vars.example`.
+
+### Миграция с vars на secrets (при обновлении со старой версии)
+
+Если при попытке `wrangler secret put` возникает ошибка **«Binding name already in use»** — это значит, что предыдущий деплой создал переменную `BOT_TOKEN` как обычную `vars`, и секрет с тем же именем создать нельзя.
+
+```bash
+# 1. Удалить staging-воркер (сбросит старые vars)
+npx wrangler delete promocode-bot-staging --env staging
+
+# 2. Загрузить секреты на чистый Worker
+npx wrangler secret put --env staging BOT_TOKEN
+
+# 3. Задеплоить (создаст Worker заново с новой конфигурацией)
+npm run deploy:staging
+```
+
+> При удалении Worker теряется только конфигурация vars. База данных D1, секреты
+> и другие ресурсы НЕ затрагиваются.
 
 ### 4. Создать hardcoded-списки
 

@@ -20,7 +20,7 @@ import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
 import volunteerListRaw from '../hardcoded/hardcoded_volunteer.txt' with { type: 'text' };
 
 // Публичная конфигурация приложения (лимиты, кнопки, настройки)
-import appConfigJson from '../app.config.json' with { type: 'json' };
+import appConfigJson from '../app.config.jsonc' with { type: 'json' };
 
 /** Парсит многострочный raw-текст никнеймов в массив */
 function parseHardcodedList(raw: string): string[] {
