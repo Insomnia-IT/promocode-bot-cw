@@ -147,3 +147,20 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ## Развёртывание
 
 См. [docs/deployment.md](docs/deployment.md).
+
+## Интеграционные тесты с Agreemod API
+
+Проект содержит интеграционные тесты (`tests/integration/agreemod.test.ts`),
+которые проверяют контракт Agreemod API. Тесты по умолчанию пропущены.
+
+### Запуск
+
+```bash
+AGREEMOD_TEST_USER=telegram_username AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+```
+
+Если Agreemod API сломан — тесты красные (это мониторинг).
+Когда API починят — тесты станут зелёными.
+
+`AGREEMOD_TEST_USER` — любой Telegram-никнейм пользователя, существующего в базе Agreemod.
+Без этой переменной тесты пропускаются.
