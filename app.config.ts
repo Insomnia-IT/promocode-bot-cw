@@ -9,8 +9,8 @@
 import type { AppPublicConfig } from './src/config';
 
 const appConfig: AppPublicConfig = {
-  /** Интервал антиспама в секундах */
-  requestLimitSeconds: 0.1,
+  /** Интервал антиспама в секундах (защита от двойного нажатия кнопок) */
+  requestLimitSeconds: 0.5,
 
   /**
    * Идентификация HR-волонтёра в Agreemod API.

@@ -16,7 +16,16 @@ import {
 } from './logic';
 import type { AgreemodClient } from './agreemod';
 
-/** Anti-spam: in-memory Map (сбрасывается при холодном старте Worker) */
+/**
+ * Anti-spam: in-memory Map (сбрасывается при холодном старте Worker).
+ *
+ * SAFETY: окно 0.5с безопасно для module-level Map, потому что два запроса от
+ * одного пользователя с таким интервалом всегда попадают в один изолят Worker.
+ * Cloudflare не убивает и не пересоздаёт изоляты быстрее чем за секунды.
+ *
+ * Назначение: защита от случайного двойного нажатия кнопок, не от DDoS.
+ * Очистка записей старше 10 секунд предотвращает утечку памяти.
+ */
 const lastRequestTime = new Map<number, number>();
 
 /**
