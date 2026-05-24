@@ -190,6 +190,19 @@ describe('authenticateUser', () => {
     const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
     expect(result.person!.role).toBe('hr');
   });
+
+  it('отказывает если Agreemod вернул пользователя с неизвестной ролью', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test', nickname: 'test', lastname: '', name: 'Medic',
+        telegram: null, email: null, second_email: null, phone_number: null,
+        role: 'медик', volunteer: ['медик'], organize: [],
+      }),
+    } as unknown as AgreemodClient;
+    const result = await authenticateUser('medic', 'Medic', 1, cfg, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBeDefined();
+  });
 });
 
 // ============================================================================
