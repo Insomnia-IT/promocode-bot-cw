@@ -13,13 +13,14 @@ Hardcoded-списки никнеймов хранятся в `.txt` файла�
 
 ## Первичная настройка
 
-### 1. Создать D1 базу
+### 1. Создать базы данных D1
 
 ```bash
-npx wrangler d1 create promocode-bot-db
+npx wrangler d1 create promocode-bot-db-staging
+npx wrangler d1 create promocode-bot-db-production
 ```
 
-Сохранить `database_id`.
+Сохранить оба `database_id`.
 
 ### 2. Настроить wrangler.toml
 
@@ -27,12 +28,17 @@ npx wrangler d1 create promocode-bot-db
 cp wrangler.toml.example wrangler.toml
 ```
 
-Заполнить секреты:
-- `BOT_TOKEN` — токен из @BotFather
+Вставить полученные `database_id` в `[[env.staging.d1_databases]].database_id`
+и `[[env.production.d1_databases]].database_id`.
+
+Заполнить секреты в `[env.staging.vars]`:
+- `BOT_TOKEN` — токен staging-бота из @BotFather
 - `WEBHOOK_SECRET` — случайная строка
 - `ADMINS` — JSON-массив никнеймов
 - `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD`
 - `HR_ROLE_NAMES` / `HR_DIRECTION_UUID`
+
+Аналогично для `[env.production.vars]` (отдельный бот, отдельная база D1, production URL Agreemod).
 
 ### 3. Создать hardcoded-списки
 

@@ -1,58 +1,87 @@
-# ─── Шаблон конфигурации wrangler.toml ───
+# ─── Шаблон конфигурации ───
 # Скопируйте в wrangler.toml и заполните значения.
 # wrangler.toml содержит чувствительные данные и НЕ коммитится в git.
 #
-# cp wrangler.toml.example wrangler.toml
+#   cp wrangler.toml.example wrangler.toml
+#
+# Создание баз D1:
+#   npx wrangler d1 create promocode-bot-db-staging
+#   npx wrangler d1 create promocode-bot-db-production
+# Полученные database_id вставить ниже.
 
 name = "promocode-bot"
 main = "src/index.ts"
 compatibility_date = "2025-05-24"
 
-# --- D1 база данных ---
-# Создаётся: npx wrangler d1 create promocode-bot-db
-# Полученный database_id вставить ниже
-[[d1_databases]]
-binding = "DB"
-database_name = "promocode-bot-db"
-database_id = ""             # ← заменить на реальный ID из вывода wrangler
+# ─── Staging ───
+[env.staging]
+name = "promocode-bot-staging"
 
-# --- Переменные окружения ---
-[vars]
-# === Секреты (заполнить реальными значениями) ===
-BOT_TOKEN = ""               # токен из @BotFather
-WEBHOOK_SECRET = ""           # случайная строка (openssl rand -hex 32)
-ADMINS = "[]"                 # JSON-массив никнеймов: ["@admin1"]
-AGREEMOD_LOGIN = ""           # логин Agreemod API
-AGREEMOD_PASSWORD = ""        # пароль Agreemod API
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "promocode-bot-db-staging"
+database_id = ""              # ← заменить на реальный ID
+
+[env.staging.vars]
+# === Секреты ===
+BOT_TOKEN = ""                # токен staging-бота из @BotFather
+WEBHOOK_SECRET = ""            # случайная строка (openssl rand -hex 32)
+ADMINS = "[]"                  # JSON-массив: ["@admin1"]
+AGREEMOD_LOGIN = ""            # логин Agreemod API
+AGREEMOD_PASSWORD = ""         # пароль Agreemod API
 
 # === Настройки ===
 CURRENT_YEAR = "2026"
 REQUEST_LIMIT_SECONDS = "0.1"
-
-# === Agreemod API ===
 AGREEMOD_URL = "http://agreemod-dev.insomniafest.ru/api/v1/contacts/search"
 
 # Идентификация HR-волонтёра в Agreemod API (опционально)
-# v2: названия ролей через запятую (из participation_role.name в базе Agreemod)
+# v2: названия ролей через запятую
 HR_ROLE_NAMES = ""
-# v1: UUID направления HR_SERVICE (опционально, для обратной совместимости)
-# Значение из оригинального бота:
+# v1: UUID направления (из оригинального бота)
 HR_DIRECTION_UUID = "25cbe86e-2a0f-4685-b0b1-b8d496d96923"
 
-# === Лимиты (JSON) ===
+# === Лимиты ===
 # -1 = безлимит, 0 = нет доступа, N = лимит
 LIMITS_ORG       = '{"total": -1, "percentage": -1, "first_wave_price": -1, "minimal_price": -1}'
 LIMITS_HR        = '{"total": -1, "percentage": -1, "first_wave_price": 0, "minimal_price": 0}'
 LIMITS_VOLUNTEER = '{"total": 5, "percentage": 3, "first_wave_price": 0, "minimal_price": 0}'
 
-# === Тексты кнопок скидок ===
+# === Кнопки скидок ===
 DISCOUNT_PERCENTAGE_BUTTON       = "20%"
 DISCOUNT_FIRST_WAVE_PRICE_BUTTON = "Цена первой волны"
 DISCOUNT_MINIMAL_PRICE_BUTTON    = "Минимальная цена"
 
-# --- Окружения ---
-[env.staging]
-name = "promocode-bot-staging"
-
+# ─── Production ───
 [env.production]
 name = "promocode-bot-production"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "promocode-bot-db-production"
+database_id = ""               # ← заменить на реальный ID
+
+[env.production.vars]
+# === Секреты ===
+BOT_TOKEN = ""                 # токен production-бота из @BotFather
+WEBHOOK_SECRET = ""
+ADMINS = "[]"
+AGREEMOD_URL = ""              # production URL Agreemod API
+AGREEMOD_LOGIN = ""
+AGREEMOD_PASSWORD = ""
+
+# === Настройки ===
+CURRENT_YEAR = "2026"
+REQUEST_LIMIT_SECONDS = "0.1"
+HR_ROLE_NAMES = ""
+HR_DIRECTION_UUID = ""
+
+# === Лимиты ===
+LIMITS_ORG       = '{"total": -1, "percentage": -1, "first_wave_price": -1, "minimal_price": -1}'
+LIMITS_HR        = '{"total": -1, "percentage": -1, "first_wave_price": 0, "minimal_price": 0}'
+LIMITS_VOLUNTEER = '{"total": 5, "percentage": 3, "first_wave_price": 0, "minimal_price": 0}'
+
+# === Кнопки скидок ===
+DISCOUNT_PERCENTAGE_BUTTON       = "20%"
+DISCOUNT_FIRST_WAVE_PRICE_BUTTON = "Цена первой волны"
+DISCOUNT_MINIMAL_PRICE_BUTTON    = "Минимальная цена"

@@ -87,13 +87,14 @@ cd promocode_bot_cw
 npm install
 ```
 
-### 2. Создать базу данных D1
+### 2. Создать базы данных D1
 
 ```bash
-npx wrangler d1 create promocode-bot-db
+npx wrangler d1 create promocode-bot-db-staging
+npx wrangler d1 create promocode-bot-db-production
 ```
 
-Скопировать полученный `database_id` в `wrangler.toml`.
+Скопировать полученные `database_id` в `wrangler.toml`.
 
 ### 3. Настроить wrangler.toml
 

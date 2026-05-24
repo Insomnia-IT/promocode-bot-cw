@@ -29,11 +29,11 @@ npm install
    - Hardcoded-списки никнеймов — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
      заполнить никнеймами; вшиваются в бандл при деплое)
 
-2. Создать базу D1:
+2. Создать базу D1 для разработки:
    ```bash
-   npx wrangler d1 create promocode-bot-db
+   npx wrangler d1 create promocode-bot-db-staging
    ```
-   Вставить полученный `database_id` в `wrangler.toml` → `[[d1_databases]].database_id`.
+   Вставить полученный `database_id` в `wrangler.toml` → `[[env.staging.d1_databases]].database_id`.
 
 ### Локальный запуск
 
