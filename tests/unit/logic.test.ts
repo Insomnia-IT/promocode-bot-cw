@@ -69,7 +69,7 @@ describe('roleFromAgreemod', () => {
 });
 
 describe('roleFromHardcoded', () => {
-  const orgList = ['alice'];
+  const orgList = ['alice', 'diana'];
   const hrList = ['bob', 'diana'];
   const volList = ['charlie'];
 
