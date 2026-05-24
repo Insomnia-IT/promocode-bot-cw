@@ -23,9 +23,6 @@ const REQUIRED_VARS = [
   'DISCOUNT_PERCENTAGE_BUTTON',
   'DISCOUNT_FIRST_WAVE_PRICE_BUTTON',
   'DISCOUNT_MINIMAL_PRICE_BUTTON',
-  'HARDCODED_ORG_LIST',
-  'HARDCODED_HR_LIST',
-  'HARDCODED_VOLUNTEER_LIST',
 ] as const;
 
 /**
@@ -85,7 +82,10 @@ export interface AppConfig {
  * Загружает конфигурацию из env (wrangler vars).
  * Выбрасывает ошибку если какая-то переменная отсутствует или некорректна.
  */
-export function loadConfig(env: Record<string, string | undefined>): AppConfig {
+export function loadConfig(
+  env: Record<string, string | undefined>,
+  hardcodedLists?: { orgList: string[]; hrList: string[]; volunteerList: string[] }
+): AppConfig {
   for (const key of REQUIRED_VARS) {
     if (env[key] === undefined) {
       throw new Error(`Отсутствует обязательная переменная окружения: ${key}`);
@@ -131,9 +131,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
   const hrDirectionUuid = (env.HR_DIRECTION_UUID ?? '').trim();
 
-  const orgList = parseNicknameList(env.HARDCODED_ORG_LIST!);
-  const hrList = parseNicknameList(env.HARDCODED_HR_LIST!);
-  const volunteerList = parseNicknameList(env.HARDCODED_VOLUNTEER_LIST!);
+  const orgList = hardcodedLists?.orgList ?? [];
+  const hrList = hardcodedLists?.hrList ?? [];
+  const volunteerList = hardcodedLists?.volunteerList ?? [];
 
   return {
     botToken: env.BOT_TOKEN!,

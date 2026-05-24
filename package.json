@@ -5,9 +5,10 @@
   "description": "Telegram-бот для выдачи промокодов волонтёрам и организаторам фестиваля (Cloudflare Workers edition)",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy:staging": "wrangler deploy --env staging",
-    "deploy:production": "wrangler deploy --env production",
+    "dev": "node scripts/ensure-txt.mjs && wrangler dev",
+    "deploy": "node scripts/ensure-txt.mjs && wrangler deploy",
+    "deploy:staging": "node scripts/ensure-txt.mjs && wrangler deploy --env staging",
+    "deploy:production": "node scripts/ensure-txt.mjs && wrangler deploy --env production",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

@@ -8,8 +8,25 @@ import { registerHandlers } from './handlers';
  * Точка входа Cloudflare Worker.
  *
  * Инициализирует бота, базу данных, конфигурацию,
- * загружает hardcoded-списки и настраивает webhook.
+ * загружает hardcoded-списки из .txt файлов (вшиваются в бандл при сборке)
+ * и настраивает webhook.
  */
+
+// Hardcoded-списки никнеймов — вшиваются в JS-бандл wrangler/esbuild при сборке.
+// Файлы .txt находятся в .gitignore (чувствительные данные).
+// Перед деплоем скопируйте .txt.template → .txt и заполните никнеймами.
+import orgListRaw from '../hardcoded/hardcoded_org.txt' with { type: 'text' };
+import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
+import volunteerListRaw from '../hardcoded/hardcoded_volunteer.txt' with { type: 'text' };
+
+/** Парсит многострочный raw-текст никнеймов в массив */
+function parseHardcodedList(raw: string): string[] {
+  return raw
+    .split('\n')
+    .map((line) => line.trim().replace(/^@/, ''))
+    .filter((line) => line.length > 0)
+    .map((line) => line.toLowerCase());
+}
 
 export default {
   async fetch(
@@ -17,8 +34,11 @@ export default {
     env: Record<string, string | undefined>,
     ctx: ExecutionContext
   ): Promise<Response> {
-    // Инициализация (ленивая, выполняется раз в жизни Worker)
-    const config = loadConfig(env);
+    const config = loadConfig(env, {
+      orgList: parseHardcodedList(orgListRaw),
+      hrList: parseHardcodedList(hrListRaw),
+      volunteerList: parseHardcodedList(volunteerListRaw),
+    });
 
     const db = new Database(env.DB as unknown as D1Database);
     await db.init();

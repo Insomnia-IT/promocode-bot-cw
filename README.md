@@ -106,17 +106,24 @@ WEBHOOK_SECRET = "random-secret-string"
 ADMINS = '["@admin1", "@admin2"]'
 AGREEMOD_LOGIN = "login"
 AGREEMOD_PASSWORD = "password"
-# Hardcoded-списки никнеймов (по одному на строку, формат см. hardcoded/*.txt.template)
-HARDCODED_ORG_LIST = "@org1\n@org2"
-HARDCODED_HR_LIST = "@hr1\n@hr2"
-HARDCODED_VOLUNTEER_LIST = "@vol1\n@vol2"
 # Идентификация HR-волонтёра в Agreemod (одна из переменных, опционально)
 HR_ROLE_NAMES = "HR-волонтёр,hr_volunteer"
 # HR_DIRECTION_UUID = "25cbe86e-2a0f-4685-b0b1-b8d496d96923"
 ```
 
-> **Внимание:** `wrangler.toml` содержит чувствительные данные (токены, креды API,
-> списки никнеймов). Не публикуйте заполненный `wrangler.toml` в открытых репозиториях.
+### 4. Создать hardcoded-списки
+
+```bash
+cp hardcoded/hardcoded_org.txt.template hardcoded/hardcoded_org.txt
+cp hardcoded/hardcoded_hr.txt.template hardcoded/hardcoded_hr.txt
+cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
+```
+
+Отредактировать `.txt` файлы — добавить никнеймы (по одному на строку).
+Файлы находятся в `.gitignore` и не коммитятся.
+
+> **Внимание:** `wrangler.toml` содержит токены и креды API, `.txt` файлы — списки
+> никнеймов. Не публикуйте заполненные файлы в открытых репозиториях.
 
 ### 4. Деплой (staging)
 

@@ -21,9 +21,6 @@ describe('loadConfig', () => {
     DISCOUNT_PERCENTAGE_BUTTON: '20%',
     DISCOUNT_FIRST_WAVE_PRICE_BUTTON: 'Цена первой волны',
     DISCOUNT_MINIMAL_PRICE_BUTTON: 'Минимальная цена',
-    HARDCODED_ORG_LIST: '',
-    HARDCODED_HR_LIST: '',
-    HARDCODED_VOLUNTEER_LIST: '',
     HR_ROLE_NAMES: '',
     HR_DIRECTION_UUID: '',
   };

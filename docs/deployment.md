@@ -2,7 +2,8 @@
 
 ## Обзор
 
-Promocode Bot разворачивается на Cloudflare Workers через Cloudflare Dashboard.
+Promocode Bot разворачивается на Cloudflare Workers одной командой.
+Hardcoded-списки никнеймов хранятся в `.txt` файлах (вшиваются в бандл при деплое).
 
 Два окружения:
 - **staging** — `promocode-bot-staging` (авто-деплой из ветки `dev`)
@@ -24,26 +25,44 @@ npx wrangler d1 create promocode-bot-db
 
 Вставить полученный `database_id` в `[[d1_databases]].database_id`.
 
-Заполнить все переменные в `[vars]`:
+Заполнить переменные в `[vars]`:
 - `BOT_TOKEN` — токен из @BotFather
 - `WEBHOOK_SECRET` — случайная строка
 - `ADMINS` — JSON-массив никнеймов
 - `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD`
-- `HARDCODED_ORG_LIST`, `HARDCODED_HR_LIST`, `HARDCODED_VOLUNTEER_LIST`
+- `HR_ROLE_NAMES` / `HR_DIRECTION_UUID`
 
-### 3. Деплой staging
+### 3. Создать hardcoded-списки
 
 ```bash
-npx wrangler deploy --env staging
+cp hardcoded/hardcoded_org.txt.template hardcoded/hardcoded_org.txt
+cp hardcoded/hardcoded_hr.txt.template hardcoded/hardcoded_hr.txt
+cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 ```
 
-### 4. Установить webhook для staging
+Отредактировать `.txt` файлы — добавить никнеймы (по одному на строку, с @ или без).
+Файлы `.txt` находятся в `.gitignore` (чувствительные данные) и не коммитятся.
+
+### 4. Деплой
+
+```bash
+npm run deploy:staging
+```
+
+Скрипт автоматически проверит существование `.txt` файлов (создаст пустые если отсутствуют)
+и выполнит `wrangler deploy --env staging`.
+
+**В отличие от старого бота:** hardcoded-списки хранятся в `.txt` файлах (а не в `wrangler.toml`).
+Файлы вшиваются в JS-бандл при сборке wrangler/esbuild.
+Размер списка ограничен размером бандла Worker (1 МБ free / 10 МБ paid).
+
+### 5. Установить webhook
 
 ```bash
 curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{WORKERS_SUBDOMAIN}.workers.dev&secret_token={WEBHOOK_SECRET}"
 ```
 
-### 5. Проверить работу
+### 6. Проверить работу
 
 Отправить `/start` боту в Telegram.
 
@@ -62,6 +81,7 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 
 - Ветка: `dev`
 - Автоматический деплой при push
+- Build command: `npm install && npm run deploy`
 - Не требует подтверждения
 
 ### Production (ручной деплой)
@@ -75,33 +95,28 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 1. `npm test` — все тесты зелёные
 2. `npm run test:coverage` — покрытие ≥ 80%
 3. `npm run typecheck && npm run lint` — статический анализ чист
+4. Проверить, что `hardcoded/*.txt` заполнены реальными никнеймами
 
 ---
 
-## Обновление конфигурации
+## Обновление hardcoded-списков
 
-### Hardcoded-списки никнеймов
+Списки хранятся в `hardcoded/*.txt` файлах. Формат — см. шаблоны `hardcoded/*.txt.template`.
 
-Списки хранятся в `wrangler.toml` в переменных `HARDCODED_ORG_LIST`, `HARDCODED_HR_LIST`,
-`HARDCODED_VOLUNTEER_LIST`. Никнеймы указываются по одному на строку, с `@` или без.
+Для обновления:
+1. Отредактировать нужные `.txt` файлы
+2. Выполнить `npm run deploy:staging` (или `npm run deploy:production`)
 
-Формат списков — см. шаблоны `hardcoded/*.txt.template` в репозитории.
+Списки вшиваются в JS-бандл при сборке wrangler. Одна команда — сборка + деплой.
+Точно как в старом боте: поправил `.txt` → деплой → готово.
 
-Для обновления списков:
-1. Отредактировать нужную переменную в `wrangler.toml`
-2. Закоммитить изменения
-3. Выполнить `npx wrangler deploy --env staging` (или production)
+## Настройка HR-волонтёров в Agreemod API
 
-Списки вшиваются в бандл Worker при деплое. **Размер списка ограничен только размером бандла (1 МБ free / 10 МБ paid).**
-
-### Настройка HR-волонтёров в Agreemod API
-
-Для идентификации HR-волонтёров через Agreemod API используйте переменные:
+Для идентификации HR-волонтёров через Agreemod API используйте переменные в `wrangler.toml`:
 - `HR_ROLE_NAMES` — названия ролей через запятую (для Agreemod v2)
 - `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
 
-Достаточно заполнить одну из них. Обе переменные опциональны — если не заданы,
-HR-волонтёры классифицируются как обычные волонтёры.
+Достаточно заполнить одну из них. Обе опциональны — без них HR-волонтёры не распознаются через API.
 
 ---
 
