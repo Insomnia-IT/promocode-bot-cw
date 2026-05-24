@@ -42,57 +42,33 @@ npx wrangler d1 create promocode-bot-db-production
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
-### 3. Загрузить секреты в Cloudflare
+### 3. Настроить секреты
 
-Секреты хранятся зашифрованными в Cloudflare и загружаются ОДИН раз на окружение.
-При обновлении секрета — повторная команда, передеплой не нужен.
-
-**Обязательные секреты:**
+Секреты хранятся в `.vars` файлах (по одному на окружение) и загружаются
+вместе с кодом при деплое через флаг `--secrets-file`.
 
 ```bash
-npx wrangler secret put --env staging BOT_TOKEN
-npx wrangler secret put --env staging ADMINS
+cp .stage.vars.example .stage.vars
+vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 ```
 
-**Опциональные секреты** (рекомендуются для продакшена):
-
-```bash
-npx wrangler secret put --env staging WEBHOOK_SECRET
-npx wrangler secret put --env staging AGREEMOD_URL
-npx wrangler secret put --env staging AGREEMOD_LOGIN
-npx wrangler secret put --env staging AGREEMOD_PASSWORD
-```
+Файлы .vars находятся в `.gitignore` и не коммитятся. Шаблоны `.vars.example`
+коммитятся с пустыми значениями и описанием полей.
 
 | Секрет | Обязательный? | Описание | Как получить |
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
-| `AGREEMOD_URL` | Нет | URL Agreemod API | Если не задан — бот работает только через hardcoded-списки |
+| `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — fallback на hardcoded-списки |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
 
-> **`.dev.vars` нужен только для локальной разработки (`wrangler dev`).**
-> Если вы только деплоите и не запускаете бота локально — пропустите этот шаг.
-> Шаблон: `.dev.vars.example`.
-
-### Миграция с vars на secrets (при обновлении со старой версии)
-
-Если при попытке `wrangler secret put` возникает ошибка **«Binding name already in use»** — это значит, что предыдущий деплой создал переменную `BOT_TOKEN` как обычную `vars`, и секрет с тем же именем создать нельзя.
-
-```bash
-# 1. Удалить staging-воркер (сбросит старые vars)
-npx wrangler delete promocode-bot-staging --env staging
-
-# 2. Загрузить секреты на чистый Worker
-npx wrangler secret put --env staging BOT_TOKEN
-
-# 3. Задеплоить (создаст Worker заново с новой конфигурацией)
-npm run deploy:staging
-```
-
-> При удалении Worker теряется только конфигурация vars. База данных D1, секреты
-> и другие ресурсы НЕ затрагиваются.
+> **Переход на `wrangler secret put` в будущем:**
+> Если захотите хранить секреты на сервере Cloudflare (не в файлах),
+> выполните `npx wrangler secret put --env staging BOT_TOKEN` и т.д.
+> для каждого секрета, затем уберите `--secrets-file` из скриптов в `package.json`.
+> Никаких изменений кода не требуется.
 
 ### 4. Создать hardcoded-списки
 

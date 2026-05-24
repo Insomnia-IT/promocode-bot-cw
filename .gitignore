@@ -12,5 +12,8 @@ hardcoded/*.txt
 # Локальные секреты для разработки (шаблон .dev.vars.example публикуется)
 .dev.vars
 .env
+# Секреты для деплоя (шаблоны .stage.vars.example / .prod.vars.example публикуются)
+.stage.vars
+.prod.vars
 # Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml

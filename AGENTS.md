@@ -42,7 +42,7 @@ https://github.com/Insomnia-IT/promocode_bot
 | Линтер + форматтер | Biome |
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
 | Типы биндингов | `wrangler types` → `worker-configuration.d.ts` |
-| Секреты | `wrangler secret put` |
+| Секреты | `.vars` файлы (`--secrets-file` при деплое) |
 | Публичная конфигурация | `app.config.json` (вшивается в бандл) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
 | Деплой | Cloudflare Dashboard (без GitHub Actions) |
@@ -471,7 +471,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.jsonc` (`database_id`), `wrangler secret put`, `npx wrangler types`
+1. `npm install`, настройка `wrangler.jsonc` (`database_id`), `.stage.vars`, `npx wrangler types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов

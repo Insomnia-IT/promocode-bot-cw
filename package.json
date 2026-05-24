@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/ensure-txt.mjs && wrangler dev",
-    "deploy": "node scripts/ensure-txt.mjs && wrangler deploy",
-    "deploy:staging": "node scripts/ensure-txt.mjs && wrangler deploy --env staging",
-    "deploy:production": "node scripts/ensure-txt.mjs && wrangler deploy --env production",
+    "deploy": "node scripts/ensure-txt.mjs && wrangler deploy --secrets-file .prod.vars",
+    "deploy:staging": "node scripts/ensure-txt.mjs && wrangler deploy --env staging --secrets-file .stage.vars",
+    "deploy:production": "node scripts/ensure-txt.mjs && wrangler deploy --env production --secrets-file .prod.vars",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

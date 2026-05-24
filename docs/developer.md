@@ -19,21 +19,16 @@ npm install
 
 ### Конфигурация
 
-1. Секреты — в Cloudflare через `wrangler secret put` (см. `docs/deployment.md`).
-   Для локальной разработки: `cp .dev.vars.example .dev.vars` → заполнить реальными значениями.
+1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
 
-2. Публичная конфигурация — `app.config.json` (лимиты, кнопки, настройки). Редактируется
-   как обычный JSON.
+2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
+   (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
 
-3. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
+3. Публичная конфигурация — `app.config.ts` (лимиты, кнопки, настройки). Редактируется
+   как обычный TypeScript-файл с JSDoc-комментариями.
+
+4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
-
-4. Создать базу D1 для разработки:
-   ```bash
-   npx wrangler d1 create promocode-bot-db-staging
-   ```
-   Вставить полученный `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
-   **Поле `"binding"` не менять — оставить `"DB"`** (код обращается к базе через `env.DB`).
 
 ### Локальный запуск
 

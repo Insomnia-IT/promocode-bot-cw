@@ -97,21 +97,21 @@ npx wrangler d1 create promocode-bot-db-production
 Вставить полученные `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
 **Поле `"binding": "DB"` не менять** (код обращается через `env.DB`).
 
-### 3. Загрузить секреты в Cloudflare
+### 3. Настроить секреты
 
 ```bash
-# Один раз на окружение. Секреты шифруются и хранятся в Cloudflare.
-npx wrangler secret put --env staging BOT_TOKEN
-npx wrangler secret put --env staging WEBHOOK_SECRET
-npx wrangler secret put --env staging AGREEMOD_URL
-npx wrangler secret put --env staging AGREEMOD_LOGIN
-npx wrangler secret put --env staging AGREEMOD_PASSWORD
+cp .stage.vars.example .stage.vars
+vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 ```
 
-- `BOT_TOKEN` — токен из @BotFather
-- `WEBHOOK_SECRET` — случайная строка (`openssl rand -hex 32`)
-- `AGREEMOD_URL` — URL Agreemod API (для staging: `http://agreemod-dev.insomniafest.ru/...`)
-- `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD` — креды Agreemod API
+| Секрет | Обязательный? | Описание |
+|---|---|---|
+| `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
+| `ADMINS` | ✅ Да | Никнеймы админов через запятую |
+| `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
+| `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
+| `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
+| `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
 
 ### 4. Создать hardcoded-списки
 

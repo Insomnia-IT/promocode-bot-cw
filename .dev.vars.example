@@ -5,9 +5,8 @@
 #   cp .dev.vars.example .dev.vars
 #
 # ПРИМЕЧАНИЕ: этот файл нужен только для ЛОКАЛЬНОЙ разработки (wrangler dev).
-# Для деплоя секреты задаются через wrangler secret put:
-#   npx wrangler secret put --env staging BOT_TOKEN
-# Если вы только деплоите и не используете wrangler dev — этот файл не нужен.
+# Для деплоя используются .stage.vars или .prod.vars
+# (см. .stage.vars.example и .prod.vars.example).
 
 # ─── Обязательные секреты ───
 
@@ -17,7 +16,7 @@ BOT_TOKEN=123456:ABC-DEF...
 # Список админов через запятую (никнеймы, с @ или без)
 ADMINS=@admin1,@admin2
 
-# ─── Опционально ───
+# ─── Опциональные секреты ───
 
 # Защита webhook (рекомендуется: openssl rand -hex 32)
 WEBHOOK_SECRET=

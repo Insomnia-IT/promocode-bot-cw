@@ -1,7 +1,12 @@
 // ─── Конфигурация Cloudflare Workers ───
-// Этот файл коммитится в git. Секреты хранятся отдельно:
-//   - Для локальной разработки: .dev.vars
-//   - Для деплоя: npx wrangler secret put --env staging BOT_TOKEN
+// Этот файл коммитится в git.
+//
+// Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_*)
+// хранятся отдельно в .vars файлах и загружаются при деплое:
+//   - .dev.vars    — для локальной разработки (wrangler dev)
+//   - .stage.vars  — для staging (npm run deploy:staging)
+//   - .prod.vars   — для production (npm run deploy:production)
+// Шаблоны: .dev.vars.example, .stage.vars.example, .prod.vars.example
 //
 // Поля, которые МОЖНО менять: "name", "database_name", .env.*."name"
 // Поля, которые НЕЛЬЗЯ менять: "binding" (должен совпадать с кодом env.DB)
@@ -39,11 +44,7 @@
           "database_name": "promocode-bot-db-staging",
           "database_id": "f29cb879-28ca-4775-bd60-9641acffa4db"
         }
-      ],
-
-      "secrets": {
-        "required": ["BOT_TOKEN", "ADMINS"]
-      }
+      ]
     },
 
     // ─── Production ───
@@ -56,11 +57,7 @@
           "database_name": "promocode-bot-db-production",
           "database_id": "278e5bb5-e9c1-43ac-9159-41aaf7cd4b82"
         }
-      ],
-
-      "secrets": {
-        "required": ["BOT_TOKEN", "ADMINS"]
-      }
+      ]
     }
   }
 }

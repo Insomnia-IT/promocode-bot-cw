@@ -1,0 +1,31 @@
+# ─── Секреты для PRODUCTION-деплоя ───
+# Скопируйте в .prod.vars и заполните реальными значениями.
+# .prod.vars находится в .gitignore и НЕ коммитится.
+#
+#   cp .prod.vars.example .prod.vars
+#
+# Использование: npm run deploy:production
+# Секреты загружаются вместе с кодом и шифруются на сервере Cloudflare.
+#
+# Для миграции на wrangler secret put в будущем:
+#   npx wrangler secret put --env production BOT_TOKEN  (и т.д. для каждого секрета)
+
+# ─── Обязательные секреты ───
+
+# Токен бота из @BotFather
+BOT_TOKEN=123456:ABC-DEF...
+
+# Список админов через запятую (никнеймы, с @ или без)
+ADMINS=@admin1,@admin2
+
+# ─── Опциональные секреты ───
+
+# Защита webhook (рекомендуется: openssl rand -hex 32)
+WEBHOOK_SECRET=
+
+# URL Agreemod API (production URL)
+AGREEMOD_URL=https://agreemod.insomniafest.ru/api/v1/contacts/search
+
+# Креды Agreemod API (production)
+AGREEMOD_LOGIN=
+AGREEMOD_PASSWORD=
