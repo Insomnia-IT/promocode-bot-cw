@@ -11,6 +11,7 @@ import {
   loadPromocodes,
   getAvailableDiscountTypes,
   parseAmount,
+  buildStatText,
 } from '../../src/logic';
 import { DiscountType } from '../../src/types';
 import type { AppConfig } from '../../src/config';
@@ -295,5 +296,136 @@ describe('parseAmount', () => {
 
   it('возвращает null для невалидной строки "abc"', () => {
     expect(parseAmount('abc')).toBeNull();
+  });
+});
+
+// ============================================================================
+// parseCsv — граничные случаи
+// ============================================================================
+
+describe('parseCsv edge cases', () => {
+  it('возвращает пустой массив для пустой строки', async () => {
+    const { parseCsv } = await import('../../src/logic');
+    expect(parseCsv('')).toEqual([]);
+  });
+
+  it('обрабатывает CSV с пробелами вокруг значений', async () => {
+    const { parseCsv } = await import('../../src/logic');
+    const result = parseCsv(' CODE1 , 800 , percentage ');
+    expect(result).toHaveLength(1);
+    expect(result[0]!.code).toBe('CODE1');
+    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+  });
+});
+
+// ============================================================================
+// loadPromocodes — error path
+// ============================================================================
+
+describe('loadPromocodes error', () => {
+  it('возвращает false при ошибке БД', async () => {
+    const db = mockDb({
+      archiveUnusedCodes: vi.fn().mockRejectedValue(new Error('DB error')),
+    });
+    const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+    const result = await loadPromocodes(rows, 1, mockConfig(), db);
+    expect(result).toBe(false);
+  });
+});
+
+// ============================================================================
+// buildStatText — truncation
+// ============================================================================
+
+describe('buildStatText truncation', () => {
+  it('обрезает текст если превышает 4096 символов', async () => {
+    // Генерируем данные чтобы output был > 4096
+    const manyRows = Array.from({ length: 100 }, (_, i) => ({
+      username: `user${i}`.padEnd(30, 'x'),
+      user_id: i,
+      claim_count: i % 10,
+      code_type: 'PERCENTAGE',
+    }));
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue(manyRows),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result.length).toBeLessThanOrEqual(4096);
+    expect(result.endsWith('...')).toBe(true);
+  });
+});
+
+// ============================================================================
+// buildStatText
+// ============================================================================
+
+describe('buildStatText', () => {
+  it('показывает "Нет выданных промокодов" при пустой статистике', async () => {
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue([]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result).toContain('Нет выданных промокодов.');
+  });
+
+  it('включает заголовок с годом', async () => {
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue([]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result).toContain('Статистика 2026');
+  });
+
+  it('форматирует строки статистики по пользователям', async () => {
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue([
+        { username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' },
+        { username: 'bob', user_id: 2, claim_count: 1, code_type: 'PERCENTAGE' },
+      ]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result).toContain('alice');
+    expect(result).toContain('bob');
+    expect(result).toContain('PERCENTAGE');
+  });
+
+  it('форматирует сводку использовано/свободно', async () => {
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue([]),
+      getSummaryStats: vi.fn().mockResolvedValue([
+        { title: 'PERCENTAGE', used: 10, free: 50 },
+        { title: 'FIRST_WAVE_PRICE', used: 5, free: 25 },
+      ]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result).toContain('claim_count');
+    expect(result).toContain('free_left');
+    expect(result).toContain('PERCENTAGE');
+    expect(result).toContain('FIRST_WAVE_PRICE');
+  });
+
+  it('показывает топ-лидеров когда они есть', async () => {
+    const db = mockDb({
+      getClaimStats: vi.fn().mockResolvedValue([]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi.fn()
+        .mockResolvedValueOnce([{ username: 'alice', count: 5 }, { username: 'bob', count: 3 }])
+        .mockResolvedValueOnce([{ username: 'charlie', count: 2 }])
+        .mockResolvedValueOnce([]),
+    });
+    const result = await buildStatText(mockConfig(), db);
+    expect(result).toContain('Лидеры PERCENTAGE:');
+    expect(result).toContain('@alice (5)');
+    expect(result).toContain('Лидеры FIRST_WAVE_PRICE:');
+    expect(result).not.toContain('Лидеры MINIMAL_PRICE:');
   });
 });
