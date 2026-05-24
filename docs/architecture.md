@@ -81,7 +81,7 @@ src/
 2. handlers.ts: проверка MIME, проверка роли админа
 3. Скачивание файла через ctx.api.getFile()
 4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
-5. logic.loadPromocodes() → db.archiveUnusedCodes() + db.loadPromocodes()
+5. logic.loadPromocodes() → архивация fixed-типов (при наличии) + db.loadPromocodes() (upsert)
 6. Ответ
 ```
 

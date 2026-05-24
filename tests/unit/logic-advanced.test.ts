@@ -229,14 +229,21 @@ describe('loadPromocodes', () => {
     expect(result).toBe(false);
   });
 
-  it('архивирует неиспользованные и загружает новые', async () => {
+  it('архивирует только fixed-типы при их наличии в файле', async () => {
     const archiveFn = vi.fn().mockResolvedValue(undefined);
     const loadFn = vi.fn().mockResolvedValue(undefined);
     const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+    const rows = [
+      { code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
+      { code: 'C2', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
+    ];
     const result = await loadPromocodes(rows, 1, mockConfig(), db);
     expect(result).toBe(true);
-    expect(archiveFn).toHaveBeenCalledWith(2026);
+    // PERCENTAGE не архивируется, FIRST_WAVE_PRICE — архивируется (есть в файле)
+    expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
+    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
+    // MINIMAL_PRICE не архивируется (нет в файле)
+    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
     expect(loadFn).toHaveBeenCalled();
   });
 });
@@ -327,7 +334,8 @@ describe('loadPromocodes error', () => {
     const db = mockDb({
       archiveUnusedCodes: vi.fn().mockRejectedValue(new Error('DB error')),
     });
-    const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+    // FIRST_WAVE_PRICE есть в файле → архивация вызывается → падает
+    const rows = [{ code: 'C1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
     const result = await loadPromocodes(rows, 1, mockConfig(), db);
     expect(result).toBe(false);
   });

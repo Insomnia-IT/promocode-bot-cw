@@ -350,8 +350,10 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
    - CSV: `logic.parseCsv(text)` — построчно, разделитель запятая
    - XLSX: `logic.parseXlsx(buffer)` — через динамический `import('xlsx')`
 4. Валидация: code/value/type непустые, type ∈ {percentage, first_wave_price, minimal_price}
-5. `db.archiveUnusedCodes(year)` — архивация ВСЕХ неиспользованных за текущий год
-6. `db.loadPromocodes(rows, userId, year)` — INSERT ON CONFLICT UPDATE
+5. Загрузка: архивация fixed-типов (FIRST_WAVE_PRICE, MINIMAL_PRICE) при их наличии в файле,
+   затем `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
+   - PERCENTAGE никогда не архивируется
+   - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
 7. Ответ: `TEXTS.fileSuccess` / `TEXTS.fileFail` / `TEXTS.fileError(msg)`
 
 ### 9.8 /stat

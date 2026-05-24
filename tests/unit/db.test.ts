@@ -119,12 +119,12 @@ describe('Database', () => {
   });
 
   describe('archiveUnusedCodes', () => {
-    it('обновляет type на ARCHIVED для неиспользованных кодов', async () => {
+    it('обновляет type на ARCHIVED для неиспользованных кодов указанного типа', async () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
-      await db.archiveUnusedCodes(2026);
+      await db.archiveUnusedCodes(DiscountType.FIRST_WAVE_PRICE);
       expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalledWith(DiscountType.ARCHIVED, 2026);
+      expect(d1.prepare().bind).toHaveBeenCalledWith(DiscountType.ARCHIVED, DiscountType.FIRST_WAVE_PRICE);
     });
   });
 

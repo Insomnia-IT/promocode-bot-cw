@@ -105,7 +105,7 @@ export function registerHandlers(
     const available = getAvailableDiscountTypes(person, config);
 
     if (available.length === 0) {
-      await ctx.reply(TEXTS.claimDenied);
+      await ctx.reply(TEXTS.noAvailableTypes);
       return;
     }
 

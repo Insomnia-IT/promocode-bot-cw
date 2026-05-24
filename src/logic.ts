@@ -436,7 +436,12 @@ export function parseAmount(value: string): number | null {
 
 /**
  * Загружает промокоды из распарсенных строк в базу.
- * Предварительно архивирует ВСЕ неиспользованные коды за текущий год.
+ *
+ * Логика архивации (как в оригинальном боте):
+ * - FIRST_WAVE_PRICE и MINIMAL_PRICE архивируются, только если есть в загружаемом файле
+ * - PERCENTAGE НИКОГДА не архивируется
+ * - Дубликаты (тот же code) перезаписывают amount и type, сохраняя историю выдачи
+ * - Удаление промокодов не предусмотрено — только перевод в ARCHIVED
  */
 export async function loadPromocodes(
   rows: DiscountRow[],
@@ -447,7 +452,14 @@ export async function loadPromocodes(
   if (rows.length === 0) return false;
 
   try {
-    await db.archiveUnusedCodes(config.currentYear);
+    // Архивация: только fixed-типы, только если есть в файле
+    const fixedTypes = [DiscountType.FIRST_WAVE_PRICE, DiscountType.MINIMAL_PRICE];
+    for (const dt of fixedTypes) {
+      if (rows.some((r) => r.type === dt)) {
+        await db.archiveUnusedCodes(dt);
+      }
+    }
+
     await db.loadPromocodes(rows, userId, config.currentYear);
     return true;
   } catch (e) {

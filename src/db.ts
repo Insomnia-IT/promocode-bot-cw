@@ -157,15 +157,16 @@ export class Database {
   }
 
   /**
-   * Архивация ВСЕХ неиспользованных промокодов за указанный год.
+   * Архивация ВСЕХ неиспользованных промокодов указанного типа (без фильтра по году).
+   * Соответствует поведению оригинального бота.
    */
-  async archiveUnusedCodes(year: number): Promise<void> {
+  async archiveUnusedCodes(codeType: DiscountType): Promise<void> {
     await this.db
       .prepare(
         `UPDATE code SET type = ?1
-         WHERE used_dt IS NULL AND year = ?2`
+         WHERE used_dt IS NULL AND type = ?2`
       )
-      .bind(DiscountType.ARCHIVED, year)
+      .bind(DiscountType.ARCHIVED, codeType)
       .run();
   }
 
