@@ -97,29 +97,49 @@ export async function authenticateUser(
     return { person: null, errorText: TEXTS.noUsername };
   }
 
-  // Попытка Agreemod API
-  try {
-    const contact = await agreemod.getPerson(username);
-    if (contact) {
-      const role = roleFromAgreemod(contact, config);
-      if (role) {
-        return {
-          person: {
-            userId,
-            username,
-            name: contact.name || fullName || username,
-            role,
-          },
-        };
-      }
-      // role === null: Agreemod ответил, но роль не распознана — идём в hardcoded
-    }
-  } catch (e) {
-    // Agreemod недоступен — логируем, идём в hardcoded
-    console.error(`Agreemod API error: ${e instanceof Error ? e.message : String(e)}`);
+  // Админ — всегда проходит, независимо от Agreemod и hardcoded
+  if (config.admins.includes(username)) {
+    return {
+      person: {
+        userId,
+        username,
+        name: '[admin] ' + (fullName || username),
+        role: 'org',
+      },
+    };
   }
 
-  // Fallback на hardcoded-списки
+  // Agreemod API — только если настроен URL
+  if (config.agreemodUrl) {
+    try {
+      const contact = await agreemod.getPerson(username);
+      if (contact) {
+        const role = roleFromAgreemod(contact, config);
+        if (role) {
+          return {
+            person: {
+              userId,
+              username,
+              name: contact.name || fullName || username,
+              role,
+            },
+          };
+        }
+        // Agreemod ответил, но роль не волонтёр/организатор — отказ
+        return { person: null, errorText: TEXTS.userNotFound };
+      }
+      // Agreemod ответил, пользователь не найден — отказ
+      return { person: null, errorText: TEXTS.userNotFound };
+    } catch (e) {
+      // Agreemod недоступен — fallback на hardcoded
+      console.error(JSON.stringify({
+        event: 'agreemod_error',
+        error: e instanceof Error ? e.message : String(e),
+      }));
+    }
+  }
+
+  // Hardcoded-списки (Agreemod не настроен ИЛИ упал)
   const hardcodedRole = roleFromHardcoded(
     username,
     config.orgList,
@@ -137,19 +157,6 @@ export async function authenticateUser(
     };
   }
 
-  // Админ — всегда проходит, независимо от hardcoded-списков и Agreemod
-  if (config.admins.includes(username)) {
-    return {
-      person: {
-        userId,
-        username,
-        name: '[admin] ' + (fullName || username),
-        role: 'org',
-      },
-    };
-  }
-
-  // Не найден нигде
   return { person: null, errorText: TEXTS.userNotFound };
 }
 
@@ -209,8 +216,7 @@ function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' 
     case DiscountType.MINIMAL_PRICE:
       return 'minimal_price';
     default:
-      // ARCHIVED или неизвестный тип — считаем, что лимит 0 (нет доступа)
-      return 'percentage';
+      throw new Error(`discountTypeToKey: неожиданный тип DiscountType ${dt}. ARCHIVED сюда не должен попадать.`);
   }
 }
 
@@ -256,11 +262,8 @@ export async function issueCode(
   config: AppConfig,
   db: Database
 ): Promise<string | null> {
-  const code = await db.getFreeCode(discountType);
-  if (!code) return null;
-
-  await db.claimCode(code.id, person.userId, discountType);
-  return code.code;
+  const result = await db.claimAndGetCode(discountType, person.userId);
+  return result?.code ?? null;
 }
 
 // ============================================================================
@@ -324,7 +327,10 @@ export function parseCsv(csvContent: string): DiscountRow[] {
   }
 
   if (skipped.length > 0) {
-    console.warn(`CSV: пропущено строк:`, skipped);
+    console.warn(JSON.stringify({
+      event: 'csv_parse_skipped',
+      skipped,
+    }));
   }
 
   return rows;
@@ -394,7 +400,10 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<DiscountRow[]> {
   }
 
   if (skipped.length > 0) {
-    console.warn(`XLSX: пропущено строк:`, skipped);
+    console.warn(JSON.stringify({
+      event: 'xlsx_parse_skipped',
+      skipped,
+    }));
   }
 
   return rows;
@@ -460,7 +469,10 @@ export async function loadPromocodes(
     await db.loadPromocodes(rows, userId);
     return true;
   } catch (e) {
-    console.error(`Ошибка загрузки промокодов: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(JSON.stringify({
+      event: 'load_promocodes_error',
+      error: e instanceof Error ? e.message : String(e),
+    }));
     return false;
   }
 }

@@ -4,7 +4,7 @@
 
 ### Требования
 
-- Node.js 20+
+- Node.js 22+
 - npm 9+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) (`npm install -g wrangler`)
 - Аккаунт Cloudflare с включёнными Workers и D1

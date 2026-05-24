@@ -26,7 +26,7 @@ import { AgreemodError } from '../../src/agreemod';
 function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     botToken: '', webhookSecret: '', admins: [],
-    requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
+    requestLimitSeconds: 0.1, agreemodUrl: 'http://test', agreemodLogin: '', agreemodPassword: '',
     hrRoleNames: [], hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
@@ -46,8 +46,7 @@ function mockDb(overrides: Partial<Database> = {}): Database {
     logActivity: vi.fn().mockResolvedValue(undefined),
     getTotalClaimed: vi.fn().mockResolvedValue(0),
     getClaimedByType: vi.fn().mockResolvedValue(0),
-    getFreeCode: vi.fn().mockResolvedValue(null),
-    claimCode: vi.fn().mockResolvedValue(undefined),
+    claimAndGetCode: vi.fn().mockResolvedValue(null),
     archiveUnusedCodes: vi.fn().mockResolvedValue(undefined),
     loadPromocodes: vi.fn().mockResolvedValue(undefined),
     getClaimStats: vi.fn().mockResolvedValue([]),
@@ -199,18 +198,16 @@ describe('authenticateUser', () => {
 
 describe('issueCode', () => {
   it('возвращает null если свободных кодов нет', async () => {
-    const db = mockDb({ getFreeCode: vi.fn().mockResolvedValue(null) });
+    const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue(null) });
     const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
     expect(result).toBeNull();
   });
 
-  it('возвращает код и вызывает claimCode при успехе', async () => {
-    const mockCode = { id: 1, code: 'TEST123', amount: 20, type: DiscountType.PERCENTAGE, created_by: null, create_dt: '', used_by: null, used_dt: null };
-    const claimFn = vi.fn().mockResolvedValue(undefined);
-    const db = mockDb({ getFreeCode: vi.fn().mockResolvedValue(mockCode), claimCode: claimFn });
+  it('возвращает код при успешной выдаче', async () => {
+    const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue({ code: 'TEST123', id: 1 }) });
     const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
     expect(result).toBe('TEST123');
-    expect(claimFn).toHaveBeenCalledWith(1, 123456, DiscountType.PERCENTAGE);
+    expect(db.claimAndGetCode).toHaveBeenCalledWith(DiscountType.PERCENTAGE, 123456);
   });
 });
 
@@ -408,21 +405,6 @@ describe('parseAmount', () => {
 // ============================================================================
 // parseCsv — граничные случаи
 // ============================================================================
-
-describe('parseCsv edge cases', () => {
-  it('возвращает пустой массив для пустой строки', async () => {
-    const { parseCsv } = await import('../../src/logic');
-    expect(parseCsv('')).toEqual([]);
-  });
-
-  it('обрабатывает CSV с пробелами вокруг значений', async () => {
-    const { parseCsv } = await import('../../src/logic');
-    const result = parseCsv(' CODE1 , 800 , percentage ');
-    expect(result).toHaveLength(1);
-    expect(result[0]!.code).toBe('CODE1');
-    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
-  });
-});
 
 // ============================================================================
 // loadPromocodes — error path

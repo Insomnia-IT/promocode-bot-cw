@@ -2,12 +2,12 @@
  * Загружает и валидирует конфигурацию приложения.
  *
  * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) приходят из env (wrangler secret put).
- * Публичная конфигурация — из app.config.json (вшивается в бандл при сборке).
+ * Публичная конфигурация — из app.config.ts (вшивается в бандл при сборке).
  * Hardcoded-списки — из .txt файлов (вшиваются в бандл при сборке).
  */
 
 /**
- * Публичная конфигурация приложения (из app.config.json).
+ * Публичная конфигурация приложения (из app.config.ts).
  */
 export interface AppPublicConfig {
   requestLimitSeconds: number;
@@ -58,7 +58,7 @@ export function loadConfig(
   }
 
   // ADMINS: запятая-список никнеймов (с @ или без)
-  const admins = (env.ADMINS ?? '')
+  const admins = env.ADMINS!
     .split(',')
     .map((s) => s.trim().replace(/^@/, ''))
     .filter((s) => s.length > 0);

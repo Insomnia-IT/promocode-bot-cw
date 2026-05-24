@@ -22,14 +22,6 @@ export class AgreemodError extends Error {
   }
 }
 
-/** Пользователь не найден в Agreemod. */
-export class UserNotFoundError extends AgreemodError {
-  constructor() {
-    super('Пользователь не найден');
-    this.name = 'UserNotFoundError';
-  }
-}
-
 /**
  * Клиент Agreemod API.
  */

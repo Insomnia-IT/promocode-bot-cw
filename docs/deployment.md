@@ -8,7 +8,7 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
   (D1 binding, `database_id`). Секреты хранятся в Cloudflare через
   `wrangler secret put` и НЕ попадают в этот файл.
-- **`app.config.json`** — коммитится в git. Вся публичная бизнес-конфигурация
+- **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
 
 Два окружения:
@@ -86,7 +86,7 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 
 ### 5. Настроить публичную конфигурацию
 
-Файл `app.config.json` содержит лимиты, тексты кнопок и бизнес-настройки.
+Файл `app.config.ts` содержит лимиты, тексты кнопок и бизнес-настройки.
 При необходимости отредактировать значения — они коммитятся и общие для всех окружений.
 
 ### 6. Деплой (staging)
@@ -142,8 +142,8 @@ npx wrangler secret put --env staging BOT_TOKEN
 
 ## Настройка HR-волонтёров в Agreemod API
 
-Настраивается в `app.config.json`:
-- `hrRoleNames` — названия ролей через запятую (для Agreemod v2)
+Настраивается в `app.config.ts`:
+- `hrRoleNames` — массив названий ролей (для Agreemod v2)
 - `hrDirectionUuid` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
 
 Достаточно заполнить одно из полей. Оба опциональны — без них HR-волонтёры не распознаются через API.

@@ -113,44 +113,39 @@ export class Database {
   }
 
   /**
-   * Находит свободный промокод указанного типа.
+   * Атомарно помечает свободный промокод как использованный и возвращает его.
+   * Использует UPDATE ... WHERE id = (SELECT ... LIMIT 1) RETURNING —
+   * один SQL-запрос вместо SELECT + UPDATE, исключает race condition.
+   *
+   * @returns code и id выданного промокода, или null если свободных нет
    */
-  async getFreeCode(
-    discountType: DiscountType
-  ): Promise<CodeRecord | null> {
-    return this.db
-      .prepare(
-        `SELECT * FROM code
-         WHERE type = ?1 AND used_dt IS NULL
-         LIMIT 1`
-      )
-      .bind(discountType)
-      .first<CodeRecord>();
-  }
-
-  /**
-   * Атомарно помечает промокод как использованный и логирует выдачу.
-   */
-  async claimCode(
-    codeId: number,
-    userId: number,
-    discountType: DiscountType
-  ): Promise<void> {
+  async claimAndGetCode(
+    discountType: DiscountType,
+    userId: number
+  ): Promise<{ code: string; id: number } | null> {
     const now = new Date().toISOString();
 
-    const statements = [
-      this.db
-        .prepare(`UPDATE code SET used_by = ?1, used_dt = ?2 WHERE id = ?3`)
-        .bind(userId, now, codeId),
-      this.db
-        .prepare(
-          `INSERT INTO log_code_usage (user_id, code_id, code_type, claimed_dt)
-           VALUES (?1, ?2, ?3, ?4)`
-        )
-        .bind(userId, codeId, discountType, now),
-    ];
+    const result = await this.db
+      .prepare(
+        `UPDATE code SET used_by = ?1, used_dt = ?2
+         WHERE id = (SELECT id FROM code WHERE type = ?3 AND used_dt IS NULL LIMIT 1)
+         RETURNING code, id, amount, type`
+      )
+      .bind(userId, now, discountType)
+      .first<{ code: string; id: number; amount: number; type: number }>();
 
-    await this.db.batch(statements);
+    if (!result) return null;
+
+    // Логируем выдачу (не в той же транзакции — допускаем eventual consistency для лога)
+    await this.db
+      .prepare(
+        `INSERT INTO log_code_usage (user_id, code_id, code_type, claimed_dt)
+         VALUES (?1, ?2, ?3, ?4)`
+      )
+      .bind(userId, result.id, discountType, now)
+      .run();
+
+    return { code: result.code, id: result.id };
   }
 
   /**

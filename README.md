@@ -48,9 +48,9 @@ Telegram-бот для выдачи промокодов (скидочных к�
 
 | Роль | Источник аутентификации | Лимиты |
 |---|---|---|
-| `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.json` |
-| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг в `app.config.json` |
-| `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.json` |
+| `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
+| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
+| `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
 | `admin` (админ) | Указан в секрете `ADMINS` | Всегда безлимит (не зависит от конфига) |
 
 Приоритет при дублировании в hardcoded-списках: org > hr > volunteer.

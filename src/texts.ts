@@ -48,6 +48,10 @@ export const TEXTS = {
   /** Промокод выдан */
   codeIssued: (code: string): string => `Промокод: ${code}`,
 
+  /** Загрузка файла — ошибка скачивания */
+  fileDownloadError: (status: number): string =>
+    `Ошибка скачивания: ${status}`,
+
   /** Загрузка файла — ошибка парсинга */
   fileError: (error: string): string => `Ошибка! ${error}`,
 

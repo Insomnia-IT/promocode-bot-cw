@@ -11,7 +11,7 @@ import type { AppConfig } from '../../src/config';
 function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     botToken: '', webhookSecret: '', admins: [],
-    requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
+    requestLimitSeconds: 0.1, agreemodUrl: 'http://test', agreemodLogin: '', agreemodPassword: '',
     hrRoleNames: [], hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },

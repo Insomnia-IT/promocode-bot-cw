@@ -211,7 +211,7 @@ export function registerHandlers(
       const response = await fetch(fileUrl);
 
       if (!response.ok) {
-        await ctx.reply(TEXTS.fileError(`Ошибка скачивания: ${response.status}`));
+        await ctx.reply(TEXTS.fileDownloadError(response.status));
         return;
       }
 

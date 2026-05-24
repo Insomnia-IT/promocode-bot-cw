@@ -43,7 +43,7 @@ https://github.com/Insomnia-IT/promocode_bot
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
 | Типы биндингов | `wrangler types` → `worker-configuration.d.ts` |
 | Секреты | `.vars` файлы (`--secrets-file` при деплое) |
-| Публичная конфигурация | `app.config.json` (вшивается в бандл) |
+| Публичная конфигурация | `app.config.ts` (вшивается в бандл) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
 | Деплой | Cloudflare Dashboard (без GitHub Actions) |
 
@@ -286,7 +286,7 @@ type Role = 'org' | 'hr' | 'volunteer';
 
 ### 9.3 Лимиты — полностью из конфига
 
-Лимиты настраиваются в `app.config.json`:
+Лимиты настраиваются в `app.config.ts`:
 
 ```json
 "limits": {

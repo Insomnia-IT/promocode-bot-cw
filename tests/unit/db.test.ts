@@ -89,31 +89,29 @@ describe('Database', () => {
     });
   });
 
-  describe('getFreeCode', () => {
-    it('возвращает код если есть свободный', async () => {
-      const mockCode = { id: 1, code: 'TEST', amount: 20, type: 0, created_by: null, create_dt: '', used_by: null, used_dt: null };
+  describe('claimAndGetCode', () => {
+    it('возвращает код и логирует выдачу', async () => {
       const d1 = mockD1Database();
-      d1.prepare().first = vi.fn().mockResolvedValue(mockCode);
+      // Мок RETURNING — возвращает выданный код
+      d1.prepare().first = vi.fn().mockResolvedValue({ code: 'TEST', id: 1, amount: 20, type: 0 });
+      d1.prepare().run = vi.fn().mockResolvedValue(undefined);
+      // Второй prepare (для log_code_usage) — другой statement
+      const stmt2 = mockD1Statement();
+      d1.prepare = vi.fn()
+        .mockReturnValueOnce(d1.prepare())  // первый prepare: UPDATE ... RETURNING
+        .mockReturnValue(stmt2);             // второй prepare: INSERT log
       const db = createDb(d1);
-      const result = await db.getFreeCode(DiscountType.PERCENTAGE);
-      expect(result).toEqual(mockCode);
+      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
+      expect(result).not.toBeNull();
+      expect(result!.code).toBe('TEST');
     });
 
-    it('возвращает null если нет свободных', async () => {
+    it('возвращает null если нет свободных кодов', async () => {
       const d1 = mockD1Database();
       d1.prepare().first = vi.fn().mockResolvedValue(null);
       const db = createDb(d1);
-      const result = await db.getFreeCode(DiscountType.PERCENTAGE);
+      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
       expect(result).toBeNull();
-    });
-  });
-
-  describe('claimCode', () => {
-    it('выполняет UPDATE и INSERT в batch', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
-      await db.claimCode(1, 123, DiscountType.PERCENTAGE);
-      expect(d1.batch).toHaveBeenCalled();
     });
   });
 

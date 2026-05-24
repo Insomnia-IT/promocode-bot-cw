@@ -31,13 +31,17 @@ function parseHardcodedList(raw: string): string[] {
     .map((line) => line.toLowerCase());
 }
 
+/** Флаг: схема БД уже инициализирована для текущего изолята */
+let dbInitialized = false;
+
 export default {
   async fetch(
     request: Request,
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
-    const config = loadConfig(
+    try {
+      const config = loadConfig(
       env as unknown as Record<string, string | undefined>,
       appConfigJson,
       {
@@ -48,7 +52,10 @@ export default {
     );
 
     const db = new Database(env.DB!);
-    await db.init();
+    if (!dbInitialized) {
+      await db.init();
+      dbInitialized = true;
+    }
 
     const agreemod = new AgreemodClient(
       config.agreemodUrl,
@@ -69,8 +76,15 @@ export default {
     const handleUpdate = webhookCallback(bot, 'cloudflare-mod');
 
     return handleUpdate(request);
+  } catch (e) {
+    console.error(JSON.stringify({
+      event: 'unhandled_error',
+      error: e instanceof Error ? e.message : String(e),
+    }));
+    return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
+  }
   },
-};
+} satisfies ExportedHandler<Env>;
 
 /**
  * Константное по времени сравнение строк через SHA-256 + timingSafeEqual.
