@@ -1,9 +1,8 @@
 import type { Person, AgreemodContact, Role, DiscountRow } from './types';
-import { DiscountType, HR_SERVICE_DIRECTION } from './types';
+import { DiscountType } from './types';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import type { AgreemodClient } from './agreemod';
-import { AgreemodError, UserNotFoundError } from './agreemod';
 import { TEXTS } from './texts';
 
 /**
@@ -23,13 +22,37 @@ import { TEXTS } from './texts';
 
 /**
  * Определяет роль пользователя из данных Agreemod API.
+ *
+ * Поддерживает две версии API:
+ * - v2: ищет названия ролей из config.hrRoleNames в массивах volunteer/organize
+ * - v1: ищет UUID из config.hrDirectionUuid в массивах volunteer/organize
+ *
+ * @param contact — контакт из Agreemod API
+ * @param config — конфигурация приложения (hrRoleNames, hrDirectionUuid)
+ * @returns роль или null если не определена
  */
-export function roleFromAgreemod(contact: AgreemodContact): Role | null {
+export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
   if (contact.role === 'организатор') return 'org';
 
   if (contact.role === 'волонтёр') {
-    const allDirections = [...contact.volunteer, ...contact.organize];
-    if (allDirections.includes(HR_SERVICE_DIRECTION)) return 'hr';
+    const allEntries = [
+      ...contact.volunteer.map((s) => s.toLowerCase()),
+      ...contact.organize.map((s) => s.toLowerCase()),
+    ];
+
+    // v2: проверка по названиям ролей из конфига
+    if (
+      config.hrRoleNames.length > 0 &&
+      config.hrRoleNames.some((name) => allEntries.includes(name))
+    ) {
+      return 'hr';
+    }
+
+    // v1: проверка по UUID направления (для обратной совместимости)
+    if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
+      return 'hr';
+    }
+
     return 'volunteer';
   }
 
@@ -68,6 +91,11 @@ export function parseHardcodedList(content: string): string[] {
 /**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
  *
+ * @param username — Telegram @username (без @)
+ * @param fullName — имя из Telegram (first_name + last_name)
+ * @param userId — Telegram user_id
+ * @param config — конфигурация приложения
+ * @param agreemod — клиент Agreemod API
  * @returns объект Person или текст ошибки для отправки пользователю
  */
 export async function authenticateUser(
@@ -75,10 +103,7 @@ export async function authenticateUser(
   fullName: string,
   userId: number,
   config: AppConfig,
-  agreemod: AgreemodClient,
-  orgList: string[],
-  hrList: string[],
-  volunteerList: string[]
+  agreemod: AgreemodClient
 ): Promise<{ person: Person | null; errorText?: string }> {
   if (!username) {
     return { person: null, errorText: TEXTS.noUsername };
@@ -88,7 +113,7 @@ export async function authenticateUser(
   try {
     const contact = await agreemod.getPerson(username);
     if (contact) {
-      const role = roleFromAgreemod(contact);
+      const role = roleFromAgreemod(contact, config);
       if (role) {
         return {
           person: {
@@ -107,7 +132,12 @@ export async function authenticateUser(
   }
 
   // Fallback на hardcoded-списки
-  const hardcodedRole = roleFromHardcoded(username, orgList, hrList, volunteerList);
+  const hardcodedRole = roleFromHardcoded(
+    username,
+    config.orgList,
+    config.hrList,
+    config.volunteerList
+  );
   if (hardcodedRole) {
     return {
       person: {
@@ -308,9 +338,9 @@ export function parseCsv(csvContent: string): DiscountRow[] {
  * Ожидаемый формат: столбцы A=code, B=value, C=type.
  * Первая строка пропускается если заголовок.
  */
-export function parseXlsx(buffer: ArrayBuffer): DiscountRow[] {
+export async function parseXlsx(buffer: ArrayBuffer): Promise<DiscountRow[]> {
   // Динамический импорт SheetJS (уменьшает размер бандла если XLSX не используется)
-  const XLSX = require('xlsx');
+  const XLSX = await import('xlsx');
 
   const workbook = XLSX.read(buffer, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];

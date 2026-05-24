@@ -5,3 +5,6 @@ dist/
 .DS_Store
 coverage/
 reports/
+# Hardcoded-списки с реальными никнеймами (чувствительная информация)
+# Шаблоны (*.txt.template) публикуются в git с примерами
+hardcoded/*.txt

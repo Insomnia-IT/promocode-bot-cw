@@ -74,29 +74,34 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 
 1. `npm test` — все тесты зелёные
 2. `npm run test:coverage` — покрытие ≥ 80%
-3. При необходимости — `npm run test:mutation` (мутационное тестирование)
+3. `npm run typecheck && npm run lint` — статический анализ чист
 
 ---
 
-## Обновление hardcoded-списков
+## Обновление конфигурации
 
-Hardcoded-списки хранятся в переменных окружения Worker:
+### Hardcoded-списки никнеймов
 
-```
-HARDCODED_ORG_LIST
-HARDCODED_HR_LIST
-HARDCODED_VOLUNTEER_LIST
-```
+Списки хранятся в `wrangler.toml` в переменных `HARDCODED_ORG_LIST`, `HARDCODED_HR_LIST`,
+`HARDCODED_VOLUNTEER_LIST`. Никнеймы указываются по одному на строку, с `@` или без.
 
-Каждая переменная — текст с никнеймами, по одному на строку (с @ или без).
+Формат списков — см. шаблоны `hardcoded/*.txt.template` в репозитории.
 
-Для обновления:
-1. Cloudflare Dashboard → Workers → promocode-bot-staging
-2. Settings → Variables → Edit
-3. Изменить нужную переменную
-4. Save and Deploy
+Для обновления списков:
+1. Отредактировать нужную переменную в `wrangler.toml`
+2. Закоммитить изменения
+3. Выполнить `npx wrangler deploy --env staging` (или production)
 
-Деплой кода не требуется — переменные применяются мгновенно.
+Списки вшиваются в бандл Worker при деплое. **Размер списка ограничен только размером бандла (1 МБ free / 10 МБ paid).**
+
+### Настройка HR-волонтёров в Agreemod API
+
+Для идентификации HR-волонтёров через Agreemod API используйте переменные:
+- `HR_ROLE_NAMES` — названия ролей через запятую (для Agreemod v2)
+- `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
+
+Достаточно заполнить одну из них. Обе переменные опциональны — если не заданы,
+HR-волонтёры классифицируются как обычные волонтёры.
 
 ---
 

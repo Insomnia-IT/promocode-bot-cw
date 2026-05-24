@@ -25,6 +25,9 @@ npm install
    - `ADMINS` — JSON-массив никнеймов: `["@admin1"]`
    - `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD` — креды от Agreemod API
    - `HARDCODED_ORG_LIST`, `HARDCODED_HR_LIST`, `HARDCODED_VOLUNTEER_LIST` — списки никнеймов
+     (формат см. в `hardcoded/*.txt.template`; списки вшиваются в бандл при деплое)
+   - `HR_ROLE_NAMES` — названия ролей HR-волонтёра через запятую (для Agreemod v2)
+   - `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, опционально)
 
 2. Создать базу D1:
    ```bash

@@ -35,6 +35,20 @@ DISCOUNT_PERCENTAGE_BUTTON       = "20%"
 DISCOUNT_FIRST_WAVE_PRICE_BUTTON = "Цена первой волны"
 DISCOUNT_MINIMAL_PRICE_BUTTON    = "Минимальная цена"
 
+# Идентификация HR-волонтёра в Agreemod API
+# v2: названия ролей через запятую (из participation_role.name в базе Agreemod)
+HR_ROLE_NAMES = ""
+# v1: UUID направления HR_SERVICE (опционально, для обратной совместимости)
+# Значение из оригинального бота: "25cbe86e-2a0f-4685-b0b1-b8d496d96923"
+HR_DIRECTION_UUID = ""
+
+# Hardcoded-списки никнеймов (по одному на строку, с @ или без)
+# Для тысяч записей используйте wrangler.toml vars — они вшиваются в бандл, лимит только на размер бандла (1 МБ)
+# Формат списков см. в hardcoded/*.txt.template
+HARDCODED_ORG_LIST       = ""
+HARDCODED_HR_LIST        = ""
+HARDCODED_VOLUNTEER_LIST = ""
+
 # --- Окружения ---
 [env.staging]
 name = "promocode-bot-staging"

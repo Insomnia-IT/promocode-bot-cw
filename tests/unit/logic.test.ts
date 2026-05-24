@@ -5,54 +5,66 @@
 import { describe, it, expect } from 'vitest';
 import { roleFromAgreemod, roleFromHardcoded, parseCsv } from '../../src/logic';
 import { DiscountType } from '../../src/types';
+import type { AppConfig } from '../../src/config';
+
+/** Минимальная мок-конфигурация для тестов roleFromAgreemod */
+function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    botToken: '', webhookSecret: '', admins: [], currentYear: 2026,
+    requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
+    hrRoleNames: [], hrDirectionUuid: '',
+    limits: { org: {} as never, hr: {} as never, volunteer: {} as never },
+    discountButtons: {},
+    orgList: [], hrList: [], volunteerList: [],
+    ...overrides,
+  };
+}
 
 describe('roleFromAgreemod', () => {
+  const contact = (role: string | null, volunteer: string[] = [], organize: string[] = []) => ({
+    uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
+    email: null, second_email: null, phone_number: null,
+    role, volunteer, organize,
+  });
+
   it('возвращает org для организатора', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: 'организатор', volunteer: [], organize: [],
-    })).toBe('org');
+    expect(roleFromAgreemod(contact('организатор'), mockConfig())).toBe('org');
   });
 
-  it('возвращает volunteer для волонтёра без HR_SERVICE', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: 'волонтёр', volunteer: ['OTHER_DIRECTION'], organize: [],
-    })).toBe('volunteer');
+  it('возвращает volunteer для волонтёра без hr-признаков', () => {
+    expect(roleFromAgreemod(
+      contact('волонтёр', ['OTHER_DIRECTION']),
+      mockConfig()
+    )).toBe('volunteer');
   });
 
-  it('возвращает hr для волонтёра с HR_SERVICE', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: 'волонтёр', volunteer: ['HR_SERVICE'], organize: [],
-    })).toBe('hr');
+  it('возвращает hr по названию роли (v2)', () => {
+    expect(roleFromAgreemod(
+      contact('волонтёр', ['hr-волонтёр']),
+      mockConfig({ hrRoleNames: ['hr-волонтёр'] })
+    )).toBe('hr');
   });
 
-  it('возвращает hr если HR_SERVICE в organize', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: 'волонтёр', volunteer: [], organize: ['HR_SERVICE'],
-    })).toBe('hr');
+  it('возвращает hr по UUID направления (v1)', () => {
+    expect(roleFromAgreemod(
+      contact('волонтёр', ['25cbe86e-2a0f-4685-b0b1-b8d496d96923']),
+      mockConfig({ hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923' })
+    )).toBe('hr');
+  });
+
+  it('возвращает volunteer если hrRoleNames и hrDirectionUuid не заданы', () => {
+    expect(roleFromAgreemod(
+      contact('волонтёр', ['HR_SERVICE']),
+      mockConfig()
+    )).toBe('volunteer');
   });
 
   it('возвращает null при неизвестной роли', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: 'неизвестно', volunteer: [], organize: [],
-    })).toBeNull();
+    expect(roleFromAgreemod(contact('неизвестно'), mockConfig())).toBeNull();
   });
 
   it('возвращает null при role = null', () => {
-    expect(roleFromAgreemod({
-      uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-      email: null, second_email: null, phone_number: null,
-      role: null, volunteer: [], organize: [],
-    })).toBeNull();
+    expect(roleFromAgreemod(contact(null), mockConfig())).toBeNull();
   });
 });
 

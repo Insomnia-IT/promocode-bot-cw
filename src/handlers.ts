@@ -1,4 +1,4 @@
-import { Bot, Context, InlineKeyboard } from 'grammy';
+import { Bot, InlineKeyboard } from 'grammy';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import type { Person } from './types';
@@ -15,7 +15,6 @@ import {
   buildStatText,
 } from './logic';
 import type { AgreemodClient } from './agreemod';
-import { AgreemodError } from './agreemod';
 
 /** Anti-spam: in-memory Map (сбрасывается при холодном старте Worker) */
 const lastRequestTime = new Map<number, number>();
@@ -27,10 +26,7 @@ export function registerHandlers(
   bot: Bot,
   config: AppConfig,
   db: Database,
-  agreemod: AgreemodClient,
-  orgList: string[],
-  hrList: string[],
-  volunteerList: string[]
+  agreemod: AgreemodClient
 ): void {
   // --- Антиспам-обёртка ---
   bot.use(async (ctx, next) => {
@@ -61,10 +57,7 @@ export function registerHandlers(
       fullName,
       ctx.from.id,
       config,
-      agreemod,
-      orgList,
-      hrList,
-      volunteerList
+      agreemod
     );
 
     if (result.errorText) {
@@ -215,7 +208,7 @@ export function registerHandlers(
         rows = parseCsv(text);
       } else {
         const buffer = await response.arrayBuffer();
-        rows = parseXlsx(buffer);
+        rows = await parseXlsx(buffer);
       }
 
       const success = await loadPromocodes(rows, person.userId, config, db);

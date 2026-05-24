@@ -23,6 +23,9 @@ const REQUIRED_VARS = [
   'DISCOUNT_PERCENTAGE_BUTTON',
   'DISCOUNT_FIRST_WAVE_PRICE_BUTTON',
   'DISCOUNT_MINIMAL_PRICE_BUTTON',
+  'HARDCODED_ORG_LIST',
+  'HARDCODED_HR_LIST',
+  'HARDCODED_VOLUNTEER_LIST',
 ] as const;
 
 /**
@@ -66,8 +69,16 @@ export interface AppConfig {
   agreemodUrl: string;
   agreemodLogin: string;
   agreemodPassword: string;
+  /** v2: названия ролей HR-волонтёра (из participation_role.name), через запятую */
+  hrRoleNames: string[];
+  /** v1: UUID направления HR_SERVICE (опционально, для обратной совместимости) */
+  hrDirectionUuid: string;
   limits: Record<string, LimitConfig>;
   discountButtons: Record<string, string>;
+  /** Hardcoded-списки никнеймов (уже распарсенные) */
+  orgList: string[];
+  hrList: string[];
+  volunteerList: string[];
 }
 
 /**
@@ -113,6 +124,17 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     minimal_price: env.DISCOUNT_MINIMAL_PRICE_BUTTON!,
   };
 
+  const hrRoleNames = (env.HR_ROLE_NAMES ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  const hrDirectionUuid = (env.HR_DIRECTION_UUID ?? '').trim();
+
+  const orgList = parseNicknameList(env.HARDCODED_ORG_LIST!);
+  const hrList = parseNicknameList(env.HARDCODED_HR_LIST!);
+  const volunteerList = parseNicknameList(env.HARDCODED_VOLUNTEER_LIST!);
+
   return {
     botToken: env.BOT_TOKEN!,
     webhookSecret: env.WEBHOOK_SECRET!,
@@ -122,7 +144,24 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     agreemodUrl: env.AGREEMOD_URL!,
     agreemodLogin: env.AGREEMOD_LOGIN!,
     agreemodPassword: env.AGREEMOD_PASSWORD!,
+    hrRoleNames,
+    hrDirectionUuid,
     limits,
     discountButtons,
+    orgList,
+    hrList,
+    volunteerList,
   };
+}
+
+/**
+ * Парсит многострочную строку никнеймов в массив.
+ * Убирает @ в начале, приводит к нижнему регистру.
+ */
+function parseNicknameList(raw: string): string[] {
+  return raw
+    .split('\n')
+    .map((line) => line.trim().replace(/^@/, ''))
+    .filter((line) => line.length > 0)
+    .map((line) => line.toLowerCase());
 }

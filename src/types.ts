@@ -101,8 +101,3 @@ export interface AgreemodContact {
   volunteer: string[];
   organize: string[];
 }
-
-/**
- * UUID направления HR_SERVICE в базе Agreemod.
- */
-export const HR_SERVICE_DIRECTION = 'HR_SERVICE';
