@@ -26,7 +26,7 @@ database_id = ""              # ← заменить на реальный ID
 # === Секреты ===
 BOT_TOKEN = ""                # токен staging-бота из @BotFather
 WEBHOOK_SECRET = ""            # случайная строка (openssl rand -hex 32)
-ADMINS = "[]"                  # JSON-массив: ["@admin1"]
+ADMINS = '["@admin1"]'          # JSON-массив: '["@admin1", "@admin2"]'
 AGREEMOD_LOGIN = ""            # логин Agreemod API
 AGREEMOD_PASSWORD = ""         # пароль Agreemod API
 
@@ -65,7 +65,7 @@ database_id = ""               # ← заменить на реальный ID
 # === Секреты ===
 BOT_TOKEN = ""                 # токен production-бота из @BotFather
 WEBHOOK_SECRET = ""
-ADMINS = "[]"
+ADMINS = '["@admin1"]'
 AGREEMOD_URL = ""              # production URL Agreemod API
 AGREEMOD_LOGIN = ""
 AGREEMOD_PASSWORD = ""
