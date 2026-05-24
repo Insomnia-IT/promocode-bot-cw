@@ -272,32 +272,78 @@ describe('parseCsv edge cases extended', () => {
 });
 
 // ============================================================================
-// loadPromocodes
+// loadPromocodes — полная матрица архивации
 // ============================================================================
 
 describe('loadPromocodes', () => {
-  it('возвращает false для пустого списка', async () => {
-    const db = mockDb();
+  it('А5: возвращает false для пустого списка — никакие методы БД не вызваны', async () => {
+    const archiveFn = vi.fn();
+    const loadFn = vi.fn();
+    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
     const result = await loadPromocodes([], 1, mockConfig(), db);
     expect(result).toBe(false);
+    expect(archiveFn).not.toHaveBeenCalled();
+    expect(loadFn).not.toHaveBeenCalled();
   });
 
-  it('архивирует только fixed-типы при их наличии в файле', async () => {
+  it('А1: только PERCENTAGE в файле → archiveUnusedCodes НЕ вызывается', async () => {
     const archiveFn = vi.fn().mockResolvedValue(undefined);
     const loadFn = vi.fn().mockResolvedValue(undefined);
     const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
     const rows = [
-      { code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-      { code: 'C2', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
+      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
+      { code: 'P2', value: '30', type: DiscountType.PERCENTAGE, amount: 30 },
     ];
     const result = await loadPromocodes(rows, 1, mockConfig(), db);
     expect(result).toBe(true);
-    // PERCENTAGE не архивируется, FIRST_WAVE_PRICE — архивируется (есть в файле)
+    expect(archiveFn).not.toHaveBeenCalled();
+    expect(loadFn).toHaveBeenCalled();
+  });
+
+  it('А2: FIRST_WAVE_PRICE в файле → только он архивируется; MINIMAL_PRICE нет → не архивируется', async () => {
+    const archiveFn = vi.fn().mockResolvedValue(undefined);
+    const loadFn = vi.fn().mockResolvedValue(undefined);
+    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
+    const rows = [
+      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
+      { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
+    ];
+    const result = await loadPromocodes(rows, 1, mockConfig(), db);
+    expect(result).toBe(true);
     expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
     expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
-    // MINIMAL_PRICE не архивируется (нет в файле)
     expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
+    expect(archiveFn).toHaveBeenCalledTimes(1);
     expect(loadFn).toHaveBeenCalled();
+  });
+
+  it('А3: все три типа в файле → оба fixed вызваны, PERCENTAGE не вызван', async () => {
+    const archiveFn = vi.fn().mockResolvedValue(undefined);
+    const loadFn = vi.fn().mockResolvedValue(undefined);
+    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
+    const rows = [
+      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
+      { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
+      { code: 'M1', value: '500', type: DiscountType.MINIMAL_PRICE, amount: 500 },
+    ];
+    const result = await loadPromocodes(rows, 1, mockConfig(), db);
+    expect(result).toBe(true);
+    expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
+    expect(archiveFn).toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
+    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
+    expect(archiveFn).toHaveBeenCalledTimes(2);
+    expect(loadFn).toHaveBeenCalled();
+  });
+
+  it('А4: archiveUnusedCodes вызывается ДО loadPromocodes', async () => {
+    const callOrder: string[] = [];
+    const db = mockDb({
+      archiveUnusedCodes: vi.fn().mockImplementation(() => { callOrder.push('archive'); return Promise.resolve(); }),
+      loadPromocodes: vi.fn().mockImplementation(() => { callOrder.push('load'); return Promise.resolve(); }),
+    });
+    const rows = [{ code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
+    await loadPromocodes(rows, 1, mockConfig(), db);
+    expect(callOrder).toEqual(['archive', 'load']);
   });
 });
 
