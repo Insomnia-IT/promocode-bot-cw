@@ -186,14 +186,12 @@ export async function canClaim(
   // Безлимит
   if (limits[typeKey] === -1) return true;
 
-  const year = config.currentYear;
-
   // Проверка общего лимита
-  const totalClaimed = await db.getTotalClaimed(person.userId, year);
+  const totalClaimed = await db.getTotalClaimed(person.userId);
   if (totalClaimed >= limits.total) return false;
 
   // Проверка лимита на конкретный тип
-  const typeClaimed = await db.getClaimedByType(person.userId, discountType, year);
+  const typeClaimed = await db.getClaimedByType(person.userId, discountType);
   if (typeClaimed >= limits[typeKey]) return false;
 
   return true;
@@ -257,12 +255,10 @@ export async function issueCode(
   config: AppConfig,
   db: Database
 ): Promise<string | null> {
-  const year = config.currentYear;
-
-  const code = await db.getFreeCode(discountType, year);
+  const code = await db.getFreeCode(discountType);
   if (!code) return null;
 
-  await db.claimCode(code.id, person.userId, discountType, year);
+  await db.claimCode(code.id, person.userId, discountType);
   return code.code;
 }
 
@@ -460,7 +456,7 @@ export async function loadPromocodes(
       }
     }
 
-    await db.loadPromocodes(rows, userId, config.currentYear);
+    await db.loadPromocodes(rows, userId);
     return true;
   } catch (e) {
     console.error(`Ошибка загрузки промокодов: ${e instanceof Error ? e.message : String(e)}`);
@@ -483,14 +479,13 @@ export async function buildStatText(
   config: AppConfig,
   db: Database
 ): Promise<string> {
-  const year = config.currentYear;
   const lines: string[] = [];
 
-  lines.push(`Статистика ${year}`);
+  lines.push(`Статистика`);
   lines.push('');
 
   // --- Секция 1: Детализация по пользователям ---
-  const stats = await db.getClaimStats(year);
+  const stats = await db.getClaimStats();
   if (stats.length === 0) {
     lines.push('Нет выданных промокодов.');
   } else {
@@ -512,7 +507,7 @@ export async function buildStatText(
   }
 
   // --- Секция 2: Сводка ---
-  const summary = await db.getSummaryStats(year);
+  const summary = await db.getSummaryStats();
   lines.push('');
   lines.push('');
 
@@ -537,7 +532,7 @@ export async function buildStatText(
   ];
 
   for (const { type, label } of allTypes) {
-    const top = await db.getTopUsers(type, year, 7);
+    const top = await db.getTopUsers(type, 7);
     if (top.length === 0) continue;
 
     const leaders = top

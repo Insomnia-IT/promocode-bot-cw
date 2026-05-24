@@ -308,10 +308,10 @@ function canClaim(person, discountType):
   if (limits[typeKey] === 0) → false
   if (limits[typeKey] === -1) → true
 
-  totalClaimed = db.getTotalClaimed(userId, year)
+  totalClaimed = db.getTotalClaimed(userId)
   if (totalClaimed >= limits.total) → false
 
-  typeClaimed = db.getClaimedByType(userId, discountType, year)
+  typeClaimed = db.getClaimedByType(userId, discountType)
   if (typeClaimed >= limits[typeKey]) → false
 
   return true
@@ -400,11 +400,11 @@ code_type (id INT PK, title TEXT)
 user (user_id BIGINT PK, username TEXT, name TEXT, created_dt TEXT, updated_dt TEXT)
 
 code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type INT FK→code_type,
-      year INT DEFAULT 2026, created_by BIGINT FK→user, create_dt TEXT,
+      created_by BIGINT FK→user, create_dt TEXT,
       used_by BIGINT FK→user, used_dt TEXT)
 
 log_code_usage (id INT PK AUTOINC, user_id BIGINT, code_id INT FK→code,
-                code_type INT, year INT DEFAULT 2026, claimed_dt TEXT)
+                code_type INT, claimed_dt TEXT)
 
 log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt TEXT)
 ```

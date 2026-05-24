@@ -25,7 +25,7 @@ import { AgreemodError } from '../../src/agreemod';
 
 function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
-    botToken: '', webhookSecret: '', admins: [], currentYear: 2026,
+    botToken: '', webhookSecret: '', admins: [],
     requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
     hrRoleNames: [], hrDirectionUuid: '',
     limits: {
@@ -209,12 +209,12 @@ describe('issueCode', () => {
   });
 
   it('возвращает код и вызывает claimCode при успехе', async () => {
-    const mockCode = { id: 1, code: 'TEST123', amount: 20, type: DiscountType.PERCENTAGE, year: 2026, created_by: null, create_dt: '', used_by: null, used_dt: null };
+    const mockCode = { id: 1, code: 'TEST123', amount: 20, type: DiscountType.PERCENTAGE, created_by: null, create_dt: '', used_by: null, used_dt: null };
     const claimFn = vi.fn().mockResolvedValue(undefined);
     const db = mockDb({ getFreeCode: vi.fn().mockResolvedValue(mockCode), claimCode: claimFn });
     const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
     expect(result).toBe('TEST123');
-    expect(claimFn).toHaveBeenCalledWith(1, 123456, DiscountType.PERCENTAGE, 2026);
+    expect(claimFn).toHaveBeenCalledWith(1, 123456, DiscountType.PERCENTAGE);
   });
 });
 
@@ -387,7 +387,7 @@ describe('buildStatText', () => {
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
     const result = await buildStatText(mockConfig(), db);
-    expect(result).toContain('Статистика 2026');
+    expect(result).toContain('Статистика');
   });
 
   it('форматирует строки статистики по пользователям', async () => {

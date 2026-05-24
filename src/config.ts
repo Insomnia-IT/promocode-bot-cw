@@ -12,7 +12,6 @@ const REQUIRED_VARS = [
   'BOT_TOKEN',
   'WEBHOOK_SECRET',
   'ADMINS',
-  'CURRENT_YEAR',
   'REQUEST_LIMIT_SECONDS',
   'AGREEMOD_URL',
   'AGREEMOD_LOGIN',
@@ -61,7 +60,6 @@ export interface AppConfig {
   botToken: string;
   webhookSecret: string;
   admins: string[];
-  currentYear: number;
   requestLimitSeconds: number;
   agreemodUrl: string;
   agreemodLogin: string;
@@ -103,11 +101,6 @@ export function loadConfig(
     throw new Error('ADMINS: невалидный JSON');
   }
 
-  const currentYear = parseInt(env.CURRENT_YEAR!, 10);
-  if (isNaN(currentYear) || currentYear < 2000 || currentYear > 2100) {
-    throw new Error('CURRENT_YEAR: должно быть числом 2000-2100');
-  }
-
   const requestLimitSeconds = parseFloat(env.REQUEST_LIMIT_SECONDS!);
   if (isNaN(requestLimitSeconds) || requestLimitSeconds < 0) {
     throw new Error('REQUEST_LIMIT_SECONDS: должно быть неотрицательным числом');
@@ -140,7 +133,6 @@ export function loadConfig(
     botToken: env.BOT_TOKEN!,
     webhookSecret: env.WEBHOOK_SECRET!,
     admins,
-    currentYear,
     requestLimitSeconds,
     agreemodUrl: env.AGREEMOD_URL!,
     agreemodLogin: env.AGREEMOD_LOGIN!,

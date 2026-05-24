@@ -59,7 +59,6 @@ export interface CodeRecord {
   code: string;
   amount: number;
   type: DiscountType;
-  year: number;
   created_by: number | null;
   create_dt: string;
   used_by: number | null;

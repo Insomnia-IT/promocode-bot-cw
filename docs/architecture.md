@@ -111,7 +111,6 @@ code ────────────────┤
   code (UNIQUE)      │
   amount             │
   type (FK)          │
-  year               │
   created_by (FK)    │
   create_dt          │
   used_by (FK)       │
@@ -129,7 +128,6 @@ log_code_usage ──────┤
   user_id            │
   code_id (FK→code)  │
   code_type          │
-  year               │
   claimed_dt         │
                      │
 log_user_activity ───┤

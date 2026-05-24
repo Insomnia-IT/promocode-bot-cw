@@ -32,7 +32,6 @@ AGREEMOD_LOGIN = ""            # логин Agreemod API
 AGREEMOD_PASSWORD = ""         # пароль Agreemod API
 
 # === Настройки ===
-CURRENT_YEAR = "2026"
 REQUEST_LIMIT_SECONDS = "0.1"
 AGREEMOD_URL = "http://agreemod-dev.insomniafest.ru/api/v1/contacts/search"
 
@@ -72,7 +71,6 @@ AGREEMOD_LOGIN = ""
 AGREEMOD_PASSWORD = ""
 
 # === Настройки ===
-CURRENT_YEAR = "2026"
 REQUEST_LIMIT_SECONDS = "0.1"
 HR_ROLE_NAMES = ""
 HR_DIRECTION_UUID = ""

@@ -10,7 +10,6 @@ describe('loadConfig', () => {
     BOT_TOKEN: 'test-token',
     WEBHOOK_SECRET: 'test-secret',
     ADMINS: '["@admin"]',
-    CURRENT_YEAR: '2026',
     REQUEST_LIMIT_SECONDS: '0.1',
     AGREEMOD_URL: 'http://test/api/contacts/search',
     AGREEMOD_LOGIN: 'login',
@@ -29,7 +28,6 @@ describe('loadConfig', () => {
     const config = loadConfig(baseEnv);
     expect(config.botToken).toBe('test-token');
     expect(config.admins).toEqual(['admin']);
-    expect(config.currentYear).toBe(2026);
   });
 
   it('выбрасывает ошибку при отсутствии обязательной переменной', () => {
@@ -46,11 +44,6 @@ describe('loadConfig', () => {
   it('выбрасывает ошибку при отсутствии поля в лимитах', () => {
     const env = { ...baseEnv, LIMITS_VOLUNTEER: '{"total": 5}' };
     expect(() => loadConfig(env)).toThrow('percentage');
-  });
-
-  it('выбрасывает ошибку при невалидном CURRENT_YEAR', () => {
-    const env = { ...baseEnv, CURRENT_YEAR: 'abc' };
-    expect(() => loadConfig(env)).toThrow('CURRENT_YEAR');
   });
 
   it('выбрасывает ошибку при невалидном ADMINS', () => {

@@ -10,7 +10,7 @@ import type { AppConfig } from '../../src/config';
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
 function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
-    botToken: '', webhookSecret: '', admins: [], currentYear: 2026,
+    botToken: '', webhookSecret: '', admins: [],
     requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
     hrRoleNames: [], hrDirectionUuid: '',
     limits: { org: {} as never, hr: {} as never, volunteer: {} as never },
