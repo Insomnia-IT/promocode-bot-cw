@@ -40,7 +40,7 @@ export interface AppConfig extends AppPublicConfig {
 /**
  * Все обязательные секреты.
  */
-const REQUIRED_SECRETS = ['BOT_TOKEN'] as const;
+const REQUIRED_SECRETS = ['BOT_TOKEN', 'ADMINS'] as const;
 
 /**
  * Загружает конфигурацию из секретов env и публичного appConfig.

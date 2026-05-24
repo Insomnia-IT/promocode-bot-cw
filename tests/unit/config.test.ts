@@ -52,9 +52,8 @@ describe('loadConfig', () => {
     expect(config.admins).toEqual(['admin1', 'admin2', 'admin3']);
   });
 
-  it('возвращает пустой admins для пустой строки', () => {
+  it('выбрасывает ошибку при пустом ADMINS', () => {
     const env = { ...baseEnv, ADMINS: '' };
-    const config = loadConfig(env, appConfig, hardcodedLists);
-    expect(config.admins).toEqual([]);
+    expect(() => loadConfig(env, appConfig, hardcodedLists)).toThrow('ADMINS');
   });
 });

@@ -42,7 +42,7 @@
       ],
 
       "secrets": {
-        "required": ["BOT_TOKEN"]
+        "required": ["BOT_TOKEN", "ADMINS"]
       }
     },
 
@@ -59,7 +59,7 @@
       ],
 
       "secrets": {
-        "required": ["BOT_TOKEN"]
+        "required": ["BOT_TOKEN", "ADMINS"]
       }
     }
   }

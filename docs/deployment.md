@@ -47,10 +47,11 @@ npx wrangler d1 create promocode-bot-db-production
 Секреты хранятся зашифрованными в Cloudflare и загружаются ОДИН раз на окружение.
 При обновлении секрета — повторная команда, передеплой не нужен.
 
-**Обязательный секрет:**
+**Обязательные секреты:**
 
 ```bash
 npx wrangler secret put --env staging BOT_TOKEN
+npx wrangler secret put --env staging ADMINS
 ```
 
 **Опциональные секреты** (рекомендуются для продакшена):
@@ -65,6 +66,7 @@ npx wrangler secret put --env staging AGREEMOD_PASSWORD
 | Секрет | Обязательный? | Описание | Как получить |
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
+| `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Если не задан — бот работает только через hardcoded-списки |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
