@@ -21,11 +21,13 @@ npx wrangler d1 create promocode-bot-db
 
 Сохранить `database_id`.
 
-### 2. Заполнить wrangler.toml
+### 2. Настроить wrangler.toml
 
-Вставить полученный `database_id` в `[[d1_databases]].database_id`.
+```bash
+cp wrangler.toml.example wrangler.toml
+```
 
-Заполнить переменные в `[vars]`:
+Заполнить секреты:
 - `BOT_TOKEN` — токен из @BotFather
 - `WEBHOOK_SECRET` — случайная строка
 - `ADMINS` — JSON-массив никнеймов

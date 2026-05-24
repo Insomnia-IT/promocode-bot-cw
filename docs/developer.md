@@ -19,7 +19,7 @@ npm install
 
 ### Конфигурация
 
-1. Скопировать `wrangler.toml` и заполнить переменные в `[vars]`:
+1. Скопировать `wrangler.toml.example` → `wrangler.toml` и заполнить:
    - `BOT_TOKEN` — токен из @BotFather
    - `WEBHOOK_SECRET` — случайная строка (например, `openssl rand -hex 32`)
    - `ADMINS` — JSON-массив никнеймов: `["@admin1"]`
