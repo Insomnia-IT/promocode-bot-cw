@@ -94,10 +94,11 @@ export function loadConfig(
 
   let admins: string[];
   try {
-    admins = JSON.parse(env.ADMINS!);
-    if (!Array.isArray(admins) || !admins.every((a) => typeof a === 'string')) {
+    const raw = JSON.parse(env.ADMINS!);
+    if (!Array.isArray(raw) || !raw.every((a: unknown) => typeof a === 'string')) {
       throw new Error('ADMINS должен быть JSON-массивом строк');
     }
+    admins = raw.map((a: string) => a.replace(/^@/, ''));
   } catch {
     throw new Error('ADMINS: невалидный JSON');
   }

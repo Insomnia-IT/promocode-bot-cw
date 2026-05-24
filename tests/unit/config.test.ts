@@ -28,7 +28,7 @@ describe('loadConfig', () => {
   it('загружает корректный конфиг без ошибок', () => {
     const config = loadConfig(baseEnv);
     expect(config.botToken).toBe('test-token');
-    expect(config.admins).toEqual(['@admin']);
+    expect(config.admins).toEqual(['admin']);
     expect(config.currentYear).toBe(2026);
   });
 
