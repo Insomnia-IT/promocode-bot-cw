@@ -149,3 +149,4 @@ log_user_activity ───┤
 - Agreemod API — HTTP Basic Auth
 - Админские команды (/stat, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
+- Типы биндингов генерируются через `wrangler types` → `worker-configuration.d.ts`

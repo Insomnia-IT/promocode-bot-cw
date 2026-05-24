@@ -76,27 +76,23 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 
 ---
 
-## Настройка Cloudflare Dashboard
+## Деплой
 
-### Подключение GitHub репозитория
+Деплой выполняется вручную одной командой из локального окружения:
 
-1. Cloudflare Dashboard → Workers & Pages → promocode-bot-staging
-2. Settings → Git Repository → Connect
-3. Выбрать репозиторий и ветку `dev`
-4. Production branch: `main` (для production Worker)
+```bash
+# Staging
+npm run deploy:staging
 
-### Staging (авто-деплой)
+# Production
+npm run deploy:production
+```
 
-- Ветка: `dev`
-- Автоматический деплой при push
-- Build command: `npm install && npm run deploy`
-- Не требует подтверждения
+Скрипт автоматически проверит существование `.txt` файлов (создаст пустые если отсутствуют)
+и выполнит `wrangler deploy`.
 
-### Production (ручной деплой)
-
-- Ветка: `main`
-- Автоматический деплой: **выключен**
-- Деплой запускается вручную через Dashboard: Deploy → Manual Deploy
+При необходимости можно настроить авто-деплой через Cloudflare Dashboard (GitHub integration),
+но на данный момент используется ручной деплой.
 
 ### Проверка перед production-деплоем
 

@@ -34,6 +34,11 @@ export function registerHandlers(
     if (!userId) return next();
 
     const now = Date.now();
+    // Очистка записей старше 10 секунд (предотвращает утечку памяти)
+    for (const [id, time] of lastRequestTime) {
+      if (now - time > 10_000) lastRequestTime.delete(id);
+    }
+
     const last = lastRequestTime.get(userId);
     if (last && now - last < config.requestLimitSeconds * 1000) {
       await ctx.reply(TEXTS.doNotSpam);

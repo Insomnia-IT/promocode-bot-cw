@@ -41,6 +41,7 @@ https://github.com/Insomnia-IT/promocode_bot
 | Тесты | Vitest + @vitest/coverage-v8 |
 | Линтер + форматтер | Biome |
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
+| Типы биндингов | `wrangler types` → `worker-configuration.d.ts` |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
 | Деплой | Cloudflare Dashboard (без GitHub Actions) |
 
@@ -74,7 +75,8 @@ AGENTS.md           # Этот файл
 README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
 vitest.config.ts    # Конфигурация Vitest
-wrangler.toml       # Конфигурация Cloudflare Workers + переменные окружения
+worker-configuration.d.ts  # Типы биндингов (генерируется wrangler types)
+wrangler.toml.example       # Шаблон конфигурации (wrangler.toml — в .gitignore)
 ```
 
 ---
@@ -462,7 +464,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.toml`
+1. `npm install`, настройка `wrangler.toml` (из `.example`), `npx wrangler types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов

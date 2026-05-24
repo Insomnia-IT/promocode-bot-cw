@@ -31,16 +31,19 @@ function parseHardcodedList(raw: string): string[] {
 export default {
   async fetch(
     request: Request,
-    env: Record<string, string | undefined>,
+    env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
-    const config = loadConfig(env, {
-      orgList: parseHardcodedList(orgListRaw),
-      hrList: parseHardcodedList(hrListRaw),
-      volunteerList: parseHardcodedList(volunteerListRaw),
-    });
+    const config = loadConfig(
+      env as unknown as Record<string, string | undefined>,
+      {
+        orgList: parseHardcodedList(orgListRaw),
+        hrList: parseHardcodedList(hrListRaw),
+        volunteerList: parseHardcodedList(volunteerListRaw),
+      }
+    );
 
-    const db = new Database(env.DB as unknown as D1Database);
+    const db = new Database(env.DB!);
     await db.init();
 
     const agreemod = new AgreemodClient(

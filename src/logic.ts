@@ -77,18 +77,6 @@ export function roleFromHardcoded(
 }
 
 /**
- * Преобразует список никнеймов из текстового файла в массив.
- * Убирает @ в начале, приводит к нижнему регистру, отсекает пустые строки.
- */
-export function parseHardcodedList(content: string): string[] {
-  return content
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line) => (line.startsWith('@') ? line.slice(1).toLowerCase() : line.toLowerCase()));
-}
-
-/**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
  *
  * @param username — Telegram @username (без @)

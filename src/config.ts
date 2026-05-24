@@ -154,15 +154,3 @@ export function loadConfig(
     volunteerList,
   };
 }
-
-/**
- * Парсит многострочную строку никнеймов в массив.
- * Убирает @ в начале, приводит к нижнему регистру.
- */
-function parseNicknameList(raw: string): string[] {
-  return raw
-    .split('\n')
-    .map((line) => line.trim().replace(/^@/, ''))
-    .filter((line) => line.length > 0)
-    .map((line) => line.toLowerCase());
-}
