@@ -1,0 +1,151 @@
+# Архитектура Promocode Bot (C4-модель)
+
+## Уровень 1: Контекст (System Context)
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│                        Promocode Bot                           │
+│                   (Cloudflare Worker)                          │
+│                                                                │
+│  ┌──────────────┐   ┌──────────────┐   ┌──────────────────┐    │
+│  │ Telegram API │   │  Agreemod    │   │  Cloudflare D1   │    │
+│  │  (webhook)   │   │  API (REST)  │   │  (SQLite)        │    │
+│  └──────┬───────┘   └──────┬───────┘   └────────┬─────────┘    │
+│         │                  │                     │             │
+│  ┌──────┴──────────────────┴─────────────────────┴──────────┐  │
+│  │                    Worker (TypeScript)                   │  │
+│  │                                                          │  │
+│  │  index.ts ─► handlers.ts ─► logic.ts ─► db.ts (D1)       │  │
+│  │                  │              │         agreemod.ts    │  │
+│  │                  │              │                        │  │
+│  │              texts.ts      config.ts                     │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                                                                │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │         Hardcoded-списки (env vars / bundle)             │  │
+│  │   hardcoded_org.txt  hardcoded_hr.txt  hardcoded_vol.txt │  │
+│  └──────────────────────────────────────────────────────────┘  │
+└────────────────────────────────────────────────────────────────┘
+```
+
+**Внешние системы:**
+
+- **Telegram API** — получение обновлений через webhook, отправка сообщений
+- **Agreemod API** — поиск пользователя по Telegram username (опционально, fallback на hardcoded)
+- **Cloudflare D1** — SQLite-совместимая база данных
+
+**Пользователи:**
+
+- Волонтёры / HR-волонтёры / Организаторы — получают промокоды
+- Администраторы — загружают промокоды, смотрят статистику
+
+---
+
+## Уровень 2: Контейнер (Container)
+
+Единственный контейнер — Cloudflare Worker. Внутренняя структура:
+
+```
+src/
+├── index.ts          # Точка входа: webhook, инициализация, сборка
+├── handlers.ts       # grammY-обработчики (команды, callback, файлы)
+├── logic.ts          # Бизнес-логика
+├── db.ts             # D1-запросы (CRUD + инициализация схемы)
+├── agreemod.ts       # HTTP-клиент Agreemod API
+├── config.ts         # Загрузка и валидация wrangler vars
+├── texts.ts          # Каталог всех пользовательских текстов
+└── types.ts          # Типы и интерфейсы
+```
+
+### Поток запроса (пример: /claim)
+
+```
+1. Telegram → webhook → index.ts
+2. grammY middleware: антиспам (in-memory Map)
+3. grammY middleware: аутентификация
+   ├── agreemod.ts.getPerson(username)
+   │   ├── успех → logic.roleFromAgreemod()
+   │   └── ошибка/404 → logic.roleFromHardcoded()
+   └── Результат → Person { userId, username, name, role }
+4. db.upsertUser() + db.logActivity()
+5. handlers.ts: /claim command
+6. logic.getAvailableDiscountTypes() → кнопки
+7. Callback: выбор типа → logic.canClaim() → logic.issueCode()
+8. db.claimCode() → ответ пользователю
+```
+
+### Поток загрузки файла
+
+```
+1. Админ отправляет CSV/XLSX
+2. handlers.ts: проверка MIME, проверка роли админа
+3. Скачивание файла через ctx.api.getFile()
+4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
+5. logic.loadPromocodes() → db.archiveUnusedCodes() + db.loadPromocodes()
+6. Ответ
+```
+
+### Поток /stat
+
+```
+1. Админ → /stat
+2. handlers.ts: проверка роли админа
+3. logic.buildStatText() →
+   ├── db.getClaimStats()
+   ├── db.getSummaryStats()
+   └── db.getTopUsers() × 3
+4. Форматирование текста → ответ (MarkdownV2)
+```
+
+---
+
+## Модель данных (D1)
+
+```
+code_type ───────────┐
+  id (PK)            │
+  title              │
+                     │
+code ────────────────┤
+  id (PK)            │
+  code (UNIQUE)      │
+  amount             │
+  type (FK)          │
+  year               │
+  created_by (FK)    │
+  create_dt          │
+  used_by (FK)       │
+  used_dt            │
+                     │
+user ────────────────┤
+  user_id (PK)       │
+  username           │
+  name               │
+  created_dt         │
+  updated_dt         │
+                     │
+log_code_usage ──────┤
+  id (PK)            │
+  user_id            │
+  code_id (FK→code)  │
+  code_type          │
+  year               │
+  claimed_dt         │
+                     │
+log_user_activity ───┤
+  id (PK)            │
+  user_id (FK→user)  │
+  message            │
+  dt                 │
+                     │
+─────────────────────┘
+```
+
+---
+
+## Безопасность
+
+- Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (проверяется в index.ts)
+- Agreemod API — HTTP Basic Auth
+- Админские команды (/stat, загрузка файлов) доступны только пользователям из `ADMINS` конфига
+- Hardcoded-списки не содержат чувствительных данных (только никнеймы)

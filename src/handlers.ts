@@ -1,0 +1,253 @@
+import { Bot, Context, InlineKeyboard } from 'grammy';
+import type { AppConfig } from './config';
+import type { Database } from './db';
+import type { Person } from './types';
+import { DiscountType } from './types';
+import { TEXTS } from './texts';
+import {
+  authenticateUser,
+  canClaim,
+  getAvailableDiscountTypes,
+  issueCode,
+  parseCsv,
+  parseXlsx,
+  loadPromocodes,
+  buildStatText,
+} from './logic';
+import type { AgreemodClient } from './agreemod';
+import { AgreemodError } from './agreemod';
+
+/** Anti-spam: in-memory Map (сбрасывается при холодном старте Worker) */
+const lastRequestTime = new Map<number, number>();
+
+/**
+ * Собирает и регистрирует все обработчики команд и сообщений на bot.
+ */
+export function registerHandlers(
+  bot: Bot,
+  config: AppConfig,
+  db: Database,
+  agreemod: AgreemodClient,
+  orgList: string[],
+  hrList: string[],
+  volunteerList: string[]
+): void {
+  // --- Антиспам-обёртка ---
+  bot.use(async (ctx, next) => {
+    const userId = ctx.from?.id;
+    if (!userId) return next();
+
+    const now = Date.now();
+    const last = lastRequestTime.get(userId);
+    if (last && now - last < config.requestLimitSeconds * 1000) {
+      await ctx.reply(TEXTS.doNotSpam);
+      return;
+    }
+    lastRequestTime.set(userId, now);
+    return next();
+  });
+
+  // --- Middleware: аутентификация и логирование ---
+  bot.use(async (ctx, next) => {
+    if (!ctx.from) return;
+
+    const username = ctx.from.username;
+    const fullName = [ctx.from.first_name, ctx.from.last_name]
+      .filter(Boolean)
+      .join(' ') || username || '';
+
+    const result = await authenticateUser(
+      username ?? '',
+      fullName,
+      ctx.from.id,
+      config,
+      agreemod,
+      orgList,
+      hrList,
+      volunteerList
+    );
+
+    if (result.errorText) {
+      await ctx.reply(result.errorText);
+      return;
+    }
+
+    // Сохраняем/обновляем пользователя в БД
+    const person = result.person!;
+    await db.upsertUser(person.userId, person.username, person.name);
+
+    // Логируем сообщение
+    const messageText = ctx.message?.text ?? ctx.callbackQuery?.data ?? '[не-текстовое]';
+    await db.logActivity(person.userId, messageText);
+
+    // Прокидываем person в сессию
+    (ctx as unknown as { person: Person }).person = person;
+    return next();
+  });
+
+  // --- /start ---
+  bot.command('start', async (ctx) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+    await ctx.reply(TEXTS.start(person.name));
+  });
+
+  // --- /help ---
+  bot.command('help', async (ctx) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+    await ctx.reply(TEXTS.help(person.name));
+  });
+
+  // --- /claim ---
+  bot.command('claim', async (ctx) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+
+    const available = getAvailableDiscountTypes(person, config);
+
+    if (available.length === 0) {
+      await ctx.reply(TEXTS.claimDenied);
+      return;
+    }
+
+    const keyboard = new InlineKeyboard();
+    for (const { type, buttonText } of available) {
+      keyboard.text(buttonText, `claim:${DiscountType[type]!.toLowerCase()}`);
+    }
+
+    await ctx.reply(TEXTS.chooseDiscountType, { reply_markup: keyboard });
+  });
+
+  // --- Обработка inline-кнопок (выбор типа скидки) ---
+  bot.callbackQuery(/^claim:(.+)$/, async (ctx) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+
+    await ctx.answerCallbackQuery();
+
+    const typeKey = ctx.match[1];
+    if (!typeKey) {
+      await ctx.editMessageText(TEXTS.unknownDiscountType);
+      return;
+    }
+
+    const discountType = (DiscountType as Record<string, DiscountType | undefined>)[
+      typeKey.toUpperCase()
+    ];
+    if (discountType === undefined || discountType === DiscountType.ARCHIVED) {
+      await ctx.editMessageText(TEXTS.unknownDiscountType);
+      return;
+    }
+
+    const buttonText = config.discountButtons[typeKey];
+    if (!buttonText) {
+      await ctx.editMessageText(TEXTS.unknownDiscountType);
+      return;
+    }
+
+    await ctx.editMessageText(TEXTS.selectedDiscount(buttonText));
+
+    // Админ имеет безлимит всегда
+    const isAdmin = config.admins.includes(person.username);
+    const allowed = isAdmin || (await canClaim(person, discountType, config, db));
+
+    if (!allowed) {
+      await ctx.reply(TEXTS.limitExceeded);
+      return;
+    }
+
+    const code = await issueCode(person, discountType, config, db);
+    if (!code) {
+      await ctx.reply(TEXTS.noCodesLeft);
+      return;
+    }
+
+    await ctx.reply(TEXTS.codeIssued(code));
+  });
+
+  // --- Загрузка файлов (CSV/XLSX) — только админы ---
+  bot.on(':file', async (ctx, next) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+    if (!config.admins.includes(person.username)) return next();
+
+    const doc = ctx.message?.document;
+    if (!doc) return next();
+
+    const mime = doc.mime_type ?? '';
+    const fileName = doc.file_name ?? '';
+
+    // Определение формата
+    let isCsv = false;
+    let isXlsx = false;
+
+    if (
+      mime === 'text/csv' ||
+      fileName.endsWith('.csv')
+    ) {
+      isCsv = true;
+    } else if (
+      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      mime === 'application/vnd.ms-excel' ||
+      fileName.endsWith('.xlsx') ||
+      fileName.endsWith('.xls')
+    ) {
+      isXlsx = true;
+    }
+
+    if (!isCsv && !isXlsx) return next();
+
+    try {
+      const file = await ctx.api.getFile(doc.file_id);
+      const fileUrl = `https://api.telegram.org/file/bot${config.botToken}/${file.file_path}`;
+      const response = await fetch(fileUrl);
+
+      if (!response.ok) {
+        await ctx.reply(TEXTS.fileError(`Ошибка скачивания: ${response.status}`));
+        return;
+      }
+
+      let rows;
+
+      if (isCsv) {
+        const text = await response.text();
+        rows = parseCsv(text);
+      } else {
+        const buffer = await response.arrayBuffer();
+        rows = parseXlsx(buffer);
+      }
+
+      const success = await loadPromocodes(rows, person.userId, config, db);
+
+      if (success) {
+        await ctx.reply(TEXTS.fileSuccess);
+      } else {
+        await ctx.reply(TEXTS.fileFail);
+      }
+    } catch (e) {
+      await ctx.reply(
+        TEXTS.fileError(e instanceof Error ? e.message : String(e))
+      );
+    }
+  });
+
+  // --- /stat — только админы ---
+  bot.command('stat', async (ctx) => {
+    const person = (ctx as unknown as { person: Person }).person;
+    if (!person) return;
+    if (!config.admins.includes(person.username)) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    const text = await buildStatText(config, db);
+    await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
+  });
+
+  // --- Обработка нераспознанных команд ---
+  bot.on('message:text', async (ctx, next) => {
+    // Неизвестная команда — игнорируем
+    await next();
+  });
+}

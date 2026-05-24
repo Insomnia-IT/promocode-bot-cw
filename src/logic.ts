@@ -1,0 +1,513 @@
+import type { Person, AgreemodContact, Role, DiscountRow } from './types';
+import { DiscountType, HR_SERVICE_DIRECTION } from './types';
+import type { AppConfig } from './config';
+import type { Database } from './db';
+import type { AgreemodClient } from './agreemod';
+import { AgreemodError, UserNotFoundError } from './agreemod';
+import { TEXTS } from './texts';
+
+/**
+ * Ядро бизнес-логики бота.
+ *
+ * Содержит:
+ * - Аутентификацию (Agreemod API → fallback hardcoded-списки)
+ * - Определение роли пользователя
+ * - Проверку лимитов (полностью из конфига)
+ * - Выдачу промокода
+ * - Парсинг CSV/XLSX файлов промокодов
+ */
+
+// ============================================================================
+// Аутентификация и роли
+// ============================================================================
+
+/**
+ * Определяет роль пользователя из данных Agreemod API.
+ */
+export function roleFromAgreemod(contact: AgreemodContact): Role | null {
+  if (contact.role === 'организатор') return 'org';
+
+  if (contact.role === 'волонтёр') {
+    const allDirections = [...contact.volunteer, ...contact.organize];
+    if (allDirections.includes(HR_SERVICE_DIRECTION)) return 'hr';
+    return 'volunteer';
+  }
+
+  return null;
+}
+
+/**
+ * Определяет роль пользователя из hardcoded-списков.
+ * Приоритет: org > hr > volunteer.
+ */
+export function roleFromHardcoded(
+  nickname: string,
+  orgList: string[],
+  hrList: string[],
+  volunteerList: string[]
+): Role | null {
+  const lower = nickname.toLowerCase();
+  if (orgList.includes(lower)) return 'org';
+  if (hrList.includes(lower)) return 'hr';
+  if (volunteerList.includes(lower)) return 'volunteer';
+  return null;
+}
+
+/**
+ * Преобразует список никнеймов из текстового файла в массив.
+ * Убирает @ в начале, приводит к нижнему регистру, отсекает пустые строки.
+ */
+export function parseHardcodedList(content: string): string[] {
+  return content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => (line.startsWith('@') ? line.slice(1).toLowerCase() : line.toLowerCase()));
+}
+
+/**
+ * Основной метод аутентификации: Agreemod → fallback hardcoded.
+ *
+ * @returns объект Person или текст ошибки для отправки пользователю
+ */
+export async function authenticateUser(
+  username: string,
+  fullName: string,
+  userId: number,
+  config: AppConfig,
+  agreemod: AgreemodClient,
+  orgList: string[],
+  hrList: string[],
+  volunteerList: string[]
+): Promise<{ person: Person | null; errorText?: string }> {
+  if (!username) {
+    return { person: null, errorText: TEXTS.noUsername };
+  }
+
+  // Попытка Agreemod API
+  try {
+    const contact = await agreemod.getPerson(username);
+    if (contact) {
+      const role = roleFromAgreemod(contact);
+      if (role) {
+        return {
+          person: {
+            userId,
+            username,
+            name: contact.name || fullName || username,
+            role,
+          },
+        };
+      }
+      // role === null: Agreemod ответил, но роль не распознана — идём в hardcoded
+    }
+  } catch (e) {
+    // Agreemod недоступен — логируем, идём в hardcoded
+    console.error(`Agreemod API error: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Fallback на hardcoded-списки
+  const hardcodedRole = roleFromHardcoded(username, orgList, hrList, volunteerList);
+  if (hardcodedRole) {
+    return {
+      person: {
+        userId,
+        username,
+        name: fullName || username,
+        role: hardcodedRole,
+      },
+    };
+  }
+
+  // Не найден нигде
+  return { person: null, errorText: TEXTS.userNotFound };
+}
+
+// ============================================================================
+// Лимиты
+// ============================================================================
+
+/**
+ * Проверяет, может ли пользователь запросить промокод указанного типа.
+ *
+ * Единый алгоритм для всех ролей (кроме admin, который проверяется ДО вызова):
+ * 1. admin → всегда true (проверяется вызывающим кодом)
+ * 2. limits[discountType] === 0 → нет доступа
+ * 3. limits[discountType] === -1 → безлимит
+ * 4. Проверка общего лимита (total)
+ * 5. Проверка лимита на тип
+ *
+ * @returns true если запрос разрешён
+ */
+export async function canClaim(
+  person: Person,
+  discountType: DiscountType,
+  config: AppConfig,
+  db: Database
+): Promise<boolean> {
+  const limits = config.limits[person.role];
+  if (!limits) return false;
+
+  const typeKey = discountTypeToKey(discountType);
+
+  // Нет доступа к этому типу
+  if (limits[typeKey] === 0) return false;
+
+  // Безлимит
+  if (limits[typeKey] === -1) return true;
+
+  const year = config.currentYear;
+
+  // Проверка общего лимита
+  const totalClaimed = await db.getTotalClaimed(person.userId, year);
+  if (totalClaimed >= limits.total) return false;
+
+  // Проверка лимита на конкретный тип
+  const typeClaimed = await db.getClaimedByType(person.userId, discountType, year);
+  if (typeClaimed >= limits[typeKey]) return false;
+
+  return true;
+}
+
+/**
+ * Сопоставляет DiscountType с ключом в LimitConfig.
+ */
+function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' | 'minimal_price' {
+  switch (dt) {
+    case DiscountType.PERCENTAGE:
+      return 'percentage';
+    case DiscountType.FIRST_WAVE_PRICE:
+      return 'first_wave_price';
+    case DiscountType.MINIMAL_PRICE:
+      return 'minimal_price';
+    default:
+      throw new Error(`Неизвестный тип скидки: ${dt}`);
+  }
+}
+
+/**
+ * Возвращает список DiscountType, доступных пользователю согласно лимитам.
+ */
+export function getAvailableDiscountTypes(
+  person: Person,
+  config: AppConfig
+): { type: DiscountType; buttonText: string }[] {
+  const limits = config.limits[person.role];
+  if (!limits) return [];
+
+  const allTypes: DiscountType[] = [
+    DiscountType.PERCENTAGE,
+    DiscountType.FIRST_WAVE_PRICE,
+    DiscountType.MINIMAL_PRICE,
+  ];
+
+  return allTypes
+    .filter((dt) => {
+      const key = discountTypeToKey(dt);
+      return limits[key] !== 0;
+    })
+    .map((dt) => ({
+      type: dt,
+      buttonText: config.discountButtons[discountTypeToKey(dt)]!,
+    }));
+}
+
+// ============================================================================
+// Выдача промокода
+// ============================================================================
+
+/**
+ * Выдаёт промокод пользователю.
+ *
+ * @returns текст промокода или null если не найден свободный
+ */
+export async function issueCode(
+  person: Person,
+  discountType: DiscountType,
+  config: AppConfig,
+  db: Database
+): Promise<string | null> {
+  const year = config.currentYear;
+
+  const code = await db.getFreeCode(discountType, year);
+  if (!code) return null;
+
+  await db.claimCode(code.id, person.userId, discountType, year);
+  return code.code;
+}
+
+// ============================================================================
+// Парсинг CSV/XLSX
+// ============================================================================
+
+/** Значения type из файла → DiscountType */
+const TYPE_MAP: Record<string, DiscountType> = {
+  percentage: DiscountType.PERCENTAGE,
+  first_wave_price: DiscountType.FIRST_WAVE_PRICE,
+  minimal_price: DiscountType.MINIMAL_PRICE,
+};
+
+/**
+ * Парсит CSV-строку в массив DiscountRow.
+ * Ожидаемый формат: code,value,type
+ * Первая строка пропускается если содержит "code,value,type".
+ */
+export function parseCsv(csvContent: string): DiscountRow[] {
+  const lines = csvContent.trim().split('\n');
+  if (lines.length === 0) return [];
+
+  const startIdx =
+    lines[0]!.trim().toLowerCase() === 'code,value,type' ? 1 : 0;
+
+  const rows: DiscountRow[] = [];
+  const skipped: string[] = [];
+
+  for (let i = startIdx; i < lines.length; i++) {
+    const line = lines[i]!.trim();
+    if (!line) continue;
+
+    const parts = line.split(',');
+    if (parts.length < 3) {
+      skipped.push(`Строка ${i + 1}: недостаточно колонок`);
+      continue;
+    }
+
+    const code = parts[0]!.trim();
+    const value = parts[1]!.trim();
+    const typeStr = parts[2]!.trim().toLowerCase();
+
+    if (!code || !value || !typeStr) {
+      skipped.push(`Строка ${i + 1}: пустые поля`);
+      continue;
+    }
+
+    const discountType = TYPE_MAP[typeStr];
+    if (discountType === undefined) {
+      skipped.push(`${code}: неизвестный тип "${typeStr}"`);
+      continue;
+    }
+
+    const amount = parseAmount(value);
+    if (amount === null) {
+      skipped.push(`${code}: невалидное значение "${value}"`);
+      continue;
+    }
+
+    rows.push({ code, value, type: discountType, amount });
+  }
+
+  if (skipped.length > 0) {
+    console.warn(`CSV: пропущено строк:`, skipped);
+  }
+
+  return rows;
+}
+
+/**
+ * Парсит XLSX-буфер (через SheetJS) в массив DiscountRow.
+ * Ожидаемый формат: столбцы A=code, B=value, C=type.
+ * Первая строка пропускается если заголовок.
+ */
+export function parseXlsx(buffer: ArrayBuffer): DiscountRow[] {
+  // Динамический импорт SheetJS (уменьшает размер бандла если XLSX не используется)
+  const XLSX = require('xlsx');
+
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!sheet) return [];
+
+  const data: unknown[][] = XLSX.utils.sheet_to_json(sheet, {
+    header: 1,
+    defval: '',
+  });
+
+  if (data.length === 0) return [];
+
+  // Пропуск заголовка
+  const firstRow = data[0];
+  const startIdx =
+    firstRow &&
+    typeof firstRow[0] === 'string' &&
+    firstRow[0].toLowerCase() === 'code'
+      ? 1
+      : 0;
+
+  const rows: DiscountRow[] = [];
+  const skipped: string[] = [];
+
+  for (let i = startIdx; i < data.length; i++) {
+    const row = data[i];
+    if (!row || row.length < 3) {
+      skipped.push(`Строка ${i + 1}: недостаточно колонок`);
+      continue;
+    }
+
+    const code = String(row[0] ?? '').trim();
+    const value = String(row[1] ?? '').trim();
+    const typeStr = String(row[2] ?? '').trim().toLowerCase();
+
+    if (!code || !value || !typeStr) {
+      skipped.push(`Строка ${i + 1}: пустые поля`);
+      continue;
+    }
+
+    const discountType = TYPE_MAP[typeStr];
+    if (discountType === undefined) {
+      skipped.push(`${code}: неизвестный тип "${typeStr}"`);
+      continue;
+    }
+
+    const amount = parseAmount(value);
+    if (amount === null) {
+      skipped.push(`${code}: невалидное значение "${value}"`);
+      continue;
+    }
+
+    rows.push({ code, value, type: discountType, amount });
+  }
+
+  if (skipped.length > 0) {
+    console.warn(`XLSX: пропущено строк:`, skipped);
+  }
+
+  return rows;
+}
+
+/**
+ * Парсит значение скидки в целое число.
+ *
+ * Логика из оригинального бота:
+ * - Если число ≤ 1 — умножается на 100 (процент в целых)
+ * - Иначе — округляется до целого
+ *
+ * @returns целое число или null если невалидное
+ */
+function parseAmount(value: string): number | null {
+  const normalized = value.replace(',', '.').trim();
+  const number = parseFloat(normalized);
+
+  if (isNaN(number)) {
+    // Пытаемся извлечь цифры
+    const digits = value.replace(/\D/g, '');
+    if (!digits) return null;
+    return parseInt(digits, 10);
+  }
+
+  if (number <= 1) {
+    return Math.round(number * 100);
+  }
+
+  return Math.round(number);
+}
+
+// ============================================================================
+// Загрузка промокодов
+// ============================================================================
+
+/**
+ * Загружает промокоды из распарсенных строк в базу.
+ * Предварительно архивирует ВСЕ неиспользованные коды за текущий год.
+ */
+export async function loadPromocodes(
+  rows: DiscountRow[],
+  userId: number,
+  config: AppConfig,
+  db: Database
+): Promise<boolean> {
+  if (rows.length === 0) return false;
+
+  try {
+    await db.archiveUnusedCodes(config.currentYear);
+    await db.loadPromocodes(rows, userId, config.currentYear);
+    return true;
+  } catch (e) {
+    console.error(`Ошибка загрузки промокодов: ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+}
+
+// ============================================================================
+// Статистика
+// ============================================================================
+
+/**
+ * Формирует текст команды /stat.
+ * Три секции:
+ * 1. Детализация по пользователям
+ * 2. Сводка использовано/свободно
+ * 3. Топ-7 лидеров по каждому типу
+ */
+export async function buildStatText(
+  config: AppConfig,
+  db: Database
+): Promise<string> {
+  const year = config.currentYear;
+  const lines: string[] = [];
+
+  lines.push(`Статистика ${year}`);
+  lines.push('');
+
+  // --- Секция 1: Детализация по пользователям ---
+  const stats = await db.getClaimStats(year);
+  if (stats.length === 0) {
+    lines.push('Нет выданных промокодов.');
+  } else {
+    // Простая таблица (в пределах лимита Telegram ~4096 символов на сообщение)
+    const header =
+      'username          | user_id        | claim_count | code_type';
+    const separator =
+      '------------------|----------------|-------------|------------------';
+    lines.push(header);
+    lines.push(separator);
+
+    for (const row of stats) {
+      const username = (row.username ?? '?').padEnd(17).substring(0, 17);
+      const userId = String(row.user_id).padEnd(14).substring(0, 14);
+      const count = String(row.claim_count).padEnd(11);
+      const type = (row.code_type ?? '?').padEnd(16);
+      lines.push(`${username} | ${userId} | ${count} | ${type}`);
+    }
+  }
+
+  // --- Секция 2: Сводка ---
+  const summary = await db.getSummaryStats(year);
+  lines.push('');
+  lines.push('');
+
+  const sumHeader = 'code_type         | claim_count | free_left';
+  const sumSep = '------------------|-------------|----------';
+  lines.push(sumHeader);
+  lines.push(sumSep);
+
+  for (const row of summary) {
+    const title = (row.title ?? '?').padEnd(17).substring(0, 17);
+    const used = String(row.used).padEnd(11);
+    const free = String(row.free).padEnd(8);
+    lines.push(`${title} | ${used} | ${free}`);
+  }
+
+  // --- Секция 3: Топ-7 лидеров ---
+  lines.push('');
+  const allTypes: { type: DiscountType; label: string }[] = [
+    { type: DiscountType.PERCENTAGE, label: 'PERCENTAGE' },
+    { type: DiscountType.FIRST_WAVE_PRICE, label: 'FIRST_WAVE_PRICE' },
+    { type: DiscountType.MINIMAL_PRICE, label: 'MINIMAL_PRICE' },
+  ];
+
+  for (const { type, label } of allTypes) {
+    const top = await db.getTopUsers(type, year, 7);
+    if (top.length === 0) continue;
+
+    const leaders = top
+      .map((u) => `@${u.username} (${u.count})`)
+      .join(', ');
+    lines.push(`Лидеры ${label}: ${leaders}`);
+  }
+
+  const text = lines.join('\n');
+
+  // Обрезаем если превышает лимит Telegram (4096)
+  if (text.length <= 4096) return text;
+
+  return text.substring(0, 4090) + '\n...';
+}
