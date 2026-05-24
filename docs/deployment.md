@@ -22,6 +22,11 @@ npx wrangler d1 create promocode-bot-db-production
 
 Сохранить оба `database_id`.
 
+> **Важно:** при выводе `wrangler d1 create` предлагает binding-имя
+> (например, `promocode_bot_db_staging`). **Игнорируйте его.**
+> В `wrangler.toml` binding должен быть строго `"DB"` — именно так
+> к нему обращается код (`env.DB`).
+
 ### 2. Настроить wrangler.toml
 
 ```bash
@@ -29,7 +34,8 @@ cp wrangler.toml.example wrangler.toml
 ```
 
 Вставить полученные `database_id` в `[[env.staging.d1_databases]].database_id`
-и `[[env.production.d1_databases]].database_id`.
+и `[[env.production.d1_databases]].database_id`. **Поле `binding` не менять —
+оставить `"DB"`.**
 
 Заполнить секреты в `[env.staging.vars]`:
 - `BOT_TOKEN` — токен staging-бота из @BotFather

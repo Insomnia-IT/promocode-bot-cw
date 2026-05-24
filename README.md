@@ -95,6 +95,7 @@ npx wrangler d1 create promocode-bot-db-production
 ```
 
 Скопировать полученные `database_id` в `wrangler.toml`.
+**Поле `binding = "DB"` не менять** (код обращается через `env.DB`).
 
 ### 3. Настроить wrangler.toml
 

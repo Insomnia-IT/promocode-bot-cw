@@ -34,6 +34,7 @@ npm install
    npx wrangler d1 create promocode-bot-db-staging
    ```
    Вставить полученный `database_id` в `wrangler.toml` → `[[env.staging.d1_databases]].database_id`.
+   **Поле `binding` не менять — оставить `"DB"`** (код обращается к базе через `env.DB`).
 
 ### Локальный запуск
 
