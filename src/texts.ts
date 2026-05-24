@@ -73,4 +73,7 @@ export const TEXTS = {
 
   /** Антиспам */
   doNotSpam: `Do not spam`,
+
+  /** Устаревшая inline-кнопка (callback query без обработчика) */
+  staleCallback: `Кнопка устарела, используйте /claim`,
 } as const;

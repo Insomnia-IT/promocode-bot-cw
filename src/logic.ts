@@ -412,7 +412,7 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<DiscountRow[]> {
  *
  * @returns целое число или null если невалидное
  */
-function parseAmount(value: string): number | null {
+export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const number = parseFloat(normalized);
 

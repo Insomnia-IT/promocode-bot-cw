@@ -1,0 +1,299 @@
+/**
+ * @vitest-environment node
+ * @see src/logic.ts — canClaim, authenticateUser, issueCode, loadPromocodes,
+ *                       getAvailableDiscountTypes, parseAmount, buildStatText
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  canClaim,
+  authenticateUser,
+  issueCode,
+  loadPromocodes,
+  getAvailableDiscountTypes,
+  parseAmount,
+} from '../../src/logic';
+import { DiscountType } from '../../src/types';
+import type { AppConfig } from '../../src/config';
+import type { Database } from '../../src/db';
+import type { AgreemodClient } from '../../src/agreemod';
+import { AgreemodError } from '../../src/agreemod';
+
+// ============================================================================
+// Mock helpers
+// ============================================================================
+
+function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    botToken: '', webhookSecret: '', admins: [], currentYear: 2026,
+    requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
+    hrRoleNames: [], hrDirectionUuid: '',
+    limits: {
+      org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
+      hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
+      volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
+    },
+    discountButtons: {
+      percentage: '20%',
+      first_wave_price: 'Цена первой волны',
+      minimal_price: 'Минимальная цена',
+    },
+    orgList: [], hrList: [], volunteerList: [],
+    ...overrides,
+  };
+}
+
+function mockDb(overrides: Partial<Database> = {}): Database {
+  return {
+    init: vi.fn().mockResolvedValue(undefined),
+    upsertUser: vi.fn().mockResolvedValue(undefined),
+    logActivity: vi.fn().mockResolvedValue(undefined),
+    getTotalClaimed: vi.fn().mockResolvedValue(0),
+    getClaimedByType: vi.fn().mockResolvedValue(0),
+    getFreeCode: vi.fn().mockResolvedValue(null),
+    claimCode: vi.fn().mockResolvedValue(undefined),
+    archiveUnusedCodes: vi.fn().mockResolvedValue(undefined),
+    loadPromocodes: vi.fn().mockResolvedValue(undefined),
+    getClaimStats: vi.fn().mockResolvedValue([]),
+    getSummaryStats: vi.fn().mockResolvedValue([]),
+    getTopUsers: vi.fn().mockResolvedValue([]),
+    ...overrides,
+  } as unknown as Database;
+}
+
+function mockPerson(role: 'org' | 'hr' | 'volunteer' = 'volunteer') {
+  return { userId: 123456, username: 'testuser', name: 'Test User', role };
+}
+
+// ============================================================================
+// canClaim
+// ============================================================================
+
+describe('canClaim', () => {
+  const type = DiscountType.PERCENTAGE;
+  const person = mockPerson('volunteer');
+  const db = mockDb();
+  const cfg = mockConfig();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('отклоняет если limits[type] === 0 (нет доступа)', async () => {
+    const cfg = mockConfig({
+      limits: { ...mockConfig().limits, volunteer: { total: 5, percentage: 0, first_wave_price: 0, minimal_price: 0 } },
+    });
+    const result = await canClaim(person, type, cfg, db);
+    expect(result).toBe(false);
+  });
+
+  it('пропускает если limits[type] === -1 (безлимит)', async () => {
+    const cfg = mockConfig({
+      limits: { ...mockConfig().limits, volunteer: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 } },
+    });
+    const result = await canClaim(person, type, cfg, db);
+    expect(result).toBe(true);
+  });
+
+  it('пропускает если не исчерпан ни общий лимит, ни лимит на тип', async () => {
+    const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(2), getClaimedByType: vi.fn().mockResolvedValue(1) });
+    const result = await canClaim(person, type, cfg, d);
+    expect(result).toBe(true);
+  });
+
+  it('отклоняет если исчерпан общий лимит (total)', async () => {
+    const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(5) });
+    const result = await canClaim(person, type, cfg, d);
+    expect(result).toBe(false);
+  });
+
+  it('отклоняет если исчерпан лимит на тип', async () => {
+    const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(1), getClaimedByType: vi.fn().mockResolvedValue(3) });
+    const result = await canClaim(person, type, cfg, d);
+    expect(result).toBe(false);
+  });
+
+  it('отклоняет если роль не найдена в конфиге лимитов', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const p = { ...person, role: 'unknown' as any };
+    const result = await canClaim(p, type, cfg, db);
+    expect(result).toBe(false);
+  });
+
+  it('пропускает для org с безлимитом', async () => {
+    const p = mockPerson('org');
+    const result = await canClaim(p, DiscountType.FIRST_WAVE_PRICE, cfg, db);
+    expect(result).toBe(true);
+  });
+
+  it('пропускает для hr с безлимитом на percentage', async () => {
+    const p = mockPerson('hr');
+    const result = await canClaim(p, DiscountType.PERCENTAGE, cfg, db);
+    expect(result).toBe(true);
+  });
+});
+
+// ============================================================================
+// authenticateUser
+// ============================================================================
+
+describe('authenticateUser', () => {
+  const cfg = mockConfig({ admins: ['adminuser'] });
+
+  it('возвращает person для админа даже без hardcoded и Agreemod', async () => {
+    const agreemod = { getPerson: vi.fn().mockRejectedValue(new AgreemodError('fail')) } as unknown as AgreemodClient;
+    const result = await authenticateUser('adminuser', 'Admin', 999, cfg, agreemod);
+    expect(result.person).toBeDefined();
+    expect(result.person!.role).toBe('org');
+    expect(result.person!.name).toContain('[admin]');
+  });
+
+  it('возвращает person из Agreemod при успехе', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test', nickname: 'test', lastname: '', name: 'Vol Name',
+        telegram: null, email: null, second_email: null, phone_number: null,
+        role: 'волонтёр', volunteer: [], organize: [],
+      }),
+    } as unknown as AgreemodClient;
+    const result = await authenticateUser('testuser', 'Test', 1, cfg, agreemod);
+    expect(result.person).toBeDefined();
+    expect(result.person!.role).toBe('volunteer');
+  });
+
+  it('возвращает person из hardcoded при ошибке Agreemod', async () => {
+    const agreemod = { getPerson: vi.fn().mockRejectedValue(new AgreemodError('fail')) } as unknown as AgreemodClient;
+    const c = mockConfig({ orgList: ['testuser'] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person).toBeDefined();
+    expect(result.person!.role).toBe('org');
+  });
+
+  it('возвращает userNotFound если ни Agreemod ни hardcoded не нашли', async () => {
+    const agreemod = { getPerson: vi.fn().mockResolvedValue(null) } as unknown as AgreemodClient;
+    const result = await authenticateUser('unknown', 'Unknown', 1, cfg, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBeDefined();
+  });
+
+  it('возвращает noUsername для пустого username', async () => {
+    const agreemod = {} as unknown as AgreemodClient;
+    const result = await authenticateUser('', 'Test', 1, cfg, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toContain('настроить username');
+  });
+
+  it('определяет hr-роль через Agreemod v2', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test', nickname: 'test', lastname: '', name: 'HR',
+        telegram: null, email: null, second_email: null, phone_number: null,
+        role: 'волонтёр', volunteer: ['HR-волонтёр'], organize: [],
+      }),
+    } as unknown as AgreemodClient;
+    const c = mockConfig({ hrRoleNames: ['hr-волонтёр'] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person!.role).toBe('hr');
+  });
+});
+
+// ============================================================================
+// issueCode
+// ============================================================================
+
+describe('issueCode', () => {
+  it('возвращает null если свободных кодов нет', async () => {
+    const db = mockDb({ getFreeCode: vi.fn().mockResolvedValue(null) });
+    const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
+    expect(result).toBeNull();
+  });
+
+  it('возвращает код и вызывает claimCode при успехе', async () => {
+    const mockCode = { id: 1, code: 'TEST123', amount: 20, type: DiscountType.PERCENTAGE, year: 2026, created_by: null, create_dt: '', used_by: null, used_dt: null };
+    const claimFn = vi.fn().mockResolvedValue(undefined);
+    const db = mockDb({ getFreeCode: vi.fn().mockResolvedValue(mockCode), claimCode: claimFn });
+    const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
+    expect(result).toBe('TEST123');
+    expect(claimFn).toHaveBeenCalledWith(1, 123456, DiscountType.PERCENTAGE, 2026);
+  });
+});
+
+// ============================================================================
+// loadPromocodes
+// ============================================================================
+
+describe('loadPromocodes', () => {
+  it('возвращает false для пустого списка', async () => {
+    const db = mockDb();
+    const result = await loadPromocodes([], 1, mockConfig(), db);
+    expect(result).toBe(false);
+  });
+
+  it('архивирует неиспользованные и загружает новые', async () => {
+    const archiveFn = vi.fn().mockResolvedValue(undefined);
+    const loadFn = vi.fn().mockResolvedValue(undefined);
+    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
+    const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+    const result = await loadPromocodes(rows, 1, mockConfig(), db);
+    expect(result).toBe(true);
+    expect(archiveFn).toHaveBeenCalledWith(2026);
+    expect(loadFn).toHaveBeenCalled();
+  });
+});
+
+// ============================================================================
+// getAvailableDiscountTypes
+// ============================================================================
+
+describe('getAvailableDiscountTypes', () => {
+  it('возвращает только типы с ненулевым лимитом для volunteer', () => {
+    const result = getAvailableDiscountTypes(mockPerson('volunteer'), mockConfig());
+    expect(result).toHaveLength(1);
+    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+  });
+
+  it('возвращает все типы для org', () => {
+    const result = getAvailableDiscountTypes(mockPerson('org'), mockConfig());
+    expect(result).toHaveLength(3);
+  });
+
+  it('возвращает пустой массив если все лимиты 0', () => {
+    const cfg = mockConfig({
+      limits: {
+        ...mockConfig().limits,
+        volunteer: { total: 0, percentage: 0, first_wave_price: 0, minimal_price: 0 },
+      },
+    });
+    const result = getAvailableDiscountTypes(mockPerson('volunteer'), cfg);
+    expect(result).toHaveLength(0);
+  });
+});
+
+// ============================================================================
+// parseAmount
+// ============================================================================
+
+describe('parseAmount', () => {
+  it('возвращает 800 для строки "800"', () => {
+    expect(parseAmount('800')).toBe(800);
+  });
+
+  it('возвращает 20 для строки "0.2"', () => {
+    expect(parseAmount('0.2')).toBe(20);
+  });
+
+  it('возвращает 50 для строки "0.5"', () => {
+    expect(parseAmount('0.5')).toBe(50);
+  });
+
+  it('возвращает 800 для строки "800.00"', () => {
+    expect(parseAmount('800.00')).toBe(800);
+  });
+
+  it('извлекает цифры из строки "800₽"', () => {
+    expect(parseAmount('800₽')).toBe(800);
+  });
+
+  it('возвращает null для невалидной строки "abc"', () => {
+    expect(parseAmount('abc')).toBeNull();
+  });
+});

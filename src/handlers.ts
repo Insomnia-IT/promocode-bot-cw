@@ -243,9 +243,8 @@ export function registerHandlers(
     await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
   });
 
-  // --- Обработка нераспознанных команд ---
-  bot.on('message:text', async (ctx, next) => {
-    // Неизвестная команда — игнорируем
-    await next();
+  // --- Обработка нераспознанных callback query (устаревшие кнопки) ---
+  bot.on('callback_query', async (ctx) => {
+    await ctx.answerCallbackQuery({ text: TEXTS.staleCallback });
   });
 }
