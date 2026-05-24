@@ -24,7 +24,6 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Роли в хардкоде | org, hr | org, hr, volunteer |
 | Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | те же |
 | Лимиты | Один общий (userlimits = 5) | Полностью из конфига (общий + на тип, для каждой роли) |
-| Год | Отсутствует | Отсутствует |
 | Архивация | Только fixed-типы | Только fixed-типы, при наличии в файле |
 | Файлы промокодов | Только XLSX | CSV + XLSX |
 | `/stat` | Две секции одной таблицей | + топ-7 лидеров по каждому типу |
@@ -33,7 +32,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | `log_code_usage` | Нет FK к code | С FK к code (известно какой именно промокод выдан) |
 | Тексты | Разбросаны по коду | `texts.ts` — единый файл |
 | Ролевая модель | `isOrg` + `isVolunteer` (булевы) | Единое поле `role` (org/hr/volunteer) |
-| Деплой | SSH + docker-compose | Cloudflare Dashboard |
+| Деплой | SSH + docker-compose | `wrangler deploy` |
 
 ## Команды бота
 
@@ -49,10 +48,10 @@ Telegram-бот для выдачи промокодов (скидочных к�
 
 | Роль | Источник аутентификации | Лимиты |
 |---|---|---|
-| `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг `LIMITS_ORG` |
-| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг `LIMITS_HR` |
-| `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг `LIMITS_VOLUNTEER` |
-| `admin` (админ) | Указан в `ADMINS` конфига | Всегда безлимит (не зависит от конфига) |
+| `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.json` |
+| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг в `app.config.json` |
+| `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.json` |
+| `admin` (админ) | Указан в секрете `ADMINS` | Всегда безлимит (не зависит от конфига) |
 
 Приоритет при дублировании в hardcoded-списках: org > hr > volunteer.
 
@@ -75,8 +74,9 @@ HSODAHOAH,500,minimal_price
 
 ### Требования
 
-- Node.js 20+
+- Node.js 22+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)
+- Аккаунт Cloudflare с включёнными Workers и D1
 - Telegram бот, созданный через [@BotFather](https://t.me/BotFather)
 
 ### 1. Клонировать и установить зависимости
@@ -94,39 +94,46 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Скопировать полученные `database_id` в `wrangler.jsonc`.
-**Поле `binding = "DB"` не менять** (код обращается через `env.DB`).
+Вставить полученные `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
+**Поле `"binding": "DB"` не менять** (код обращается через `env.DB`).
 
-### 3. Настроить wrangler.jsonc
-
-```bash
-cp wrangler.jsonc.example wrangler.jsonc
-```
-
-Заполнить `wrangler.jsonc` реальными значениями (секция `"vars"`):
-
-```jsonc
-"BOT_TOKEN": "123456:ABC-DEF...",
-"WEBHOOK_SECRET": "random-secret-string",
-"ADMINS": "[\"@admin1\", \"@admin2\"]",
-"AGREEMOD_LOGIN": "login",
-"AGREEMOD_PASSWORD": "password",
-"HR_ROLE_NAMES": "HR-волонтёр,hr_volunteer"
-```
-
-> **Внимание:** `wrangler.jsonc` содержит секреты и находится в `.gitignore`.
-> В репозитории публикуется только шаблон `wrangler.jsonc.example`.
-
-### 4. Деплой (staging)
+### 3. Загрузить секреты в Cloudflare
 
 ```bash
-npx wrangler deploy --env staging
+# Один раз на окружение. Секреты шифруются и хранятся в Cloudflare.
+npx wrangler secret put --env staging BOT_TOKEN
+npx wrangler secret put --env staging WEBHOOK_SECRET
+npx wrangler secret put --env staging AGREEMOD_URL
+npx wrangler secret put --env staging AGREEMOD_LOGIN
+npx wrangler secret put --env staging AGREEMOD_PASSWORD
 ```
 
-### 5. Установить webhook
+- `BOT_TOKEN` — токен из @BotFather
+- `WEBHOOK_SECRET` — случайная строка (`openssl rand -hex 32`)
+- `AGREEMOD_URL` — URL Agreemod API (для staging: `http://agreemod-dev.insomniafest.ru/...`)
+- `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD` — креды Agreemod API
+
+### 4. Создать hardcoded-списки
 
 ```bash
-curl "https://api.telegram.org/bot{TOKEN}/setWebhook?url=https://promocode-bot-staging.{your-subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
+cp hardcoded/hardcoded_org.txt.template hardcoded/hardcoded_org.txt
+cp hardcoded/hardcoded_hr.txt.template hardcoded/hardcoded_hr.txt
+cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
+```
+
+Отредактировать `.txt` файлы — добавить никнеймы (по одному на строку, с @ или без).
+Файлы находятся в `.gitignore` и не коммитятся.
+
+### 5. Деплой
+
+```bash
+npm run deploy:staging
+```
+
+### 6. Установить webhook
+
+```bash
+curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
 ```
 
 ## Разработка

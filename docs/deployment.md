@@ -3,49 +3,72 @@
 ## Обзор
 
 Promocode Bot разворачивается на Cloudflare Workers одной командой.
-Hardcoded-списки никнеймов хранятся в `.txt` файлах (вшиваются в бандл при деплое).
+Конфигурация разделена на две части:
+
+- **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
+  (D1 binding, `database_id`). Секреты хранятся в Cloudflare через
+  `wrangler secret put` и НЕ попадают в этот файл.
+- **`app.config.json`** — коммитится в git. Вся публичная бизнес-конфигурация
+  (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
 
 Два окружения:
-- **staging** — `promocode-bot-staging` (авто-деплой из ветки `dev`)
-- **production** — `promocode-bot-production` (ручной деплой из ветки `main`)
+- **staging** — `promocode-bot-staging` (ручной деплой)
+- **production** — `promocode-bot-production` (ручной деплой)
 
 ---
 
 ## Первичная настройка
 
-### 1. Создать базы данных D1
+### 1. Клонировать и установить зависимости
+
+```bash
+git clone <repo-url>
+cd promocode_bot_cw
+npm install
+```
+
+### 2. Создать базы данных D1
 
 ```bash
 npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Сохранить оба `database_id`.
+Вставить полученные `database_id` в `wrangler.jsonc`:
+- `"env" → "staging" → "d1_databases" → "database_id"`
+- `"env" → "production" → "d1_databases" → "database_id"`
 
-> **Важно:** при выводе `wrangler d1 create` предлагает binding-имя
-> (например, `promocode_bot_db_staging`). **Игнорируйте его.**
-> В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
-> к нему обращается код (`env.DB`).
+> **Важно:** `wranger d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
+> **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
+> к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
-### 2. Настроить wrangler.jsonc
+### 3. Загрузить секреты в Cloudflare
+
+Секреты хранятся зашифрованными в Cloudflare и загружаются ОДИН раз на окружение.
+При обновлении секрета — повторная команда, передеплой не нужен.
 
 ```bash
-cp wrangler.jsonc.example wrangler.jsonc
+# Staging
+npx wrangler secret put --env staging BOT_TOKEN
+npx wrangler secret put --env staging WEBHOOK_SECRET
+npx wrangler secret put --env staging AGREEMOD_URL
+npx wrangler secret put --env staging AGREEMOD_LOGIN
+npx wrangler secret put --env staging AGREEMOD_PASSWORD
 ```
 
-Вставить полученные `database_id` в `"d1_databases" → "database_id"`.
-**Поле `"binding"` не менять — оставить `"DB"`.**
+| Секрет | Описание | Как получить |
+|---|---|---|
+| `BOT_TOKEN` | Токен бота | `@BotFather` → `/mybots` → API Token |
+| `WEBHOOK_SECRET` | Защита webhook | `openssl rand -hex 32` |
+| `AGREEMOD_URL` | URL Agreemod API | Для staging: `http://agreemod-dev.insomniafest.ru/api/v1/contacts/search` |
+| `AGREEMOD_LOGIN` | Логин Agreemod | Выдаётся администратором Agreemod |
+| `AGREEMOD_PASSWORD` | Пароль Agreemod | Выдаётся администратором Agreemod |
 
-Заполнить секреты в `[env.staging.vars]`:
-- `BOT_TOKEN` — токен staging-бота из @BotFather
-- `WEBHOOK_SECRET` — случайная строка
-- `ADMINS` — JSON-массив никнеймов
-- `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD`
-- `HR_ROLE_NAMES` / `HR_DIRECTION_UUID`
+> **`.dev.vars` нужен только для локальной разработки (`wrangler dev`).**
+> Если вы только деплоите и не запускаете бота локально — пропустите этот шаг.
+> Шаблон: `.dev.vars.example`.
 
-Аналогично для `[env.production.vars]` (отдельный бот, отдельная база D1, production URL Agreemod).
-
-### 3. Создать hardcoded-списки
+### 4. Создать hardcoded-списки
 
 ```bash
 cp hardcoded/hardcoded_org.txt.template hardcoded/hardcoded_org.txt
@@ -54,86 +77,74 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 ```
 
 Отредактировать `.txt` файлы — добавить никнеймы (по одному на строку, с @ или без).
-Файлы `.txt` находятся в `.gitignore` (чувствительные данные) и не коммитятся.
+Файлы находятся в `.gitignore` и не коммитятся.
 
-### 4. Деплой
+Списки вшиваются в JS-бандл при сборке wrangler/esbuild.
+Размер списка ограничен размером бандла Worker (1 МБ free / 10 МБ paid).
+
+### 5. Настроить публичную конфигурацию
+
+Файл `app.config.json` содержит лимиты, тексты кнопок и бизнес-настройки.
+При необходимости отредактировать значения — они коммитятся и общие для всех окружений.
+
+### 6. Деплой (staging)
 
 ```bash
 npm run deploy:staging
 ```
 
-Скрипт автоматически проверит существование `.txt` файлов (создаст пустые если отсутствуют)
-и выполнит `wrangler deploy --env staging`.
-
-**В отличие от старого бота:** hardcoded-списки хранятся в `.txt` файлах (а не в `wrangler.jsonc`).
-Файлы вшиваются в JS-бандл при сборке wrangler/esbuild.
-Размер списка ограничен размером бандла Worker (1 МБ free / 10 МБ paid).
-
-### 5. Установить webhook
+### 7. Установить webhook
 
 ```bash
-curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{WORKERS_SUBDOMAIN}.workers.dev&secret_token={WEBHOOK_SECRET}"
+curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
 ```
 
-### 6. Проверить работу
+### 8. Проверить работу
 
 Отправить `/start` боту в Telegram.
 
 ---
 
-## Деплой
-
-Деплой выполняется вручную одной командой из локального окружения:
+## Деплой (production)
 
 ```bash
-# Staging
-npm run deploy:staging
+# Загрузить секреты для production
+npx wrangler secret put --env production BOT_TOKEN
+npx wrangler secret put --env production WEBHOOK_SECRET
+npx wrangler secret put --env production AGREEMOD_URL
+npx wrangler secret put --env production AGREEMOD_LOGIN
+npx wrangler secret put --env production AGREEMOD_PASSWORD
 
-# Production
+# Задеплоить
 npm run deploy:production
+
+# Установить webhook
+curl "https://api.telegram.org/bot{PROD_BOT_TOKEN}/setWebhook?url=https://promocode-bot-production.{subdomain}.workers.dev&secret_token={PROD_WEBHOOK_SECRET}"
 ```
-
-Скрипт автоматически проверит существование `.txt` файлов (создаст пустые если отсутствуют)
-и выполнит `wrangler deploy`.
-
-При необходимости можно настроить авто-деплой через Cloudflare Dashboard (GitHub integration),
-но на данный момент используется ручной деплой.
-
-### Проверка перед production-деплоем
-
-1. `npm test` — все тесты зелёные
-2. `npm run test:coverage` — покрытие ≥ 80%
-3. `npm run typecheck && npm run lint` — статический анализ чист
-4. Проверить, что `hardcoded/*.txt` заполнены реальными никнеймами
 
 ---
 
 ## Обновление hardcoded-списков
 
-Списки хранятся в `hardcoded/*.txt` файлах. Формат — см. шаблоны `hardcoded/*.txt.template`.
-
-Для обновления:
 1. Отредактировать нужные `.txt` файлы
 2. Выполнить `npm run deploy:staging` (или `npm run deploy:production`)
 
-Списки вшиваются в JS-бандл при сборке wrangler. Одна команда — сборка + деплой.
-Точно как в старом боте: поправил `.txt` → деплой → готово.
+Списки вшиваются в JS-бандл при сборке. Одна команда — сборка + деплой.
+
+## Обновление секретов
+
+```bash
+npx wrangler secret put --env staging BOT_TOKEN
+# Передеплой не нужен — секреты применяются мгновенно
+```
 
 ## Настройка HR-волонтёров в Agreemod API
 
-Для идентификации HR-волонтёров через Agreemod API используйте переменные в `wrangler.jsonc`:
-- `HR_ROLE_NAMES` — названия ролей через запятую (для Agreemod v2)
-- `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
+Настраивается в `app.config.json`:
+- `hrRoleNames` — названия ролей через запятую (для Agreemod v2)
+- `hrDirectionUuid` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
 
-Достаточно заполнить одну из них. Обе опциональны — без них HR-волонтёры не распознаются через API.
-
----
-
-## Установка webhook для production
-
-```bash
-curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-production.{WORKERS_SUBDOMAIN}.workers.dev&secret_token={WEBHOOK_SECRET}"
-```
+Достаточно заполнить одно из полей. Оба опциональны — без них HR-волонтёры не распознаются через API.
 
 ## Переключение между staging и production ботами
 
@@ -141,5 +152,5 @@ Staging и production — это **разные боты** с разными т�
 
 Рекомендуемый подход:
 - Создать два бота через @BotFather (promocode_staging_bot и promocode_bot)
-- Разные `BOT_TOKEN` в staging и production переменных окружения
+- Разные `BOT_TOKEN` загрузить как секреты для staging и production
 - Тестировать на staging-боте, production-бот обслуживает реальных пользователей

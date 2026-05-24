@@ -19,22 +19,21 @@ npm install
 
 ### Конфигурация
 
-1. Скопировать `wrangler.jsonc.example` → `wrangler.jsonc` и заполнить:
-   - `BOT_TOKEN` — токен из @BotFather
-   - `WEBHOOK_SECRET` — случайная строка (например, `openssl rand -hex 32`)
-   - `ADMINS` — JSON-массив никнеймов: `["@admin1"]`
-   - `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD` — креды от Agreemod API
-   - `HR_ROLE_NAMES` — названия ролей HR-волонтёра через запятую (для Agreemod v2)
-   - `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, опционально)
-   - Hardcoded-списки никнеймов — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
-     заполнить никнеймами; вшиваются в бандл при деплое)
+1. Секреты — в Cloudflare через `wrangler secret put` (см. `docs/deployment.md`).
+   Для локальной разработки: `cp .dev.vars.example .dev.vars` → заполнить реальными значениями.
 
-2. Создать базу D1 для разработки:
+2. Публичная конфигурация — `app.config.json` (лимиты, кнопки, настройки). Редактируется
+   как обычный JSON.
+
+3. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
+   заполнить никнеймами; вшиваются в бандл при деплое).
+
+4. Создать базу D1 для разработки:
    ```bash
    npx wrangler d1 create promocode-bot-db-staging
    ```
    Вставить полученный `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
-   **Поле `binding` не менять — оставить `"DB"`** (код обращается к базе через `env.DB`).
+   **Поле `"binding"` не менять — оставить `"DB"`** (код обращается к базе через `env.DB`).
 
 ### Локальный запуск
 

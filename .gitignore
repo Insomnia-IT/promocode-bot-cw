@@ -9,7 +9,8 @@ reports/
 # Hardcoded-списки с реальными никнеймами (чувствительная информация)
 # Шаблоны (*.txt.template) публикуются в git с примерами
 hardcoded/*.txt
-# Конфиг wrangler с секретами (токены, креды API)
-# Шаблоны wrangler.jsonc.example / wrangler.toml.example публикуются в git
-wrangler.jsonc
+# Локальные секреты для разработки (шаблон .dev.vars.example публикуется)
+.dev.vars
+.env
+# Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml

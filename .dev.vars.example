@@ -1,0 +1,27 @@
+# ─── Локальные секреты для wrangler dev ───
+# Скопируйте в .dev.vars и заполните реальными значениями.
+# .dev.vars находится в .gitignore и НЕ коммитится.
+#
+#   cp .dev.vars.example .dev.vars
+#
+# ПРИМЕЧАНИЕ: этот файл нужен только для ЛОКАЛЬНОЙ разработки (wrangler dev).
+# Для деплоя секреты задаются через wrangler secret put:
+#   npx wrangler secret put --env staging BOT_TOKEN
+#   npx wrangler secret put --env staging WEBHOOK_SECRET
+#   npx wrangler secret put --env staging AGREEMOD_URL
+#   npx wrangler secret put --env staging AGREEMOD_LOGIN
+#   npx wrangler secret put --env staging AGREEMOD_PASSWORD
+# Если вы только деплоите и не используете wrangler dev — этот файл не нужен.
+
+# Токен бота из @BotFather
+BOT_TOKEN=123456:ABC-DEF...
+
+# Случайная строка для webhook (сгенерировать: openssl rand -hex 32)
+WEBHOOK_SECRET=замените-на-реальную-строку-64-символа
+
+# URL Agreemod API
+AGREEMOD_URL=http://agreemod-dev.insomniafest.ru/api/v1/contacts/search
+
+# Креды Agreemod API
+AGREEMOD_LOGIN=login
+AGREEMOD_PASSWORD=password

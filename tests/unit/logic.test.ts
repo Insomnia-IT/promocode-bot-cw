@@ -13,8 +13,12 @@ function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     botToken: '', webhookSecret: '', admins: [],
     requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
     hrRoleNames: [], hrDirectionUuid: '',
-    limits: { org: {} as never, hr: {} as never, volunteer: {} as never },
-    discountButtons: {},
+    limits: {
+      org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
+      hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
+      volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
+    },
+    discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
     orgList: [], hrList: [], volunteerList: [],
     ...overrides,
   };

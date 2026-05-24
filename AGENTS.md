@@ -42,6 +42,8 @@ https://github.com/Insomnia-IT/promocode_bot
 | Линтер + форматтер | Biome |
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
 | Типы биндингов | `wrangler types` → `worker-configuration.d.ts` |
+| Секреты | `wrangler secret put` |
+| Публичная конфигурация | `app.config.json` (вшивается в бандл) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
 | Деплой | Cloudflare Dashboard (без GitHub Actions) |
 
@@ -76,7 +78,7 @@ README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
 vitest.config.ts    # Конфигурация Vitest
 worker-configuration.d.ts  # Типы биндингов (генерируется wrangler types)
-wrangler.jsonc.example      # Шаблон конфигурации (wrangler.jsonc — в .gitignore)
+wrangler.jsonc              # Инфраструктура Worker (коммитится, database_id в git)
 ```
 
 ---
@@ -284,11 +286,14 @@ type Role = 'org' | 'hr' | 'volunteer';
 
 ### 9.3 Лимиты — полностью из конфига
 
-```jsonc
-// wrangler.jsonc vars
-"LIMITS_ORG":       "{\"total\": -1, ...}",
-"LIMITS_HR":        "{\"total\": -1, ...}",
-"LIMITS_VOLUNTEER": "{\"total\": 5, ...}",
+Лимиты настраиваются в `app.config.json`:
+
+```json
+"limits": {
+  "org":       { "total": -1, "percentage": -1, "first_wave_price": -1, "minimal_price": -1 },
+  "hr":        { "total": -1, "percentage": -1, "first_wave_price": 0,  "minimal_price": 0 },
+  "volunteer": { "total": 5,  "percentage": 5,  "first_wave_price": 0,  "minimal_price": 0 }
+}
 ```
 
 **Семантика значений:**
@@ -466,7 +471,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.jsonc` (из `.example`), `npx wrangler types`
+1. `npm install`, настройка `wrangler.jsonc` (`database_id`), `wrangler secret put`, `npx wrangler types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов

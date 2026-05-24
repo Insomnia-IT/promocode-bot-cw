@@ -1,0 +1,67 @@
+// ─── Конфигурация Cloudflare Workers ───
+// Этот файл коммитится в git. Секреты хранятся отдельно:
+//   - Для локальной разработки: .dev.vars
+//   - Для деплоя: npx wrangler secret put --env staging BOT_TOKEN
+//
+// Поля, которые МОЖНО менять: "name", "database_name", .env.*."name"
+// Поля, которые НЕЛЬЗЯ менять: "binding" (должен совпадать с кодом env.DB)
+
+{
+  "name": "promocode-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-24",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "observability": {
+    "enabled": true,
+    "logs": { "head_sampling_rate": 1 }
+  },
+
+  // ─── Staging ───
+  "env": {
+    "staging": {
+      "name": "promocode-bot-staging",
+
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-staging",
+          "database_id": "f29cb879-28ca-4775-bd60-9641acffa4db"
+        }
+      ],
+
+      "secrets": {
+        "required": [
+          "BOT_TOKEN",
+          "WEBHOOK_SECRET",
+          "AGREEMOD_URL",
+          "AGREEMOD_LOGIN",
+          "AGREEMOD_PASSWORD"
+        ]
+      }
+    },
+
+    // ─── Production ───
+    "production": {
+      "name": "promocode-bot-production",
+
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-production",
+          "database_id": "278e5bb5-e9c1-43ac-9159-41aaf7cd4b82"
+        }
+      ],
+
+      "secrets": {
+        "required": [
+          "BOT_TOKEN",
+          "WEBHOOK_SECRET",
+          "AGREEMOD_URL",
+          "AGREEMOD_LOGIN",
+          "AGREEMOD_PASSWORD"
+        ]
+      }
+    }
+  }
+}
