@@ -149,6 +149,18 @@ export async function authenticateUser(
     };
   }
 
+  // Админ — всегда проходит, независимо от hardcoded-списков и Agreemod
+  if (config.admins.includes(username)) {
+    return {
+      person: {
+        userId,
+        username,
+        name: '[admin] ' + (fullName || username),
+        role: 'org',
+      },
+    };
+  }
+
   // Не найден нигде
   return { person: null, errorText: TEXTS.userNotFound };
 }
