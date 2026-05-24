@@ -2,6 +2,7 @@ node_modules/
 dist/
 .wrangler/
 *.log
+*.swp
 .DS_Store
 coverage/
 reports/
