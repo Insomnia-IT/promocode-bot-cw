@@ -24,18 +24,17 @@ npx wrangler d1 create promocode-bot-db-production
 
 > **Важно:** при выводе `wrangler d1 create` предлагает binding-имя
 > (например, `promocode_bot_db_staging`). **Игнорируйте его.**
-> В `wrangler.toml` binding должен быть строго `"DB"` — именно так
+> В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`).
 
-### 2. Настроить wrangler.toml
+### 2. Настроить wrangler.jsonc
 
 ```bash
-cp wrangler.toml.example wrangler.toml
+cp wrangler.jsonc.example wrangler.jsonc
 ```
 
-Вставить полученные `database_id` в `[[env.staging.d1_databases]].database_id`
-и `[[env.production.d1_databases]].database_id`. **Поле `binding` не менять —
-оставить `"DB"`.**
+Вставить полученные `database_id` в `"d1_databases" → "database_id"`.
+**Поле `"binding"` не менять — оставить `"DB"`.**
 
 Заполнить секреты в `[env.staging.vars]`:
 - `BOT_TOKEN` — токен staging-бота из @BotFather
@@ -66,7 +65,7 @@ npm run deploy:staging
 Скрипт автоматически проверит существование `.txt` файлов (создаст пустые если отсутствуют)
 и выполнит `wrangler deploy --env staging`.
 
-**В отличие от старого бота:** hardcoded-списки хранятся в `.txt` файлах (а не в `wrangler.toml`).
+**В отличие от старого бота:** hardcoded-списки хранятся в `.txt` файлах (а не в `wrangler.jsonc`).
 Файлы вшиваются в JS-бандл при сборке wrangler/esbuild.
 Размер списка ограничен размером бандла Worker (1 МБ free / 10 МБ paid).
 
@@ -122,7 +121,7 @@ npm run deploy:production
 
 ## Настройка HR-волонтёров в Agreemod API
 
-Для идентификации HR-волонтёров через Agreemod API используйте переменные в `wrangler.toml`:
+Для идентификации HR-волонтёров через Agreemod API используйте переменные в `wrangler.jsonc`:
 - `HR_ROLE_NAMES` — названия ролей через запятую (для Agreemod v2)
 - `HR_DIRECTION_UUID` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
 

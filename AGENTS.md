@@ -76,7 +76,7 @@ README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
 vitest.config.ts    # Конфигурация Vitest
 worker-configuration.d.ts  # Типы биндингов (генерируется wrangler types)
-wrangler.toml.example       # Шаблон конфигурации (wrangler.toml — в .gitignore)
+wrangler.jsonc.example      # Шаблон конфигурации (wrangler.jsonc — в .gitignore)
 ```
 
 ---
@@ -284,11 +284,11 @@ type Role = 'org' | 'hr' | 'volunteer';
 
 ### 9.3 Лимиты — полностью из конфига
 
-```toml
-# wrangler.toml vars
-LIMITS_ORG       = '{"total": -1, "percentage": -1, "first_wave_price": -1, "minimal_price": -1}'
-LIMITS_HR        = '{"total": -1, "percentage": -1, "first_wave_price": 0, "minimal_price": 0}'
-LIMITS_VOLUNTEER = '{"total": 5, "percentage": 3, "first_wave_price": 0, "minimal_price": 0}'
+```jsonc
+// wrangler.jsonc vars
+"LIMITS_ORG":       "{\"total\": -1, ...}",
+"LIMITS_HR":        "{\"total\": -1, ...}",
+"LIMITS_VOLUNTEER": "{\"total\": 5, ...}",
 ```
 
 **Семантика значений:**
@@ -466,7 +466,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.toml` (из `.example`), `npx wrangler types`
+1. `npm install`, настройка `wrangler.jsonc` (из `.example`), `npx wrangler types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов

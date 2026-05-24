@@ -94,28 +94,28 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Скопировать полученные `database_id` в `wrangler.toml`.
+Скопировать полученные `database_id` в `wrangler.jsonc`.
 **Поле `binding = "DB"` не менять** (код обращается через `env.DB`).
 
-### 3. Настроить wrangler.toml
+### 3. Настроить wrangler.jsonc
 
 ```bash
-cp wrangler.toml.example wrangler.toml
+cp wrangler.jsonc.example wrangler.jsonc
 ```
 
-Заполнить `wrangler.toml` реальными значениями (секция `[vars]`):
+Заполнить `wrangler.jsonc` реальными значениями (секция `"vars"`):
 
-```toml
-BOT_TOKEN = "123456:ABC-DEF..."          # токен из @BotFather
-WEBHOOK_SECRET = "random-secret-string"   # случайная строка
-ADMINS = '["@admin1", "@admin2"]'
-AGREEMOD_LOGIN = "login"
-AGREEMOD_PASSWORD = "password"
-HR_ROLE_NAMES = "HR-волонтёр,hr_volunteer"   # (опционально)
+```jsonc
+"BOT_TOKEN": "123456:ABC-DEF...",
+"WEBHOOK_SECRET": "random-secret-string",
+"ADMINS": "[\"@admin1\", \"@admin2\"]",
+"AGREEMOD_LOGIN": "login",
+"AGREEMOD_PASSWORD": "password",
+"HR_ROLE_NAMES": "HR-волонтёр,hr_volunteer"
 ```
 
-> **Внимание:** `wrangler.toml` содержит секреты и находится в `.gitignore`.
-> В репозитории публикуется только шаблон `wrangler.toml.example`.
+> **Внимание:** `wrangler.jsonc` содержит секреты и находится в `.gitignore`.
+> В репозитории публикуется только шаблон `wrangler.jsonc.example`.
 
 ### 4. Деплой (staging)
 

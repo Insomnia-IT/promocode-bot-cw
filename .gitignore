@@ -10,5 +10,6 @@ reports/
 # Шаблоны (*.txt.template) публикуются в git с примерами
 hardcoded/*.txt
 # Конфиг wrangler с секретами (токены, креды API)
-# Шаблон wrangler.toml.example публикуется в git
+# Шаблоны wrangler.jsonc.example / wrangler.toml.example публикуются в git
+wrangler.jsonc
 wrangler.toml

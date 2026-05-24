@@ -1,0 +1,107 @@
+// ─── Шаблон конфигурации ───
+// Скопируйте в wrangler.jsonc и заполните значения.
+// wrangler.jsonc содержит чувствительные данные и НЕ коммитится в git.
+//
+//   cp wrangler.jsonc.example wrangler.jsonc
+//
+// Создание баз D1:
+//   npx wrangler d1 create promocode-bot-db-staging
+//   npx wrangler d1 create promocode-bot-db-production
+// Полученные database_id вставить ниже.
+
+{
+  "name": "promocode-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-24",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "head_sampling_rate": 1
+    }
+  },
+
+  // ─── Staging ───
+  "env": {
+    "staging": {
+      "name": "promocode-bot-staging",
+
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-staging",
+          "database_id": ""              // ← заменить на реальный ID
+        }
+      ],
+
+      "vars": {
+        // === Секреты ===
+        "BOT_TOKEN": "",                 // токен staging-бота из @BotFather
+        "WEBHOOK_SECRET": "",             // случайная строка (openssl rand -hex 32)
+        "ADMINS": "[\"@admin1\"]",        // JSON-массив (с @ или без — @ удаляется автоматически)
+        "AGREEMOD_LOGIN": "",             // логин Agreemod API
+        "AGREEMOD_PASSWORD": "",          // пароль Agreemod API
+
+        // === Настройки ===
+        "REQUEST_LIMIT_SECONDS": "0.1",
+        "AGREEMOD_URL": "http://agreemod-dev.insomniafest.ru/api/v1/contacts/search",
+
+        // Идентификация HR-волонтёра в Agreemod API (опционально)
+        // v2: названия ролей через запятую
+        "HR_ROLE_NAMES": "",
+        // v1: UUID направления (из оригинального бота)
+        "HR_DIRECTION_UUID": "25cbe86e-2a0f-4685-b0b1-b8d496d96923",
+
+        // === Лимиты (JSON внутри JSON — экранированные кавычки) ===
+        // -1 = безлимит, 0 = нет доступа, N = лимит
+        "LIMITS_ORG":       "{\"total\": -1, \"percentage\": -1, \"first_wave_price\": -1, \"minimal_price\": -1}",
+        "LIMITS_HR":        "{\"total\": -1, \"percentage\": -1, \"first_wave_price\": 0, \"minimal_price\": 0}",
+        "LIMITS_VOLUNTEER": "{\"total\": 5, \"percentage\": 3, \"first_wave_price\": 0, \"minimal_price\": 0}",
+
+        // === Кнопки скидок ===
+        "DISCOUNT_PERCENTAGE_BUTTON":       "20%",
+        "DISCOUNT_FIRST_WAVE_PRICE_BUTTON": "Цена первой волны",
+        "DISCOUNT_MINIMAL_PRICE_BUTTON":    "Минимальная цена"
+      }
+    },
+
+    // ─── Production ───
+    "production": {
+      "name": "promocode-bot-production",
+
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-production",
+          "database_id": ""               // ← заменить на реальный ID
+        }
+      ],
+
+      "vars": {
+        // === Секреты ===
+        "BOT_TOKEN": "",                  // токен production-бота из @BotFather
+        "WEBHOOK_SECRET": "",
+        "ADMINS": "[\"@admin1\"]",
+        "AGREEMOD_URL": "",               // production URL Agreemod API
+        "AGREEMOD_LOGIN": "",
+        "AGREEMOD_PASSWORD": "",
+
+        // === Настройки ===
+        "REQUEST_LIMIT_SECONDS": "0.1",
+        "HR_ROLE_NAMES": "",
+        "HR_DIRECTION_UUID": "",
+
+        // === Лимиты ===
+        "LIMITS_ORG":       "{\"total\": -1, \"percentage\": -1, \"first_wave_price\": -1, \"minimal_price\": -1}",
+        "LIMITS_HR":        "{\"total\": -1, \"percentage\": -1, \"first_wave_price\": 0, \"minimal_price\": 0}",
+        "LIMITS_VOLUNTEER": "{\"total\": 5, \"percentage\": 3, \"first_wave_price\": 0, \"minimal_price\": 0}",
+
+        // === Кнопки скидок ===
+        "DISCOUNT_PERCENTAGE_BUTTON":       "20%",
+        "DISCOUNT_FIRST_WAVE_PRICE_BUTTON": "Цена первой волны",
+        "DISCOUNT_MINIMAL_PRICE_BUTTON":    "Минимальная цена"
+      }
+    }
+  }
+}

@@ -19,7 +19,7 @@ npm install
 
 ### Конфигурация
 
-1. Скопировать `wrangler.toml.example` → `wrangler.toml` и заполнить:
+1. Скопировать `wrangler.jsonc.example` → `wrangler.jsonc` и заполнить:
    - `BOT_TOKEN` — токен из @BotFather
    - `WEBHOOK_SECRET` — случайная строка (например, `openssl rand -hex 32`)
    - `ADMINS` — JSON-массив никнеймов: `["@admin1"]`
@@ -33,7 +33,7 @@ npm install
    ```bash
    npx wrangler d1 create promocode-bot-db-staging
    ```
-   Вставить полученный `database_id` в `wrangler.toml` → `[[env.staging.d1_databases]].database_id`.
+   Вставить полученный `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
    **Поле `binding` не менять — оставить `"DB"`** (код обращается к базе через `env.DB`).
 
 ### Локальный запуск
