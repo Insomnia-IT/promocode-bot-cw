@@ -6,8 +6,8 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, `database_id`). Секреты хранятся в Cloudflare через
-  `wrangler secret put` и НЕ попадают в этот файл.
+  (D1 binding, `database_id`, имена секретов для типов). Значения секретов загружаются
+  из `.vars` файлов через `--secrets-file` при деплое.
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
 
@@ -64,12 +64,6 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
 
-> **Переход на `wrangler secret put` в будущем:**
-> Если захотите хранить секреты на сервере Cloudflare (не в файлах),
-> выполните `npx wrangler secret put --env staging BOT_TOKEN` и т.д.
-> для каждого секрета, затем уберите `--secrets-file` из скриптов в `package.json`.
-> Никаких изменений кода не требуется.
-
 ### 4. Создать hardcoded-списки
 
 ```bash
@@ -110,12 +104,9 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ## Деплой (production)
 
 ```bash
-# Загрузить секреты для production
-npx wrangler secret put --env production BOT_TOKEN
-npx wrangler secret put --env production WEBHOOK_SECRET
-npx wrangler secret put --env production AGREEMOD_URL
-npx wrangler secret put --env production AGREEMOD_LOGIN
-npx wrangler secret put --env production AGREEMOD_PASSWORD
+# Создать .prod.vars из шаблона
+cp .prod.vars.example .prod.vars
+vim .prod.vars   # заполнить секретами
 
 # Задеплоить
 npm run deploy:production
@@ -136,8 +127,8 @@ curl "https://api.telegram.org/bot{PROD_BOT_TOKEN}/setWebhook?url=https://promoc
 ## Обновление секретов
 
 ```bash
-npx wrangler secret put --env staging BOT_TOKEN
-# Передеплой не нужен — секреты применяются мгновенно
+vim .stage.vars    # отредактировать значение
+npm run deploy:staging   # задеплоить с обновлёнными секретами
 ```
 
 ## Настройка HR-волонтёров в Agreemod API

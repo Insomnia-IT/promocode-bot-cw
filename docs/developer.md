@@ -126,5 +126,11 @@ export function roleFromAgreemod(contact: AgreemodContact): Role | null {
 
 ## Логирование
 
-Используется `console.log` и `console.error`.
-В production логи доступны через Cloudflare Dashboard → Workers → Logs.
+Используется структурированное JSON-логирование (Workers best practice):
+```typescript
+console.log(JSON.stringify({ event: 'name', key: value }));
+console.error(JSON.stringify({ event: 'error_name', error: message }));
+```
+
+Это делает логи searchable и filterable в Cloudflare Dashboard → Workers → Logs.
+Неструктурированные строки (`console.log('text')`) не допускаются.

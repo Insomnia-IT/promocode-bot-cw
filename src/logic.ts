@@ -423,9 +423,14 @@ export function parseAmount(value: string): number | null {
   const number = parseFloat(normalized);
 
   if (isNaN(number)) {
-    // Пытаемся извлечь цифры
+    // Пытаемся извлечь цифры (логика из оригинального бота)
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
+    console.warn(JSON.stringify({
+      event: 'parse_amount_digits_extracted',
+      value,
+      digits,
+    }));
     return parseInt(digits, 10);
   }
 
