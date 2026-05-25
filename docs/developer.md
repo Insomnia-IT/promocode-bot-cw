@@ -30,6 +30,11 @@ npm install
 4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
+5. Типы биндингов генерируются через `npx wrangler types` → `worker-configuration.d.ts`.
+   Запускать после изменения `wrangler.jsonc`.
+
+6. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
+
 ### Локальный запуск
 
 ```bash

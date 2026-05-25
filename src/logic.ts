@@ -98,7 +98,7 @@ export async function authenticateUser(
   }
 
   // Админ — всегда проходит, независимо от Agreemod и hardcoded
-  if (config.admins.includes(username)) {
+  if (config.admins.includes(username.toLowerCase())) {
     return {
       person: {
         userId,

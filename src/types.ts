@@ -29,17 +29,6 @@ export interface Person {
 }
 
 /**
- * Конфигурация лимитов для одной роли.
- * -1 = безлимит, 0 = нет доступа, положительное число = лимит.
- */
-export interface LimitConfig {
-  total: number;
-  percentage: number;
-  first_wave_price: number;
-  minimal_price: number;
-}
-
-/**
  * Одна строка промокода из файла загрузки.
  */
 export interface DiscountRow {

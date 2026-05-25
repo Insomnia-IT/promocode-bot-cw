@@ -20,7 +20,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Платформа | Python / Docker / VPS | TypeScript / CF Workers |
 | База данных | PostgreSQL | D1 (SQLite) |
 | Режим работы | Polling | Webhook |
-| Аутентификация | Agreemod XOR hardcoded | Agreemod → fallback hardcoded |
+| Аутентификация | Agreemod XOR hardcoded | Agreemod → fallback hardcoded только при ошибке сети |
 | Роли в хардкоде | org, hr | org, hr, volunteer |
 | Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | те же |
 | Лимиты | Один общий (userlimits = 5) | Полностью из конфига (общий + на тип, для каждой роли) |

@@ -275,11 +275,12 @@ type Role = 'org' | 'hr' | 'volunteer';
 ```
 1. Получить username из ctx.from
 2. Если нет username → TEXTS.noUsername
-3. Попытка Agreemod API:
+3. Попытка Agreemod API (только если AGREEMOD_URL задан):
    - Успех + role определена → Person
-   - Успех + role не определена → идём в hardcoded
-   - Ошибка сети / 500 → идём в hardcoded
-4. Hardcoded-списки: org → hr → volunteer (строго последовательно)
+   - Успех + role не определена → отказ (Agreemod авторитетен)
+   - Успех + пользователь не найден (null) → отказ
+   - Ошибка сети / 500 → fallback на hardcoded
+4. Если Agreemod не настроен (пустой URL) — сразу hardcoded
 5. Не найден нигде → TEXTS.userNotFound
 6. Сохранение: db.upsertUser() + db.logActivity()
 ```

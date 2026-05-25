@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { CodeRecord, DiscountRow, SummaryStatRow, UserStatRow } from './types';
+import type { DiscountRow, SummaryStatRow, UserStatRow } from './types';
 import { DiscountType } from './types';
 
 /**

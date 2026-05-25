@@ -14,7 +14,7 @@ const appConfig: AppPublicConfig = {
 
   /**
    * Идентификация HR-волонтёра в Agreemod API.
-   * - v2: названия ролей через запятую (из participation_role.name в базе Agreemod)
+   * - v2: массив названий ролей (из participation_role.name в базе Agreemod)
    * - v1: UUID направления HR_SERVICE (опционально, для обратной совместимости)
    */
   hrRoleNames: [],

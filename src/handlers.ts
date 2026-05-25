@@ -212,6 +212,10 @@ export function registerHandlers(
 
     try {
       const file = await ctx.api.getFile(doc.file_id);
+      if (!file.file_path) {
+        await ctx.reply(TEXTS.fileError('Не удалось получить путь файла'));
+        return;
+      }
       const fileUrl = `https://api.telegram.org/file/bot${config.botToken}/${file.file_path}`;
       const response = await fetch(fileUrl);
 

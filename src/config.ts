@@ -60,7 +60,7 @@ export function loadConfig(
   // ADMINS: запятая-список никнеймов (с @ или без)
   const admins = env.ADMINS!
     .split(',')
-    .map((s) => s.trim().replace(/^@/, ''))
+    .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 
   return {

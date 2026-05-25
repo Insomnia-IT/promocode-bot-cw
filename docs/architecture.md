@@ -65,7 +65,8 @@ src/
 3. grammY middleware: аутентификация
    ├── agreemod.ts.getPerson(username)
    │   ├── успех → logic.roleFromAgreemod()
-   │   └── ошибка/404 → logic.roleFromHardcoded()
+   │   ├── not found / неизвестная роль → отказ (Agreemod авторитетен)
+   │   └── ошибка сети / 500 → logic.roleFromHardcoded()
    └── Результат → Person { userId, username, name, role }
 4. db.upsertUser() + db.logActivity()
 5. handlers.ts: /claim command
