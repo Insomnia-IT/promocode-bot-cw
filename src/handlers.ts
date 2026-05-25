@@ -215,20 +215,23 @@ export function registerHandlers(
         return;
       }
 
-      let rows;
+      let parseResult;
 
       if (isCsv) {
         const text = await response.text();
-        rows = parseCsv(text);
+        parseResult = parseCsv(text);
       } else {
         const buffer = await response.arrayBuffer();
-        rows = await parseXlsx(buffer);
+        parseResult = await parseXlsx(buffer);
       }
 
-      const success = await loadPromocodes(rows, person.userId, config, db);
+      const result = await loadPromocodes(parseResult, person.userId, config, db);
 
-      if (success) {
-        await ctx.reply(TEXTS.fileSuccess);
+      if (result.success) {
+        const details = result.skipped.length > 0
+          ? result.skipped.join('\n')
+          : undefined;
+        await ctx.reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
       } else {
         await ctx.reply(TEXTS.fileFail);
       }

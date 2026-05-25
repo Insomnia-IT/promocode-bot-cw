@@ -234,12 +234,12 @@ describe('parseXlsx', () => {
     const fs = await import('node:fs');
     const buffer = fs.readFileSync('tests/sample.xlsx').buffer;
     const result = await parseXlsx(buffer);
-    expect(result).toHaveLength(5);
-    expect(result[0]!.code).toBe('Я НИЩЕБРОД');
-    expect(result[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
-    expect(result[0]!.amount).toBe(400);
-    expect(result[4]!.code).toBe('SECRET_CODE');
-    expect(result[4]!.type).toBe(DiscountType.MINIMAL_PRICE);
+    expect(result.rows).toHaveLength(5);
+    expect(result.rows[0]!.code).toBe('Я НИЩЕБРОД');
+    expect(result.rows[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
+    expect(result.rows[0]!.amount).toBe(400);
+    expect(result.rows[4]!.code).toBe('SECRET_CODE');
+    expect(result.rows[4]!.type).toBe(DiscountType.MINIMAL_PRICE);
   });
 
   it('обрабатывает пустой файл без ошибок', async () => {
@@ -249,7 +249,7 @@ describe('parseXlsx', () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
-    expect(result).toEqual([]);
+    expect(result.rows).toEqual([]);
   });
 
   it('пропускает строки с недостаточным количеством колонок в XLSX', async () => {
@@ -262,8 +262,8 @@ describe('parseXlsx', () => {
     ]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.code).toBe('CODE2');
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.code).toBe('CODE2');
   });
 
   it('пропускает неизвестный тип скидки в XLSX', async () => {
@@ -276,8 +276,8 @@ describe('parseXlsx', () => {
     ]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.code).toBe('CODE2');
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.code).toBe('CODE2');
   });
 });
 
@@ -289,22 +289,22 @@ describe('parseCsv edge cases extended', () => {
   it('обрабатывает trailing comma в конце строки', async () => {
     const { parseCsv } = await import('../../src/logic');
     const result = parseCsv('CODE1,800,percentage,');
-    expect(result).toHaveLength(1);
-    expect(result[0]!.code).toBe('CODE1');
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.code).toBe('CODE1');
   });
 
   it('пропускает пустые строки между данными', async () => {
     const { parseCsv } = await import('../../src/logic');
     const result = parseCsv('CODE1,800,first_wave_price\n\nCODE2,20,percentage');
-    expect(result).toHaveLength(2);
+    expect(result.rows).toHaveLength(2);
   });
 
   it('игнорирует лишние пробелы вокруг значений', async () => {
     const { parseCsv } = await import('../../src/logic');
     const result = parseCsv('  CODE1 , 800 , percentage  ');
-    expect(result).toHaveLength(1);
-    expect(result[0]!.code).toBe('CODE1');
-    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.code).toBe('CODE1');
+    expect(result.rows[0]!.type).toBe(DiscountType.PERCENTAGE);
   });
 });
 
@@ -317,8 +317,8 @@ describe('loadPromocodes', () => {
     const archiveFn = vi.fn();
     const loadFn = vi.fn();
     const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const result = await loadPromocodes([], 1, mockConfig(), db);
-    expect(result).toBe(false);
+    const result = await loadPromocodes({ rows: [], skipped: [] }, 1, mockConfig(), db);
+    expect(result.success).toBe(false);
     expect(archiveFn).not.toHaveBeenCalled();
     expect(loadFn).not.toHaveBeenCalled();
   });
@@ -331,8 +331,8 @@ describe('loadPromocodes', () => {
       { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
       { code: 'P2', value: '30', type: DiscountType.PERCENTAGE, amount: 30 },
     ];
-    const result = await loadPromocodes(rows, 1, mockConfig(), db);
-    expect(result).toBe(true);
+    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
+    expect(result.success).toBe(true);
     expect(archiveFn).not.toHaveBeenCalled();
     expect(loadFn).toHaveBeenCalled();
   });
@@ -345,8 +345,8 @@ describe('loadPromocodes', () => {
       { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
       { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
     ];
-    const result = await loadPromocodes(rows, 1, mockConfig(), db);
-    expect(result).toBe(true);
+    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
+    expect(result.success).toBe(true);
     expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
     expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
     expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
@@ -363,8 +363,8 @@ describe('loadPromocodes', () => {
       { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
       { code: 'M1', value: '500', type: DiscountType.MINIMAL_PRICE, amount: 500 },
     ];
-    const result = await loadPromocodes(rows, 1, mockConfig(), db);
-    expect(result).toBe(true);
+    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
+    expect(result.success).toBe(true);
     expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
     expect(archiveFn).toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
     expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
@@ -379,7 +379,7 @@ describe('loadPromocodes', () => {
       loadPromocodes: vi.fn().mockImplementation(() => { callOrder.push('load'); return Promise.resolve(); }),
     });
     const rows = [{ code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
-    await loadPromocodes(rows, 1, mockConfig(), db);
+    await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
     expect(callOrder).toEqual(['archive', 'load']);
   });
 });
@@ -465,8 +465,8 @@ describe('loadPromocodes error', () => {
     });
     // FIRST_WAVE_PRICE есть в файле → архивация вызывается → падает
     const rows = [{ code: 'C1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
-    const result = await loadPromocodes(rows, 1, mockConfig(), db);
-    expect(result).toBe(false);
+    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
+    expect(result.success).toBe(false);
   });
 });
 

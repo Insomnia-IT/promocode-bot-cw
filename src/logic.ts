@@ -270,7 +270,18 @@ export async function issueCode(
 // Парсинг CSV/XLSX
 // ============================================================================
 
-/** Значения type из файла → DiscountType */
+/** Результат парсинга файла промокодов */
+export interface ParseResult {
+  rows: DiscountRow[];
+  skipped: string[];
+}
+
+/** Результат загрузки промокодов в базу */
+export interface LoadResult {
+  success: boolean;
+  loaded: number;
+  skipped: string[];
+}
 const TYPE_MAP: Record<string, DiscountType> = {
   percentage: DiscountType.PERCENTAGE,
   first_wave_price: DiscountType.FIRST_WAVE_PRICE,
@@ -282,9 +293,9 @@ const TYPE_MAP: Record<string, DiscountType> = {
  * Ожидаемый формат: code,value,type
  * Первая строка пропускается если содержит "code,value,type".
  */
-export function parseCsv(csvContent: string): DiscountRow[] {
+export function parseCsv(csvContent: string): ParseResult {
   const lines = csvContent.trim().split('\n');
-  if (lines.length === 0) return [];
+  if (lines.length === 0) return { rows: [], skipped: [] };
 
   const startIdx =
     lines[0]!.trim().toLowerCase() === 'code,value,type' ? 1 : 0;
@@ -333,28 +344,28 @@ export function parseCsv(csvContent: string): DiscountRow[] {
     }));
   }
 
-  return rows;
+  return { rows, skipped };
 }
 
 /**
- * Парсит XLSX-буфер (через SheetJS) в массив DiscountRow.
+ * Парсит XLSX-буфер (через SheetJS) в ParseResult.
  * Ожидаемый формат: столбцы A=code, B=value, C=type.
  * Первая строка пропускается если заголовок.
  */
-export async function parseXlsx(buffer: ArrayBuffer): Promise<DiscountRow[]> {
+export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   // Динамический импорт SheetJS (уменьшает размер бандла если XLSX не используется)
   const XLSX = await import('xlsx');
 
   const workbook = XLSX.read(buffer, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  if (!sheet) return [];
+  if (!sheet) return { rows: [], skipped: [] };
 
   const data: unknown[][] = XLSX.utils.sheet_to_json(sheet, {
     header: 1,
     defval: '',
   });
 
-  if (data.length === 0) return [];
+  if (data.length === 0) return { rows: [], skipped: [] };
 
   // Пропуск заголовка
   const firstRow = data[0];
@@ -406,7 +417,7 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<DiscountRow[]> {
     }));
   }
 
-  return rows;
+  return { rows, skipped };
 }
 
 /**
@@ -455,12 +466,13 @@ export function parseAmount(value: string): number | null {
  * - Удаление промокодов не предусмотрено — только перевод в ARCHIVED
  */
 export async function loadPromocodes(
-  rows: DiscountRow[],
+  parseResult: ParseResult,
   userId: number,
   config: AppConfig,
   db: Database
-): Promise<boolean> {
-  if (rows.length === 0) return false;
+): Promise<LoadResult> {
+  const { rows, skipped } = parseResult;
+  if (rows.length === 0) return { success: false, loaded: 0, skipped };
 
   try {
     // Архивация: только fixed-типы, только если есть в файле
@@ -472,13 +484,13 @@ export async function loadPromocodes(
     }
 
     await db.loadPromocodes(rows, userId);
-    return true;
+    return { success: true, loaded: rows.length, skipped };
   } catch (e) {
     console.error(JSON.stringify({
       event: 'load_promocodes_error',
       error: e instanceof Error ? e.message : String(e),
     }));
-    return false;
+    return { success: false, loaded: 0, skipped };
   }
 }
 
