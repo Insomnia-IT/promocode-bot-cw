@@ -6,7 +6,7 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, `database_id`, имена секретов для типов). Значения секретов загружаются
+  (D1 binding, `database_id`, observability). Значения секретов загружаются
   из `.vars` файлов через `--secrets-file` при деплое.
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
@@ -38,7 +38,7 @@ npx wrangler d1 create promocode-bot-db-production
 - `"env" → "staging" → "d1_databases" → "database_id"`
 - `"env" → "production" → "d1_databases" → "database_id"`
 
-> **Важно:** `wranger d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
+> **Важно:** `wrangler d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
@@ -147,3 +147,35 @@ Staging и production — это **разные боты** с разными т�
 - Создать два бота через @BotFather (promocode_staging_bot и promocode_bot)
 - Разные `BOT_TOKEN` загрузить как секреты для staging и production
 - Тестировать на staging-боте, production-бот обслуживает реальных пользователей
+
+## Обновление промокодов
+
+Загрузка нового файла с промокодами (CSV или XLSX) через бота делает следующее:
+
+1. **Архивация:** все неиспользованные промокоды типов FIRST_WAVE_PRICE и MINIMAL_PRICE
+   становятся ARCHIVED (type = -1) — НО ТОЛЬКО если эти типы присутствуют в загружаемом
+   файле. PERCENTAGE не архивируется никогда.
+2. **Загрузка:** новые промокоды добавляются в базу. Если код с таким же именем уже
+   существует — обновляются его `amount` и `type`, а история выдачи (`used_by`, `used_dt`)
+   сохраняется.
+3. Архивные коды не удаляются физически, а только помечаются как ARCHIVED.
+   Механизма удаления промокодов из базы не предусмотрено.
+
+## Бэкапы базы данных D1
+
+```bash
+# Экспорт всей базы в SQL-файл
+npx wrangler d1 export promocode-bot-db-staging --remote --output backup.sql
+
+# Импорт из бэкапа (в новую базу)
+npx wrangler d1 execute new-database --file=backup.sql
+
+# Экспорт отдельной таблицы
+npx wrangler d1 execute promocode-bot-db-staging --remote \
+  --command "SELECT * FROM code" --json > codes.json
+```
+
+Рекомендуется делать бэкап:
+- Перед каждой загрузкой нового файла с промокодами
+- Перед обновлением конфигурации с изменением схемы
+- Периодически (раз в неделю) для продакшен-окружения

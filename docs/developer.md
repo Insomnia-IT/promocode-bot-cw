@@ -85,6 +85,9 @@ npm run typecheck
 
 StrykerJS в проекте не установлен. Тесты должны писаться с учётом будущего мутационного
 тестирования (см. AGENTS.md, раздел 8.2).
+
+Целевые пороги покрытия заданы в `vitest.config.ts` (statements: 65%, branches: 80%,
+functions: 75%, lines: 65%).
 - **Branches:** ≥ 80%
 - **Functions:** ≥ 80%
 - **Lines:** ≥ 80%

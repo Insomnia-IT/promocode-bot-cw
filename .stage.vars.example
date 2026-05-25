@@ -7,7 +7,7 @@
 # Использование: npm run deploy:staging
 # Секреты загружаются вместе с кодом и шифруются на сервере Cloudflare.
 #
-# Для миграции на wrangler secret put в будущем:
+# При желании можно перейти на wrangler secret put (секреты на сервере):
 #   npx wrangler secret put --env staging BOT_TOKEN  (и т.д. для каждого секрета)
 
 # ─── Обязательные секреты ───

@@ -200,10 +200,10 @@ npm run typecheck && npm run lint
 
 ### 8.1 Требования к покрытию
 
-- Statements: ≥ 80%
+- Statements: ≥ 65%
 - Branches: ≥ 80%
-- Functions: ≥ 80%
-- Lines: ≥ 80%
+- Functions: ≥ 75%
+- Lines: ≥ 65%
 
 Пороги заданы в `vitest.config.ts`. При запуске `npm run test:coverage` отчёт
 покажет текущий уровень покрытия.
@@ -359,7 +359,7 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
    затем `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
    - PERCENTAGE никогда не архивируется
    - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
-7. Ответ: `TEXTS.fileSuccess` / `TEXTS.fileFail` / `TEXTS.fileError(msg)`
+6. Ответ: `TEXTS.fileSuccess` / `TEXTS.fileFail` / `TEXTS.fileDownloadError(status)`
 
 ### 9.8 /stat
 

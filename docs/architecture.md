@@ -23,7 +23,7 @@
 │                                                                │
 │  ┌──────────────────────────────────────────────────────────┐  │
 │  │         Hardcoded-списки (env vars / bundle)             │  │
-│  │   hardcoded_org.txt  hardcoded_hr.txt  hardcoded_vol.txt │  │
+│  │   hardcoded_org.txt  hardcoded_hr.txt  hardcoded_volunteer.txt │  │
 │  └──────────────────────────────────────────────────────────┘  │
 └────────────────────────────────────────────────────────────────┘
 ```

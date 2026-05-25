@@ -3,7 +3,7 @@
  *
  * Эти настройки общие для всех окружений (staging / production).
  * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) хранятся отдельно —
- * через wrangler secret put или .dev.vars для локальной разработки.
+ * через .vars-файлы (--secrets-file при деплое) или .dev.vars для локальной разработки.
  */
 
 import type { AppPublicConfig } from './src/config';
