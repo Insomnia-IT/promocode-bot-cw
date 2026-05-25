@@ -24,7 +24,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Роли в хардкоде | org, hr | org, hr, volunteer |
 | Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | те же |
 | Лимиты | Один общий (userlimits = 5) | Полностью из конфига (общий + на тип, для каждой роли) |
-| Архивация | Только fixed-типы | Только fixed-типы, при наличии в файле |
+| Архивация* | Только fixed-типы (FIRST_WAVE_PRICE, MINIMAL_PRICE), и только если они есть в загружаемом файле. PERCENTAGE не архивируется никогда. |
 | Файлы промокодов | Только XLSX | CSV + XLSX |
 | `/stat` | Две секции одной таблицей | + топ-7 лидеров по каждому типу |
 | `sql:` | Есть | Убрана |
@@ -67,6 +67,7 @@ HSODAHOAH,500,minimal_price
 
 ### XLSX
 Три колонки: `code` | `value` | `type` (первая строка — заголовок или пустая).
+Образец файла: `tests/sample.xlsx`.
 
 Значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
 
