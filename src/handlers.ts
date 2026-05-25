@@ -16,6 +16,13 @@ import {
 } from './logic';
 import type { AgreemodClient } from './agreemod';
 
+/** Маппинг строк callback_data → DiscountType */
+const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = {
+  percentage: DiscountType.PERCENTAGE,
+  first_wave_price: DiscountType.FIRST_WAVE_PRICE,
+  minimal_price: DiscountType.MINIMAL_PRICE,
+};
+
 /**
  * Anti-spam: in-memory Map (сбрасывается при холодном старте Worker).
  *
@@ -139,9 +146,7 @@ export function registerHandlers(
       return;
     }
 
-    const discountType = (DiscountType as Record<string, DiscountType | undefined>)[
-      typeKey.toUpperCase()
-    ];
+    const discountType = DISCOUNT_TYPE_BY_KEY[typeKey];
     if (discountType === undefined || discountType === DiscountType.ARCHIVED) {
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;

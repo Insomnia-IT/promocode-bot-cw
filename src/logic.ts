@@ -357,7 +357,7 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   const XLSX = await import('xlsx');
 
   const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const sheet = workbook.Sheets[workbook.SheetNames[0]!];
   if (!sheet) return { rows: [], skipped: [] };
 
   const data: unknown[][] = XLSX.utils.sheet_to_json(sheet, {
