@@ -256,8 +256,10 @@ export function registerHandlers(
       return;
     }
 
-    const text = await buildStatText(config, db);
-    await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
+    const messages = await buildStatText(config, db);
+    for (const text of messages) {
+      await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
+    }
   });
 
   // --- Обработка нераспознанных callback query (устаревшие кнопки) ---

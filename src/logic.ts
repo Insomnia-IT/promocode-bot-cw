@@ -500,61 +500,62 @@ export async function loadPromocodes(
 
 /**
  * Формирует текст команды /stat.
- * Три секции:
- * 1. Детализация по пользователям
- * 2. Сводка использовано/свободно
- * 3. Топ-7 лидеров по каждому типу
+ *
+ * Возвращает массив сообщений (пагинация как в старом боте):
+ * - Детализация по пользователям — чанками по 20 строк
+ * - Сводка использовано/свободно + топ-7 лидеров — в последнем сообщении
  */
 export async function buildStatText(
   config: AppConfig,
   db: Database
-): Promise<string> {
-  const lines: string[] = [];
+): Promise<string[]> {
+  const messages: string[] = [];
+  const header = 'username          | user_id        | claim_count | code_type';
+  const separator =
+    '------------------|----------------|-------------|------------------';
 
-  lines.push(`Статистика`);
-  lines.push('');
-
-  // --- Секция 1: Детализация по пользователям ---
+  // --- Секция 1: Детализация по пользователям (чанки по 20 строк) ---
   const stats = await db.getClaimStats();
-  if (stats.length === 0) {
-    lines.push('Нет выданных промокодов.');
-  } else {
-    // Простая таблица (в пределах лимита Telegram ~4096 символов на сообщение)
-    const header =
-      'username          | user_id        | claim_count | code_type';
-    const separator =
-      '------------------|----------------|-------------|------------------';
-    lines.push(header);
-    lines.push(separator);
 
-    for (const row of stats) {
-      const username = (row.username ?? '?').padEnd(17).substring(0, 17);
-      const userId = String(row.user_id).padEnd(14).substring(0, 14);
-      const count = String(row.claim_count).padEnd(11);
-      const type = (row.code_type ?? '?').padEnd(16);
-      lines.push(`${username} | ${userId} | ${count} | ${type}`);
+  if (stats.length === 0) {
+    messages.push('Статистика\n\nНет выданных промокодов.');
+    return messages;
+  }
+
+  const linesPerChunk = 20;
+  let chunk: string[] = [];
+
+  for (let i = 0; i < stats.length; i++) {
+    const row = stats[i]!;
+    const username = (row.username ?? '?').padEnd(17).substring(0, 17);
+    const userId = String(row.user_id).padEnd(14).substring(0, 14);
+    const count = String(row.claim_count).padEnd(11);
+    const type = (row.code_type ?? '?').padEnd(16);
+    chunk.push(`${username} | ${userId} | ${count} | ${type}`);
+
+    // Каждые 20 строк (или последнюю) — отправляем чанк
+    if (chunk.length >= linesPerChunk || i === stats.length - 1) {
+      messages.push(`Статистика\n\n${header}\n${separator}\n${chunk.join('\n')}`);
+      chunk = [];
     }
   }
 
-  // --- Секция 2: Сводка ---
+  // --- Секции 2+3: Сводка + топ-7 лидеров — в последнем сообщении ---
   const summary = await db.getSummaryStats();
-  lines.push('');
-  lines.push('');
+  const footer: string[] = [];
 
-  const sumHeader = 'code_type         | claim_count | free_left';
-  const sumSep = '------------------|-------------|----------';
-  lines.push(sumHeader);
-  lines.push(sumSep);
+  footer.push('');
+  footer.push('code_type         | claim_count | free_left');
+  footer.push('------------------|-------------|----------');
 
   for (const row of summary) {
     const title = (row.title ?? '?').padEnd(17).substring(0, 17);
     const used = String(row.used).padEnd(11);
     const free = String(row.free).padEnd(8);
-    lines.push(`${title} | ${used} | ${free}`);
+    footer.push(`${title} | ${used} | ${free}`);
   }
 
-  // --- Секция 3: Топ-7 лидеров ---
-  lines.push('');
+  footer.push('');
   const allTypes: { type: DiscountType; label: string }[] = [
     { type: DiscountType.PERCENTAGE, label: 'PERCENTAGE' },
     { type: DiscountType.FIRST_WAVE_PRICE, label: 'FIRST_WAVE_PRICE' },
@@ -564,17 +565,14 @@ export async function buildStatText(
   for (const { type, label } of allTypes) {
     const top = await db.getTopUsers(type, 7);
     if (top.length === 0) continue;
-
     const leaders = top
       .map((u) => `@${u.username} (${u.count})`)
       .join(', ');
-    lines.push(`Лидеры ${label}: ${leaders}`);
+    footer.push(`Лидеры ${label}: ${leaders}`);
   }
 
-  const text = lines.join('\n');
+  // Добавляем сводку к последнему сообщению
+  messages[messages.length - 1] += '\n' + footer.join('\n');
 
-  // Обрезаем если превышает лимит Telegram (4096)
-  if (text.length <= 4096) return text;
-
-  return text.substring(0, 4090) + '\n...';
+  return messages;
 }

@@ -341,9 +341,7 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 ### 9.6 Выдача промокода
 
 1. `canClaim()` — проверка лимитов
-2. `db.getFreeCode(type)` — поиск свободного
-3. `db.claimCode()` — атомарно: UPDATE code + INSERT log_code_usage
-4. Ответ: `TEXTS.codeIssued(code)`
+2. `db.claimAndGetCode()` — атомарно: UPDATE ... RETURNING + INSERT log
 
 ### 9.7 Загрузка промокодов (CSV / XLSX)
 
@@ -363,19 +361,17 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 
 ### 9.8 /stat
 
-Только админы. Одно сообщение, три секции (за текущий год):
+Только админы. Несколько сообщений, три секции:
 
 1. **Детализация по пользователям:**
    username | user_id | claim_count | code_type.
-   Сортировка: claim_count DESC. Пагинация по 20 строк.
-
+   Сортировка: claim_count DESC. Пагинация по 20 строк на сообщение.
 2. **Сводка использовано / свободно:**
    code_type | claim_count (used) | free_left.
-   Только для type != ARCHIVED.
-
+   Только для type != ARCHIVED. В последнем сообщении.
 3. **Топ-7 лидеров по каждому типу (текстом):**
    `Лидеры PERCENTAGE: @alice (5), @bob (4), …`
-   Если лидеров меньше 7 — сколько есть. Нет выданных промокодов типа — строка не выводится.
+   В последнем сообщении.
 
 Форматирование в `logic.buildStatText()`.
 
