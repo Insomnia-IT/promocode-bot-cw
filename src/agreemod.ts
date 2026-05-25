@@ -48,16 +48,11 @@ export class AgreemodClient {
 
     let response: Response;
     try {
-      response = await fetch(
-        `${this.baseUrl}?telegram=${encodeURIComponent(telegram)}`,
-        {
-          headers: { Authorization: `Basic ${auth}` },
-        }
-      );
+      response = await fetch(`${this.baseUrl}?telegram=${encodeURIComponent(telegram)}`, {
+        headers: { Authorization: `Basic ${auth}` },
+      });
     } catch (e) {
-      throw new AgreemodError(
-        `Ошибка сети: ${e instanceof Error ? e.message : String(e)}`
-      );
+      throw new AgreemodError(`Ошибка сети: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     if (response.status === 404) {
@@ -65,9 +60,7 @@ export class AgreemodClient {
     }
 
     if (!response.ok) {
-      throw new AgreemodError(
-        `Agreemod API вернул ${response.status}`
-      );
+      throw new AgreemodError(`Agreemod API вернул ${response.status}`);
     }
 
     let body: unknown;
@@ -101,8 +94,8 @@ export class AgreemodClient {
       second_email: (contact.second_email as string | null) ?? null,
       phone_number: (contact.phone_number as string | null) ?? null,
       role: (contact.role as string | null) ?? null,
-      volunteer: Array.isArray(contact.volunteer) ? contact.volunteer as string[] : [],
-      organize: Array.isArray(contact.organize) ? contact.organize as string[] : [],
+      volunteer: Array.isArray(contact.volunteer) ? (contact.volunteer as string[]) : [],
+      organize: Array.isArray(contact.organize) ? (contact.organize as string[]) : [],
     };
   }
 }

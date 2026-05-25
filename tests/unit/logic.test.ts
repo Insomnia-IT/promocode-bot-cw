@@ -3,32 +3,25 @@
  * @see src/logic.ts — roleFromAgreemod, roleFromHardcoded, parseCsv
  */
 import { describe, it, expect } from 'vitest';
+import { mockConfig } from '../helpers';
 import { roleFromAgreemod, roleFromHardcoded, parseCsv } from '../../src/logic';
 import { DiscountType } from '../../src/types';
-import type { AppConfig } from '../../src/config';
 
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
-function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  return {
-    botToken: '', webhookSecret: '', admins: [],
-    requestLimitSeconds: 0.1, agreemodUrl: 'http://test', agreemodLogin: '', agreemodPassword: '',
-    hrRoleNames: [], hrDirectionUuid: '',
-    limits: {
-      org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-      hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-      volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
-    },
-    discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
-    orgList: [], hrList: [], volunteerList: [],
-    ...overrides,
-  };
-}
 
 describe('roleFromAgreemod', () => {
   const contact = (role: string | null, volunteer: string[] = [], organize: string[] = []) => ({
-    uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
-    email: null, second_email: null, phone_number: null,
-    role, volunteer, organize,
+    uuid: 'test',
+    nickname: 'test',
+    lastname: '',
+    name: '',
+    telegram: null,
+    email: null,
+    second_email: null,
+    phone_number: null,
+    role,
+    volunteer,
+    organize,
   });
 
   it('возвращает org для организатора', () => {
@@ -36,31 +29,31 @@ describe('roleFromAgreemod', () => {
   });
 
   it('возвращает volunteer для волонтёра без hr-признаков', () => {
-    expect(roleFromAgreemod(
-      contact('волонтёр', ['OTHER_DIRECTION']),
-      mockConfig()
-    )).toBe('volunteer');
+    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe(
+      'volunteer'
+    );
   });
 
   it('возвращает hr по названию роли (v2)', () => {
-    expect(roleFromAgreemod(
-      contact('волонтёр', ['hr-волонтёр']),
-      mockConfig({ hrRoleNames: ['hr-волонтёр'] })
-    )).toBe('hr');
+    expect(
+      roleFromAgreemod(
+        contact('волонтёр', ['hr-волонтёр']),
+        mockConfig({ hrRoleNames: ['hr-волонтёр'] })
+      )
+    ).toBe('hr');
   });
 
   it('возвращает hr по UUID направления (v1)', () => {
-    expect(roleFromAgreemod(
-      contact('волонтёр', ['25cbe86e-2a0f-4685-b0b1-b8d496d96923']),
-      mockConfig({ hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923' })
-    )).toBe('hr');
+    expect(
+      roleFromAgreemod(
+        contact('волонтёр', ['25cbe86e-2a0f-4685-b0b1-b8d496d96923']),
+        mockConfig({ hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923' })
+      )
+    ).toBe('hr');
   });
 
   it('возвращает volunteer если hrRoleNames и hrDirectionUuid не заданы', () => {
-    expect(roleFromAgreemod(
-      contact('волонтёр', ['HR_SERVICE']),
-      mockConfig()
-    )).toBe('volunteer');
+    expect(roleFromAgreemod(contact('волонтёр', ['HR_SERVICE']), mockConfig())).toBe('volunteer');
   });
 
   it('возвращает null при неизвестной роли', () => {
@@ -103,9 +96,9 @@ describe('roleFromHardcoded', () => {
 });
 
 describe('parseCsv', () => {
-  it('парсит валидный CSV', () => {
+  it('парсит валидный CSV', async () => {
     const csv = 'HKFWGUFXX,800,first_wave_price\nSLKFGHXXX,20,percentage';
-    const result = parseCsv(csv);
+    const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]!.code).toBe('HKFWGUFXX');
     expect(result.rows[0]!.amount).toBe(800);
@@ -115,16 +108,16 @@ describe('parseCsv', () => {
     expect(result.rows[1]!.type).toBe(DiscountType.PERCENTAGE);
   });
 
-  it('пропускает заголовок', () => {
+  it('пропускает заголовок', async () => {
     const csv = 'code,value,type\nCODE1,100,minimal_price';
-    const result = parseCsv(csv);
+    const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.code).toBe('CODE1');
   });
 
-  it('пропускает строки с недостаточным количеством колонок', () => {
+  it('пропускает строки с недостаточным количеством колонок', async () => {
     const csv = 'CODE1,800\nCODE2,20,percentage';
-    const result = parseCsv(csv);
+    const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.code).toBe('CODE2');
   });

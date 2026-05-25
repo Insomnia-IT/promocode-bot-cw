@@ -41,20 +41,6 @@ export interface DiscountRow {
 }
 
 /**
- * Запись в таблице code.
- */
-export interface CodeRecord {
-  id: number;
-  code: string;
-  amount: number;
-  type: DiscountType;
-  created_by: number | null;
-  create_dt: string;
-  used_by: number | null;
-  used_dt: string | null;
-}
-
-/**
  * Строка статистики по пользователю (для /stat).
  */
 export interface UserStatRow {

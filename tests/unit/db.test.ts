@@ -97,9 +97,10 @@ describe('Database', () => {
       d1.prepare().run = vi.fn().mockResolvedValue(undefined);
       // Второй prepare (для log_code_usage) — другой statement
       const stmt2 = mockD1Statement();
-      d1.prepare = vi.fn()
-        .mockReturnValueOnce(d1.prepare())  // первый prepare: UPDATE ... RETURNING
-        .mockReturnValue(stmt2);             // второй prepare: INSERT log
+      d1.prepare = vi
+        .fn()
+        .mockReturnValueOnce(d1.prepare()) // первый prepare: UPDATE ... RETURNING
+        .mockReturnValue(stmt2); // второй prepare: INSERT log
       const db = createDb(d1);
       const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
       expect(result).not.toBeNull();
@@ -121,7 +122,10 @@ describe('Database', () => {
       const db = createDb(d1);
       await db.archiveUnusedCodes(DiscountType.FIRST_WAVE_PRICE);
       expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalledWith(DiscountType.ARCHIVED, DiscountType.FIRST_WAVE_PRICE);
+      expect(d1.prepare().bind).toHaveBeenCalledWith(
+        DiscountType.ARCHIVED,
+        DiscountType.FIRST_WAVE_PRICE
+      );
     });
   });
 

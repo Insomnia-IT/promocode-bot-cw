@@ -14,9 +14,14 @@ export interface AppPublicConfig {
   hrRoleNames: string[];
   hrDirectionUuid: string;
   limits: {
-    org:       { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    hr:        { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    volunteer: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
+    org: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
+    hr: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
+    volunteer: {
+      total: number;
+      percentage: number;
+      first_wave_price: number;
+      minimal_price: number;
+    };
   };
   discountButtons: Record<string, string>;
 }
@@ -58,8 +63,8 @@ export function loadConfig(
   }
 
   // ADMINS: запятая-список никнеймов (с @ или без)
-  const admins = env.ADMINS!
-    .split(',')
+  const admins = env
+    .ADMINS!.split(',')
     .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 

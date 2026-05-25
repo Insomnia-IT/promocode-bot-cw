@@ -98,6 +98,7 @@ limits: {
 ## Формат файла промокодов
 
 ### CSV
+Формат: `code,value,type`. Парсится через SheetJS (поддержка quoted fields, BOM).
 ```
 code,value,type
 HKFWGUFXX,800,first_wave_price

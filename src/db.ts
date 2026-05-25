@@ -44,11 +44,7 @@ export class Database {
   /**
    * Сохраняет или обновляет пользователя.
    */
-  async upsertUser(
-    userId: number,
-    username: string,
-    name: string
-  ): Promise<void> {
+  async upsertUser(userId: number, username: string, name: string): Promise<void> {
     const now = new Date().toISOString();
     await this.db
       .prepare(
@@ -96,10 +92,7 @@ export class Database {
   /**
    * Получает количество промокодов конкретного типа, полученных пользователем.
    */
-  async getClaimedByType(
-    userId: number,
-    discountType: DiscountType
-  ): Promise<number> {
+  async getClaimedByType(userId: number, discountType: DiscountType): Promise<number> {
     const result = await this.db
       .prepare(
         `SELECT COUNT(*) as cnt
@@ -175,9 +168,7 @@ export class Database {
          type = excluded.type`
     );
 
-    const batch = rows.map((row) =>
-      stmt.bind(row.code, row.amount, row.type, userId, now)
-    );
+    const batch = rows.map((row) => stmt.bind(row.code, row.amount, row.type, userId, now));
 
     await this.db.batch(batch);
   }

@@ -70,16 +70,26 @@ describe('AgreemodClient', () => {
   });
 
   it('выбрасывает AgreemodError при невалидном JSON', async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.reject(new Error('Invalid JSON')) });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.reject(new Error('Invalid JSON')),
+    });
     await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
   });
 
   it('включает Basic Auth в заголовках', async () => {
     const apiResponse = {
       uuid: '550e8400-e29b-41d4-a716-446655440000',
-      nickname: 'test', lastname: '', name: 'Test',
-      telegram: null, email: null, second_email: null, phone_number: null,
-      role: null, volunteer: [], organize: [],
+      nickname: 'test',
+      lastname: '',
+      name: 'Test',
+      telegram: null,
+      email: null,
+      second_email: null,
+      phone_number: null,
+      role: null,
+      volunteer: [],
+      organize: [],
     };
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
     await client.getPerson('test_user');

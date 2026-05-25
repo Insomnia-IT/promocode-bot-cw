@@ -35,54 +35,52 @@ function parseHardcodedList(raw: string): string[] {
 let dbInitialized = false;
 
 export default {
-  async fetch(
-    request: Request,
-    env: Env,
-    ctx: ExecutionContext
-  ): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       const config = loadConfig(
-      env as unknown as Record<string, string | undefined>,
-      appConfigJson,
-      {
-        orgList: parseHardcodedList(orgListRaw),
-        hrList: parseHardcodedList(hrListRaw),
-        volunteerList: parseHardcodedList(volunteerListRaw),
+        env as unknown as Record<string, string | undefined>,
+        appConfigJson,
+        {
+          orgList: parseHardcodedList(orgListRaw),
+          hrList: parseHardcodedList(hrListRaw),
+          volunteerList: parseHardcodedList(volunteerListRaw),
+        }
+      );
+
+      const db = new Database(env.DB!);
+      if (!dbInitialized) {
+        await db.init();
+        dbInitialized = true;
       }
-    );
 
-    const db = new Database(env.DB!);
-    if (!dbInitialized) {
-      await db.init();
-      dbInitialized = true;
+      const agreemod = new AgreemodClient(
+        config.agreemodUrl,
+        config.agreemodLogin,
+        config.agreemodPassword
+      );
+
+      const bot = new Bot(config.botToken);
+
+      registerHandlers(bot, config, db, agreemod);
+
+      // Проверка webhook secret (timing-safe сравнение)
+      const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
+      if (!(await timingSafeEqual(secret, config.webhookSecret))) {
+        return new Response('Forbidden', { status: 403 });
+      }
+
+      const handleUpdate = webhookCallback(bot, 'cloudflare-mod');
+
+      return handleUpdate(request);
+    } catch (e) {
+      console.error(
+        JSON.stringify({
+          event: 'unhandled_error',
+          error: e instanceof Error ? e.message : String(e),
+        })
+      );
+      return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
     }
-
-    const agreemod = new AgreemodClient(
-      config.agreemodUrl,
-      config.agreemodLogin,
-      config.agreemodPassword
-    );
-
-    const bot = new Bot(config.botToken);
-
-    registerHandlers(bot, config, db, agreemod);
-
-    // Проверка webhook secret (timing-safe сравнение)
-    const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
-    if (!(await timingSafeEqual(secret, config.webhookSecret))) {
-      return new Response('Forbidden', { status: 403 });
-    }
-
-    const handleUpdate = webhookCallback(bot, 'cloudflare-mod');
-
-    return handleUpdate(request);
-  } catch (e) {
-    console.error(JSON.stringify({
-      event: 'unhandled_error',
-      error: e instanceof Error ? e.message : String(e),
-    }));
-    return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
-  }
   },
 } satisfies ExportedHandler<Env>;
 

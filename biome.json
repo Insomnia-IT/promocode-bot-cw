@@ -24,6 +24,9 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
+  "files": {
+    "ignore": ["coverage/**"]
+  },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",

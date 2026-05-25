@@ -131,9 +131,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 ### 4.5 Конфиг валидируется при старте
 
-Если в wrangler vars не хватает обязательного параметра или структура
-LIMITS_* не соответствует схеме — Worker выбрасывает ошибку при инициализации.
-Никаких молчаливых fallback'ов на значения по умолчанию.
+Если в app.config.ts некорректная структура limits — TypeScript проверка типов не даст скомпилироваться.
 
 ---
 

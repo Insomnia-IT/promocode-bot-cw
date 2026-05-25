@@ -1,4 +1,4 @@
-import { Bot, InlineKeyboard } from 'grammy';
+import { Bot, InlineKeyboard, type Context } from 'grammy';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import type { Person } from './types';
@@ -13,15 +13,17 @@ import {
   parseXlsx,
   loadPromocodes,
   buildStatText,
+  TYPE_MAP,
 } from './logic';
 import type { AgreemodClient } from './agreemod';
 
 /** Маппинг строк callback_data → DiscountType */
-const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = {
-  percentage: DiscountType.PERCENTAGE,
-  first_wave_price: DiscountType.FIRST_WAVE_PRICE,
-  minimal_price: DiscountType.MINIMAL_PRICE,
-};
+const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = TYPE_MAP;
+
+/** Извлекает Person из grammY-контекста (установлен в auth middleware) */
+function getPerson(ctx: Context): Person | undefined {
+  return (ctx as unknown as { person: Person }).person;
+}
 
 /**
  * Anti-spam: in-memory Map (сбрасывается при холодном старте Worker).
@@ -69,17 +71,10 @@ export function registerHandlers(
     if (!ctx.from) return;
 
     const username = ctx.from.username;
-    const fullName = [ctx.from.first_name, ctx.from.last_name]
-      .filter(Boolean)
-      .join(' ') || username || '';
+    const fullName =
+      [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || username || '';
 
-    const result = await authenticateUser(
-      username ?? '',
-      fullName,
-      ctx.from.id,
-      config,
-      agreemod
-    );
+    const result = await authenticateUser(username ?? '', fullName, ctx.from.id, config, agreemod);
 
     if (result.errorText) {
       await ctx.reply(result.errorText);
@@ -101,21 +96,21 @@ export function registerHandlers(
 
   // --- /start ---
   bot.command('start', async (ctx) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
     await ctx.reply(TEXTS.start(person.name));
   });
 
   // --- /help ---
   bot.command('help', async (ctx) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
     await ctx.reply(TEXTS.help(person.name));
   });
 
   // --- /claim ---
   bot.command('claim', async (ctx) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
 
     const available = getAvailableDiscountTypes(person, config);
@@ -135,7 +130,7 @@ export function registerHandlers(
 
   // --- Обработка inline-кнопок (выбор типа скидки) ---
   bot.callbackQuery(/^claim:(.+)$/, async (ctx) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
 
     await ctx.answerCallbackQuery();
@@ -180,7 +175,7 @@ export function registerHandlers(
 
   // --- Загрузка файлов (CSV/XLSX) — только админы ---
   bot.on(':file', async (ctx, next) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
     if (!config.admins.includes(person.username)) return next();
 
@@ -194,10 +189,7 @@ export function registerHandlers(
     let isCsv = false;
     let isXlsx = false;
 
-    if (
-      mime === 'text/csv' ||
-      fileName.endsWith('.csv')
-    ) {
+    if (mime === 'text/csv' || fileName.endsWith('.csv')) {
       isCsv = true;
     } else if (
       mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
@@ -228,7 +220,7 @@ export function registerHandlers(
 
       if (isCsv) {
         const text = await response.text();
-        parseResult = parseCsv(text);
+        parseResult = await parseCsv(text);
       } else {
         const buffer = await response.arrayBuffer();
         parseResult = await parseXlsx(buffer);
@@ -237,30 +229,26 @@ export function registerHandlers(
       const result = await loadPromocodes(parseResult, person.userId, config, db);
 
       if (result.success) {
-        const details = result.skipped.length > 0
-          ? result.skipped.join('\n')
-          : undefined;
+        const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
         await ctx.reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
       } else {
         await ctx.reply(TEXTS.fileFail);
       }
     } catch (e) {
-      await ctx.reply(
-        TEXTS.fileError(e instanceof Error ? e.message : String(e))
-      );
+      await ctx.reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
     }
   });
 
   // --- /stat — только админы ---
   bot.command('stat', async (ctx) => {
-    const person = (ctx as unknown as { person: Person }).person;
+    const person = getPerson(ctx);
     if (!person) return;
     if (!config.admins.includes(person.username)) {
       await ctx.reply(TEXTS.notAllowed);
       return;
     }
 
-    const messages = await buildStatText(config, db);
+    const messages = await buildStatText(db);
     for (const text of messages) {
       await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
     }

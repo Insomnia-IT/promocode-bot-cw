@@ -126,16 +126,18 @@ export async function authenticateUser(
           };
         }
         // Agreemod ответил, но роль не волонтёр/организатор — отказ
-        return { person: null, errorText: TEXTS.userNotFound };
+        return { person: null, errorText: TEXTS.claimDenied };
       }
       // Agreemod ответил, пользователь не найден — отказ
       return { person: null, errorText: TEXTS.userNotFound };
     } catch (e) {
       // Agreemod недоступен — fallback на hardcoded
-      console.error(JSON.stringify({
-        event: 'agreemod_error',
-        error: e instanceof Error ? e.message : String(e),
-      }));
+      console.error(
+        JSON.stringify({
+          event: 'agreemod_error',
+          error: e instanceof Error ? e.message : String(e),
+        })
+      );
     }
   }
 
@@ -216,7 +218,9 @@ function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' 
     case DiscountType.MINIMAL_PRICE:
       return 'minimal_price';
     default:
-      throw new Error(`discountTypeToKey: неожиданный тип DiscountType ${dt}. ARCHIVED сюда не должен попадать.`);
+      throw new Error(
+        `discountTypeToKey: неожиданный тип DiscountType ${dt}. ARCHIVED сюда не должен попадать.`
+      );
   }
 }
 
@@ -288,93 +292,16 @@ const TYPE_MAP: Record<string, DiscountType> = {
   minimal_price: DiscountType.MINIMAL_PRICE,
 };
 
-/**
- * Парсит CSV-строку в массив DiscountRow.
- * Ожидаемый формат: code,value,type
- * Первая строка пропускается если содержит "code,value,type".
- */
-export function parseCsv(csvContent: string): ParseResult {
-  const lines = csvContent.trim().split('\n');
-  if (lines.length === 0) return { rows: [], skipped: [] };
-
-  const startIdx =
-    lines[0]!.trim().toLowerCase() === 'code,value,type' ? 1 : 0;
-
-  const rows: DiscountRow[] = [];
-  const skipped: string[] = [];
-
-  for (let i = startIdx; i < lines.length; i++) {
-    const line = lines[i]!.trim();
-    if (!line) continue;
-
-    const parts = line.split(',');
-    if (parts.length < 3) {
-      skipped.push(`Строка ${i + 1}: недостаточно колонок`);
-      continue;
-    }
-
-    const code = parts[0]!.trim();
-    const value = parts[1]!.trim();
-    const typeStr = parts[2]!.trim().toLowerCase();
-
-    if (!code || !value || !typeStr) {
-      skipped.push(`Строка ${i + 1}: пустые поля`);
-      continue;
-    }
-
-    const discountType = TYPE_MAP[typeStr];
-    if (discountType === undefined) {
-      skipped.push(`${code}: неизвестный тип "${typeStr}"`);
-      continue;
-    }
-
-    const amount = parseAmount(value);
-    if (amount === null) {
-      skipped.push(`${code}: невалидное значение "${value}"`);
-      continue;
-    }
-
-    rows.push({ code, value, type: discountType, amount });
-  }
-
-  if (skipped.length > 0) {
-    console.warn(JSON.stringify({
-      event: 'csv_parse_skipped',
-      skipped,
-    }));
-  }
-
-  return { rows, skipped };
-}
+export { TYPE_MAP };
 
 /**
- * Парсит XLSX-буфер (через SheetJS) в ParseResult.
- * Ожидаемый формат: столбцы A=code, B=value, C=type.
- * Первая строка пропускается если заголовок.
+ * Общая логика валидации строк промокодов (CSV и XLSX).
+ * Принимает сырые строки из sheet_to_json, возвращает ParseResult.
  */
-export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
-  // Динамический импорт SheetJS (уменьшает размер бандла если XLSX не используется)
-  const XLSX = await import('xlsx');
-
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]!];
-  if (!sheet) return { rows: [], skipped: [] };
-
-  const data: unknown[][] = XLSX.utils.sheet_to_json(sheet, {
-    header: 1,
-    defval: '',
-  });
-
-  if (data.length === 0) return { rows: [], skipped: [] };
-
-  // Пропуск заголовка
+function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
   const firstRow = data[0];
   const startIdx =
-    firstRow &&
-    typeof firstRow[0] === 'string' &&
-    firstRow[0].toLowerCase() === 'code'
-      ? 1
-      : 0;
+    firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code' ? 1 : 0;
 
   const rows: DiscountRow[] = [];
   const skipped: string[] = [];
@@ -388,7 +315,9 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
 
     const code = String(row[0] ?? '').trim();
     const value = String(row[1] ?? '').trim();
-    const typeStr = String(row[2] ?? '').trim().toLowerCase();
+    const typeStr = String(row[2] ?? '')
+      .trim()
+      .toLowerCase();
 
     if (!code || !value || !typeStr) {
       skipped.push(`Строка ${i + 1}: пустые поля`);
@@ -411,13 +340,39 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   }
 
   if (skipped.length > 0) {
-    console.warn(JSON.stringify({
-      event: 'xlsx_parse_skipped',
-      skipped,
-    }));
+    console.warn(
+      JSON.stringify({
+        event: `${sourceName}_parse_skipped`,
+        skipped,
+      })
+    );
   }
 
   return { rows, skipped };
+}
+
+/**
+ * Парсит CSV через SheetJS (поддержка quoted fields, BOM, \\r\\n).
+ */
+export async function parseCsv(csvContent: string): Promise<ParseResult> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(csvContent, { type: 'string' });
+  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  if (!sheet) return { rows: [], skipped: [] };
+  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+  return parseSheetRows(data as unknown[][], 'csv');
+}
+
+/**
+ * Парсит XLSX-буфер через SheetJS.
+ */
+export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  if (!sheet) return { rows: [], skipped: [] };
+  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+  return parseSheetRows(data as unknown[][], 'xlsx');
 }
 
 /**
@@ -437,11 +392,13 @@ export function parseAmount(value: string): number | null {
     // Пытаемся извлечь цифры (логика из оригинального бота)
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
-    console.warn(JSON.stringify({
-      event: 'parse_amount_digits_extracted',
-      value,
-      digits,
-    }));
+    console.warn(
+      JSON.stringify({
+        event: 'parse_amount_digits_extracted',
+        value,
+        digits,
+      })
+    );
     return parseInt(digits, 10);
   }
 
@@ -486,10 +443,12 @@ export async function loadPromocodes(
     await db.loadPromocodes(rows, userId);
     return { success: true, loaded: rows.length, skipped };
   } catch (e) {
-    console.error(JSON.stringify({
-      event: 'load_promocodes_error',
-      error: e instanceof Error ? e.message : String(e),
-    }));
+    console.error(
+      JSON.stringify({
+        event: 'load_promocodes_error',
+        error: e instanceof Error ? e.message : String(e),
+      })
+    );
     return { success: false, loaded: 0, skipped };
   }
 }
@@ -505,14 +464,10 @@ export async function loadPromocodes(
  * - Детализация по пользователям — чанками по 20 строк
  * - Сводка использовано/свободно + топ-7 лидеров — в последнем сообщении
  */
-export async function buildStatText(
-  config: AppConfig,
-  db: Database
-): Promise<string[]> {
+export async function buildStatText(db: Database): Promise<string[]> {
   const messages: string[] = [];
   const header = 'username          | user_id        | claim_count | code_type';
-  const separator =
-    '------------------|----------------|-------------|------------------';
+  const separator = '------------------|----------------|-------------|------------------';
 
   // --- Секция 1: Детализация по пользователям (чанки по 20 строк) ---
   const stats = await db.getClaimStats();
@@ -565,9 +520,7 @@ export async function buildStatText(
   for (const { type, label } of allTypes) {
     const top = await db.getTopUsers(type, 7);
     if (top.length === 0) continue;
-    const leaders = top
-      .map((u) => `@${u.username} (${u.count})`)
-      .join(', ');
+    const leaders = top.map((u) => `@${u.username} (${u.count})`).join(', ');
     footer.push(`Лидеры ${label}: ${leaders}`);
   }
 

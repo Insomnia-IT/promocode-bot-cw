@@ -11,8 +11,7 @@
 
 export const TEXTS = {
   /** /start — приветствие */
-  start: (name: string): string =>
-    `Привет, ${name}! Начнем раздавать подарки? ;)`,
+  start: (name: string): string => `Привет, ${name}! Начнем раздавать подарки? ;)`,
 
   /** /help — инструкция */
   help: (name: string): string =>
@@ -36,8 +35,7 @@ export const TEXTS = {
   unknownDiscountType: `Запрошен неизвестный тип промокода`,
 
   /** Пользователь выбрал тип скидки */
-  selectedDiscount: (buttonText: string): string =>
-    `Выбран тип промокода: ${buttonText}`,
+  selectedDiscount: (buttonText: string): string => `Выбран тип промокода: ${buttonText}`,
 
   /** Лимит промокодов исчерпан */
   limitExceeded: `Вы исчерпали лимит промокодов данного типа`,
@@ -49,8 +47,7 @@ export const TEXTS = {
   codeIssued: (code: string): string => `Промокод: ${code}`,
 
   /** Загрузка файла — ошибка скачивания */
-  fileDownloadError: (status: number): string =>
-    `Ошибка скачивания: ${status}`,
+  fileDownloadError: (status: number): string => `Ошибка скачивания: ${status}`,
 
   /** Загрузка файла — ошибка парсинга */
   fileError: (error: string): string => `Ошибка! ${error}`,
@@ -60,9 +57,7 @@ export const TEXTS = {
     const base = `Данные успешно загружены. Загружено: ${loaded}.`;
     if (skipped === 0) return base;
     const skipMsg = `Пропущено: ${skipped}.`;
-    return details
-      ? `${base} ${skipMsg}\n${details}`
-      : `${base} ${skipMsg}`;
+    return details ? `${base} ${skipMsg}\n${details}` : `${base} ${skipMsg}`;
   },
 
   /** Загрузка файла — провал */

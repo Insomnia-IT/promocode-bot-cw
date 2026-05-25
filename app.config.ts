@@ -22,16 +22,16 @@ const appConfig: AppPublicConfig = {
 
   /** Лимиты (-1 = безлимит, 0 = нет доступа, N = лимит) */
   limits: {
-    org:       { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-    hr:        { total: -1, percentage: -1, first_wave_price: 0,  minimal_price: 0 },
-    volunteer: { total: 5,  percentage: 5,  first_wave_price: 0,  minimal_price: 0 },
+    org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
+    hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
+    volunteer: { total: 5, percentage: 5, first_wave_price: 0, minimal_price: 0 },
   },
 
   /** Тексты кнопок скидок в /claim */
   discountButtons: {
-    percentage:       '20%',
+    percentage: '20%',
     first_wave_price: 'Цена первой волны',
-    minimal_price:    'Минимальная цена',
+    minimal_price: 'Минимальная цена',
   },
 };
 

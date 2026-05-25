@@ -22,8 +22,7 @@ import type { AgreemodContact } from '../../src/types';
 // ─── Конфигурация для тестов ───
 
 const AGREEMOD_URL =
-  process.env.AGREEMOD_URL ||
-  'http://agreemod-dev.insomniafest.ru/api/v1/contacts/search';
+  process.env.AGREEMOD_URL || 'http://agreemod-dev.insomniafest.ru/api/v1/contacts/search';
 const AGREEMOD_LOGIN = process.env.AGREEMOD_LOGIN ?? '';
 const AGREEMOD_PASSWORD = process.env.AGREEMOD_PASSWORD ?? '';
 const TEST_USER = process.env.AGREEMOD_TEST_USER ?? '';
@@ -33,16 +32,24 @@ const shouldRun = AGREEMOD_LOGIN && AGREEMOD_PASSWORD && TEST_USER;
 /** Минимальная конфигурация для проверки roleFromAgreemod */
 function testConfig(hrRoleNames: string[] = []): AppConfig {
   return {
-    botToken: '', webhookSecret: '', admins: [],
-    requestLimitSeconds: 0.1, agreemodUrl: '', agreemodLogin: '', agreemodPassword: '',
-    hrRoleNames, hrDirectionUuid: '',
+    botToken: '',
+    webhookSecret: '',
+    admins: [],
+    requestLimitSeconds: 0.1,
+    agreemodUrl: '',
+    agreemodLogin: '',
+    agreemodPassword: '',
+    hrRoleNames,
+    hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
       hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
       volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
     },
     discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
-    orgList: [], hrList: [], volunteerList: [],
+    orgList: [],
+    hrList: [],
+    volunteerList: [],
   };
 }
 
