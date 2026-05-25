@@ -246,11 +246,38 @@ describe('parseXlsx', () => {
     const { parseXlsx } = await import('../../src/logic');
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
-    // XLSX требует хотя бы один лист
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
     expect(result).toEqual([]);
+  });
+
+  it('пропускает строки с недостаточным количеством колонок в XLSX', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['CODE1', '800'],           // недостаточно колонок
+      ['CODE2', '20', 'percentage'],
+    ]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const result = await parseXlsx(buf.buffer);
+    expect(result).toHaveLength(1);
+    expect(result[0]!.code).toBe('CODE2');
+  });
+
+  it('пропускает неизвестный тип скидки в XLSX', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['CODE1', '800', 'unknown_type'],
+      ['CODE2', '20', 'percentage'],
+    ]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const result = await parseXlsx(buf.buffer);
+    expect(result).toHaveLength(1);
+    expect(result[0]!.code).toBe('CODE2');
   });
 });
 
@@ -412,6 +439,14 @@ describe('parseAmount', () => {
 
   it('возвращает null для невалидной строки "abc"', () => {
     expect(parseAmount('abc')).toBeNull();
+  });
+
+  it('извлекает цифры из нечисловой строки с предупреждением', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const result = parseAmount('₽800');
+    expect(result).toBe(800);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });
 
