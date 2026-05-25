@@ -25,7 +25,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 бот проверяет права доступа и лимиты, выдаёт свободный промокод.
 
 Бот является форком и полной переработкой оригинального проекта:
-https://github.com/Insomnia-IT/promocode_bot
+https://github.com/Insomnia-IT/promocode_bot/tree/dev
 
 Новая версия: TypeScript, Cloudflare Workers, D1 (SQLite), grammY.
 

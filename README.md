@@ -9,7 +9,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 ## История
 
 Этот бот — форк и полная переработка оригинального
-[promocode_bot](https://github.com/Insomnia-IT/promocode_bot)
+[promocode_bot](https://github.com/Insomnia-IT/promocode_bot/tree/dev)
 (Python / Docker / PostgreSQL).
 Новая версия написана на TypeScript и развёрнута на Cloudflare Workers.
 
@@ -24,8 +24,6 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Роли в хардкоде | org, hr | org, hr, volunteer |
 | Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | те же |
 | Лимиты | Один общий (userlimits = 5) | Полностью из конфига (общий + на тип, для каждой роли) |
-| Архивация | Только FIXED, всегда | Только fixed-типы, при их наличии в файле |
-| Ошибки в файле | Пропускаются молча | Сообщаются админу в ответе |
 | Файлы промокодов | Только XLSX | CSV + XLSX |
 | `/stat` | Две секции одной таблицей | + топ-7 лидеров по каждому типу |
 | `sql:` | Есть | Убрана |
