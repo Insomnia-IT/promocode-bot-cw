@@ -122,7 +122,7 @@ export function registerHandlers(
 
     const keyboard = new InlineKeyboard();
     for (const { type, buttonText } of available) {
-      keyboard.text(buttonText, `claim:${DiscountType[type]!.toLowerCase()}`);
+      keyboard.text(buttonText, `claim:${DiscountType[type]!.toLowerCase()}`).row();
     }
 
     await ctx.reply(TEXTS.chooseDiscountType, { reply_markup: keyboard });
