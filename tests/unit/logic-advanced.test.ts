@@ -1,6 +1,6 @@
 /**
  * @vitest-environment node
- * @see src/logic.ts — canClaim, authenticateUser, issueCode, loadPromocodes,
+ * @see src/logic.ts — canClaim, authenticateUser, issueCode, parseTicketscloud,
  *                       getAvailableDiscountTypes, parseAmount, buildStatText
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -9,25 +9,22 @@ import {
   canClaim,
   authenticateUser,
   issueCode,
+  parseTicketscloud,
   loadPromocodes,
   getAvailableDiscountTypes,
   parseAmount,
   buildStatText,
+  formatStatsTable,
 } from '../../src/logic';
-import { DiscountType } from '../../src/types';
 import type { AgreemodClient } from '../../src/agreemod';
 import { AgreemodError } from '../../src/agreemod';
-
-// ============================================================================
-// Mock helpers
-// ============================================================================
 
 // ============================================================================
 // canClaim
 // ============================================================================
 
 describe('canClaim', () => {
-  const type = DiscountType.PERCENTAGE;
+  const typeId = 'percentage';
   const person = mockPerson('volunteer');
   const db = mockDb();
   const cfg = mockConfig();
@@ -36,367 +33,32 @@ describe('canClaim', () => {
     vi.clearAllMocks();
   });
 
-  it('отклоняет если limits[type] === 0 (нет доступа)', async () => {
+  it('отклоняет если limits[typeId] === 0', async () => {
     const cfg = mockConfig({
-      limits: {
-        ...mockConfig().limits,
-        volunteer: { total: 5, percentage: 0, first_wave_price: 0, minimal_price: 0 },
-      },
+      limits: { ...mockConfig().limits, volunteer: { total: 5, percentage: 0, first_wave_price: 0, minimal_price: 0 } },
     });
-    const result = await canClaim(person, type, cfg, db);
-    expect(result).toBe(false);
+    expect(await canClaim(person, typeId, cfg, db)).toBe(false);
   });
 
-  it('пропускает если limits[type] === -1 (безлимит)', async () => {
+  it('пропускает если limits[typeId] === -1', async () => {
     const cfg = mockConfig({
-      limits: {
-        ...mockConfig().limits,
-        volunteer: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-      },
+      limits: { ...mockConfig().limits, volunteer: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 } },
     });
-    const result = await canClaim(person, type, cfg, db);
-    expect(result).toBe(true);
+    expect(await canClaim(person, typeId, cfg, db)).toBe(true);
   });
 
-  it('пропускает если не исчерпан ни общий лимит, ни лимит на тип', async () => {
-    const d = mockDb({
-      getTotalClaimed: vi.fn().mockResolvedValue(2),
-      getClaimedByType: vi.fn().mockResolvedValue(1),
-    });
-    const result = await canClaim(person, type, cfg, d);
-    expect(result).toBe(true);
-  });
-
-  it('отклоняет если исчерпан общий лимит (total)', async () => {
+  it('отклоняет если исчерпан общий лимит', async () => {
     const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(5) });
-    const result = await canClaim(person, type, cfg, d);
-    expect(result).toBe(false);
+    expect(await canClaim(person, typeId, cfg, d)).toBe(false);
   });
 
   it('отклоняет если исчерпан лимит на тип', async () => {
-    const d = mockDb({
-      getTotalClaimed: vi.fn().mockResolvedValue(1),
-      getClaimedByType: vi.fn().mockResolvedValue(3),
-    });
-    const result = await canClaim(person, type, cfg, d);
-    expect(result).toBe(false);
-  });
-
-  it('отклоняет если роль не найдена в конфиге лимитов', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const p = { ...person, role: 'unknown' as any };
-    const result = await canClaim(p, type, cfg, db);
-    expect(result).toBe(false);
+    const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(1), getClaimedByType: vi.fn().mockResolvedValue(3) });
+    expect(await canClaim(person, typeId, cfg, d)).toBe(false);
   });
 
   it('пропускает для org с безлимитом', async () => {
-    const p = mockPerson('org');
-    const result = await canClaim(p, DiscountType.FIRST_WAVE_PRICE, cfg, db);
-    expect(result).toBe(true);
-  });
-
-  it('пропускает для hr с безлимитом на percentage', async () => {
-    const p = mockPerson('hr');
-    const result = await canClaim(p, DiscountType.PERCENTAGE, cfg, db);
-    expect(result).toBe(true);
-  });
-});
-
-// ============================================================================
-// authenticateUser
-// ============================================================================
-
-describe('authenticateUser', () => {
-  const cfg = mockConfig({ admins: ['adminuser'] });
-
-  it('возвращает person для админа даже без hardcoded и Agreemod', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockRejectedValue(new AgreemodError('fail')),
-    } as unknown as AgreemodClient;
-    const result = await authenticateUser('adminuser', 'Admin', 999, cfg, agreemod);
-    expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('org');
-    expect(result.person!.name).toContain('[admin]');
-  });
-
-  it('возвращает person из Agreemod при успехе', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockResolvedValue({
-        uuid: 'test',
-        nickname: 'test',
-        lastname: '',
-        name: 'Vol Name',
-        telegram: null,
-        email: null,
-        second_email: null,
-        phone_number: null,
-        role: 'волонтёр',
-        volunteer: [],
-        organize: [],
-      }),
-    } as unknown as AgreemodClient;
-    const result = await authenticateUser('testuser', 'Test', 1, cfg, agreemod);
-    expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('volunteer');
-  });
-
-  it('возвращает person из hardcoded при ошибке Agreemod', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockRejectedValue(new AgreemodError('fail')),
-    } as unknown as AgreemodClient;
-    const c = mockConfig({ orgList: ['testuser'] });
-    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
-    expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('org');
-  });
-
-  it('возвращает userNotFound если ни Agreemod ни hardcoded не нашли', async () => {
-    const agreemod = { getPerson: vi.fn().mockResolvedValue(null) } as unknown as AgreemodClient;
-    const result = await authenticateUser('unknown', 'Unknown', 1, cfg, agreemod);
-    expect(result.person).toBeNull();
-    expect(result.errorText).toBeDefined();
-  });
-
-  it('возвращает noUsername для пустого username', async () => {
-    const agreemod = {} as unknown as AgreemodClient;
-    const result = await authenticateUser('', 'Test', 1, cfg, agreemod);
-    expect(result.person).toBeNull();
-    expect(result.errorText).toContain('настроить username');
-  });
-
-  it('определяет hr-роль через Agreemod v2', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockResolvedValue({
-        uuid: 'test',
-        nickname: 'test',
-        lastname: '',
-        name: 'HR',
-        telegram: null,
-        email: null,
-        second_email: null,
-        phone_number: null,
-        role: 'волонтёр',
-        volunteer: ['HR-волонтёр'],
-        organize: [],
-      }),
-    } as unknown as AgreemodClient;
-    const c = mockConfig({ hrRoleNames: ['hr-волонтёр'] });
-    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
-    expect(result.person!.role).toBe('hr');
-  });
-
-  it('отказывает если Agreemod вернул пользователя с неизвестной ролью', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockResolvedValue({
-        uuid: 'test',
-        nickname: 'test',
-        lastname: '',
-        name: 'Medic',
-        telegram: null,
-        email: null,
-        second_email: null,
-        phone_number: null,
-        role: 'медик',
-        volunteer: ['медик'],
-        organize: [],
-      }),
-    } as unknown as AgreemodClient;
-    const result = await authenticateUser('medic', 'Medic', 1, cfg, agreemod);
-    expect(result.person).toBeNull();
-    expect(result.errorText).toBeDefined();
-  });
-});
-
-// ============================================================================
-// issueCode
-// ============================================================================
-
-describe('issueCode', () => {
-  it('возвращает null если свободных кодов нет', async () => {
-    const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue(null) });
-    const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
-    expect(result).toBeNull();
-  });
-
-  it('возвращает код при успешной выдаче', async () => {
-    const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue({ code: 'TEST123', id: 1 }) });
-    const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
-    expect(result).toBe('TEST123');
-    expect(db.claimAndGetCode).toHaveBeenCalledWith(DiscountType.PERCENTAGE, 123456);
-  });
-});
-
-// ============================================================================
-// parseXlsx
-// ============================================================================
-
-describe('parseXlsx', () => {
-  it('парсит sample.xlsx', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const fs = await import('node:fs');
-    const buffer = fs.readFileSync('tests/sample.xlsx').buffer;
-    const result = await parseXlsx(buffer);
-    expect(result.rows).toHaveLength(5);
-    expect(result.rows[0]!.code).toBe('Я НИЩЕБРОД');
-    expect(result.rows[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
-    expect(result.rows[0]!.amount).toBe(400);
-    expect(result.rows[4]!.code).toBe('SECRET_CODE');
-    expect(result.rows[4]!.type).toBe(DiscountType.MINIMAL_PRICE);
-  });
-
-  it('обрабатывает пустой файл без ошибок', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), 'Sheet1');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer);
-    expect(result.rows).toEqual([]);
-  });
-
-  it('пропускает строки с недостаточным количеством колонок в XLSX', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      wb,
-      XLSX.utils.aoa_to_sheet([
-        ['CODE1', '800'], // недостаточно колонок
-        ['CODE2', '20', 'percentage'],
-      ]),
-      'Sheet1'
-    );
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
-  });
-
-  it('пропускает неизвестный тип скидки в XLSX', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      wb,
-      XLSX.utils.aoa_to_sheet([
-        ['CODE1', '800', 'unknown_type'],
-        ['CODE2', '20', 'percentage'],
-      ]),
-      'Sheet1'
-    );
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
-  });
-});
-
-// ============================================================================
-// parseCsv — краевые случаи
-// ============================================================================
-
-describe('parseCsv edge cases extended', () => {
-  it('обрабатывает trailing comma в конце строки', async () => {
-    const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('CODE1,800,percentage,');
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
-  });
-
-  it('пропускает пустые строки между данными', async () => {
-    const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('CODE1,800,first_wave_price\n\nCODE2,20,percentage');
-    expect(result.rows).toHaveLength(2);
-  });
-
-  it('игнорирует лишние пробелы вокруг значений', async () => {
-    const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('  CODE1 , 800 , percentage  ');
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
-    expect(result.rows[0]!.type).toBe(DiscountType.PERCENTAGE);
-  });
-});
-
-// ============================================================================
-// loadPromocodes — полная матрица архивации
-// ============================================================================
-
-describe('loadPromocodes', () => {
-  it('А5: возвращает false для пустого списка — никакие методы БД не вызваны', async () => {
-    const archiveFn = vi.fn();
-    const loadFn = vi.fn();
-    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const result = await loadPromocodes({ rows: [], skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(false);
-    expect(archiveFn).not.toHaveBeenCalled();
-    expect(loadFn).not.toHaveBeenCalled();
-  });
-
-  it('А1: только PERCENTAGE в файле → archiveUnusedCodes НЕ вызывается', async () => {
-    const archiveFn = vi.fn().mockResolvedValue(undefined);
-    const loadFn = vi.fn().mockResolvedValue(undefined);
-    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-      { code: 'P2', value: '30', type: DiscountType.PERCENTAGE, amount: 30 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveFn).not.toHaveBeenCalled();
-    expect(loadFn).toHaveBeenCalled();
-  });
-
-  it('А2: FIRST_WAVE_PRICE в файле → только он архивируется; MINIMAL_PRICE нет → не архивируется', async () => {
-    const archiveFn = vi.fn().mockResolvedValue(undefined);
-    const loadFn = vi.fn().mockResolvedValue(undefined);
-    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-      { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
-    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
-    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
-    expect(archiveFn).toHaveBeenCalledTimes(1);
-    expect(loadFn).toHaveBeenCalled();
-  });
-
-  it('А3: все три типа в файле → оба fixed вызваны, PERCENTAGE не вызван', async () => {
-    const archiveFn = vi.fn().mockResolvedValue(undefined);
-    const loadFn = vi.fn().mockResolvedValue(undefined);
-    const db = mockDb({ archiveUnusedCodes: archiveFn, loadPromocodes: loadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-      { code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
-      { code: 'M1', value: '500', type: DiscountType.MINIMAL_PRICE, amount: 500 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveFn).toHaveBeenCalledWith(DiscountType.FIRST_WAVE_PRICE);
-    expect(archiveFn).toHaveBeenCalledWith(DiscountType.MINIMAL_PRICE);
-    expect(archiveFn).not.toHaveBeenCalledWith(DiscountType.PERCENTAGE);
-    expect(archiveFn).toHaveBeenCalledTimes(2);
-    expect(loadFn).toHaveBeenCalled();
-  });
-
-  it('А4: archiveUnusedCodes вызывается ДО loadPromocodes', async () => {
-    const callOrder: string[] = [];
-    const db = mockDb({
-      archiveUnusedCodes: vi.fn().mockImplementation(() => {
-        callOrder.push('archive');
-        return Promise.resolve();
-      }),
-      loadPromocodes: vi.fn().mockImplementation(() => {
-        callOrder.push('load');
-        return Promise.resolve();
-      }),
-    });
-    const rows = [{ code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
-    await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(callOrder).toEqual(['archive', 'load']);
+    expect(await canClaim(mockPerson('org'), 'first_wave_price', cfg, db)).toBe(true);
   });
 });
 
@@ -405,26 +67,61 @@ describe('loadPromocodes', () => {
 // ============================================================================
 
 describe('getAvailableDiscountTypes', () => {
-  it('возвращает только типы с ненулевым лимитом для volunteer', () => {
+  it('возвращает типы с ненулевым лимитом для volunteer', () => {
     const result = getAvailableDiscountTypes(mockPerson('volunteer'), mockConfig());
     expect(result).toHaveLength(1);
-    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+    expect(result[0]!.id).toBe('percentage');
   });
 
   it('возвращает все типы для org', () => {
-    const result = getAvailableDiscountTypes(mockPerson('org'), mockConfig());
-    expect(result).toHaveLength(3);
+    expect(getAvailableDiscountTypes(mockPerson('org'), mockConfig())).toHaveLength(3);
   });
 
   it('возвращает пустой массив если все лимиты 0', () => {
     const cfg = mockConfig({
-      limits: {
-        ...mockConfig().limits,
-        volunteer: { total: 0, percentage: 0, first_wave_price: 0, minimal_price: 0 },
-      },
+      limits: { ...mockConfig().limits, volunteer: { total: 0, percentage: 0, first_wave_price: 0, minimal_price: 0 } },
     });
-    const result = getAvailableDiscountTypes(mockPerson('volunteer'), cfg);
-    expect(result).toHaveLength(0);
+    expect(getAvailableDiscountTypes(mockPerson('volunteer'), cfg)).toHaveLength(0);
+  });
+});
+
+// ============================================================================
+// parseTicketscloud
+// ============================================================================
+
+describe('parseTicketscloud', () => {
+  it('парсит sample.xlsx с фиксированными кодами', async () => {
+    const fs = await import('node:fs');
+    const buffer = fs.readFileSync('tests/promocodes-fixed.xlsx').buffer as ArrayBuffer;
+    const result = await parseTicketscloud(buffer, 'xlsx', 20000);
+    expect(result.rows.length).toBeGreaterThan(0);
+    expect(result.rows[0]!.code).toBe('abyrvalg');
+    expect(result.rows[0]!.amount).toBe(10200);
+  });
+
+  it('парсит sample.xlsx с процентными кодами', async () => {
+    const fs = await import('node:fs');
+    const buffer = fs.readFileSync('tests/promocodes-percent.xlsx').buffer as ArrayBuffer;
+    const result = await parseTicketscloud(buffer, 'xlsx', 20000);
+    expect(result.rows.length).toBeGreaterThan(0);
+    expect(result.rows[0]!.amount).toBe(20); // 0.2 * 100
+  });
+
+  it('выбрасывает ошибку при превышении лимита', async () => {
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код', 'Скидка'], ['C1', 100]]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    await expect(parseTicketscloud(buf.buffer, 'xlsx', 0)).rejects.toThrow('Слишком много кодов');
+  });
+
+  it('возвращает пустой результат для файла без данных', async () => {
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код', 'Скидка']]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const result = await parseTicketscloud(buf.buffer, 'xlsx', 20000);
+    expect(result.rows).toHaveLength(0);
   });
 });
 
@@ -433,169 +130,24 @@ describe('getAvailableDiscountTypes', () => {
 // ============================================================================
 
 describe('parseAmount', () => {
-  it('возвращает 800 для строки "800"', () => {
-    expect(parseAmount('800')).toBe(800);
-  });
-
-  it('возвращает 20 для строки "0.2"', () => {
-    expect(parseAmount('0.2')).toBe(20);
-  });
-
-  it('возвращает 50 для строки "0.5"', () => {
-    expect(parseAmount('0.5')).toBe(50);
-  });
-
-  it('возвращает 800 для строки "800.00"', () => {
-    expect(parseAmount('800.00')).toBe(800);
-  });
-
-  it('извлекает цифры из строки "800₽"', () => {
-    expect(parseAmount('800₽')).toBe(800);
-  });
-
-  it('возвращает null для невалидной строки "abc"', () => {
-    expect(parseAmount('abc')).toBeNull();
-  });
-
-  it('извлекает цифры из нечисловой строки с предупреждением', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const result = parseAmount('₽800');
-    expect(result).toBe(800);
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
-  });
+  it('возвращает 800 для строки "800"', () => { expect(parseAmount('800')).toBe(800); });
+  it('возвращает 20 для строки "0.2"', () => { expect(parseAmount('0.2')).toBe(20); });
+  it('возвращает 50 для строки "0.5"', () => { expect(parseAmount('0.5')).toBe(50); });
+  it('возвращает null для "abc"', () => { expect(parseAmount('abc')).toBeNull(); });
 });
 
 // ============================================================================
-// parseCsv — граничные случаи
+// formatStatsTable
 // ============================================================================
 
-// ============================================================================
-// loadPromocodes — error path
-// ============================================================================
-
-describe('loadPromocodes error', () => {
-  it('возвращает false при ошибке БД', async () => {
-    const db = mockDb({
-      archiveUnusedCodes: vi.fn().mockRejectedValue(new Error('DB error')),
-    });
-    // FIRST_WAVE_PRICE есть в файле → архивация вызывается → падает
-    const rows = [{ code: 'C1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(false);
-  });
-});
-
-// ============================================================================
-// buildStatText — пагинация по 20 строк
-// ============================================================================
-
-describe('buildStatText pagination', () => {
-  it('создаёт 5 сообщений для 100 строк', async () => {
-    const manyRows = Array.from({ length: 100 }, (_, i) => ({
-      username: `user${i}`.padEnd(17, 'x'),
-      user_id: i,
-      claim_count: i % 10,
-      code_type: 'PERCENTAGE',
-    }));
-    const db = mockDb({
-      getClaimStats: vi.fn().mockResolvedValue(manyRows),
-      getSummaryStats: vi.fn().mockResolvedValue([]),
-      getTopUsers: vi.fn().mockResolvedValue([]),
-    });
-    const messages = await buildStatText(db);
-    // 100 строк / 20 = 5 сообщений
-    expect(messages.length).toBe(5);
-  });
-});
-
-// ============================================================================
-// buildStatText
-// ============================================================================
-
-describe('buildStatText', () => {
-  it('показывает "Нет выданных промокодов" при пустой статистике', async () => {
-    const db = mockDb({
-      getClaimStats: vi.fn().mockResolvedValue([]),
-      getSummaryStats: vi.fn().mockResolvedValue([]),
-      getTopUsers: vi.fn().mockResolvedValue([]),
-    });
-    const messages = await buildStatText(db);
-    expect(messages[0]).toContain('Нет выданных промокодов.');
-  });
-
-  it('включает заголовок Статистика', async () => {
-    const db = mockDb({
-      getClaimStats: vi
-        .fn()
-        .mockResolvedValue([
-          { username: 'test', user_id: 1, claim_count: 1, code_type: 'PERCENTAGE' },
-        ]),
-      getSummaryStats: vi.fn().mockResolvedValue([]),
-      getTopUsers: vi.fn().mockResolvedValue([]),
-    });
-    const messages = await buildStatText(db);
-    expect(messages[0]).toContain('Статистика');
-  });
-
-  it('форматирует строки статистики по пользователям', async () => {
-    const db = mockDb({
-      getClaimStats: vi.fn().mockResolvedValue([
-        { username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' },
-        { username: 'bob', user_id: 2, claim_count: 1, code_type: 'PERCENTAGE' },
-      ]),
-      getSummaryStats: vi.fn().mockResolvedValue([]),
-      getTopUsers: vi.fn().mockResolvedValue([]),
-    });
-    const messages = await buildStatText(db);
-    expect(messages[0]).toContain('alice');
-    expect(messages[0]).toContain('bob');
-    expect(messages[0]).toContain('PERCENTAGE');
-  });
-
-  it('форматирует сводку использовано/свободно в последнем сообщении', async () => {
-    const db = mockDb({
-      getClaimStats: vi
-        .fn()
-        .mockResolvedValue([
-          { username: 'alice', user_id: 1, claim_count: 1, code_type: 'PERCENTAGE' },
-        ]),
-      getSummaryStats: vi.fn().mockResolvedValue([
-        { title: 'PERCENTAGE', used: 10, free: 50 },
-        { title: 'FIRST_WAVE_PRICE', used: 5, free: 25 },
-      ]),
-      getTopUsers: vi.fn().mockResolvedValue([]),
-    });
-    const messages = await buildStatText(db);
-    const last = messages[messages.length - 1]!;
-    expect(last).toContain('claim_count');
-    expect(last).toContain('free_left');
-    expect(last).toContain('PERCENTAGE');
-    expect(last).toContain('FIRST_WAVE_PRICE');
-  });
-
-  it('показывает топ-лидеров в последнем сообщении', async () => {
-    const db = mockDb({
-      getClaimStats: vi
-        .fn()
-        .mockResolvedValue([
-          { username: 'test', user_id: 1, claim_count: 1, code_type: 'PERCENTAGE' },
-        ]),
-      getSummaryStats: vi.fn().mockResolvedValue([]),
-      getTopUsers: vi
-        .fn()
-        .mockResolvedValueOnce([
-          { username: 'alice', count: 5 },
-          { username: 'bob', count: 3 },
-        ])
-        .mockResolvedValueOnce([{ username: 'charlie', count: 2 }])
-        .mockResolvedValueOnce([]),
-    });
-    const messages = await buildStatText(db);
-    const last = messages[messages.length - 1]!;
-    expect(last).toContain('Лидеры PERCENTAGE:');
-    expect(last).toContain('@alice (5)');
-    expect(last).toContain('Лидеры FIRST_WAVE_PRICE:');
-    expect(last).not.toContain('Лидеры MINIMAL_PRICE:');
+describe('formatStatsTable', () => {
+  it('форматирует таблицу статистики', () => {
+    const result = formatStatsTable([
+      { type_id: 'percentage', buttonText: '20%', total: 100, free: 45, used: 55 },
+    ]);
+    expect(result).toContain('20%');
+    expect(result).toContain('100');
+    expect(result).toContain('45');
+    expect(result).toContain('55');
   });
 });

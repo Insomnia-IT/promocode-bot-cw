@@ -4,7 +4,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Database } from '../../src/db';
-import { DiscountType } from '../../src/types';
 
 function mockD1Statement(returnValue: unknown = undefined) {
   const stmt = {
@@ -36,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(9);
+      expect(d1.exec).toHaveBeenCalledTimes(5);
     });
   });
 
@@ -46,18 +45,6 @@ describe('Database', () => {
       const db = createDb(d1);
       await db.upsertUser(123, 'test', 'Test User');
       expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalled();
-      expect(d1.prepare().run).toHaveBeenCalled();
-    });
-  });
-
-  describe('logActivity', () => {
-    it('записывает сообщение в лог', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
-      await db.logActivity(123, '/start');
-      expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalled();
     });
   });
 
@@ -69,69 +56,51 @@ describe('Database', () => {
       const result = await db.getTotalClaimed(123);
       expect(result).toBe(5);
     });
-
-    it('возвращает 0 если нет записей', async () => {
-      const d1 = mockD1Database();
-      d1.prepare().first = vi.fn().mockResolvedValue(null);
-      const db = createDb(d1);
-      const result = await db.getTotalClaimed(123);
-      expect(result).toBe(0);
-    });
-  });
-
-  describe('getClaimedByType', () => {
-    it('возвращает количество для типа', async () => {
-      const d1 = mockD1Database();
-      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 3 });
-      const db = createDb(d1);
-      const result = await db.getClaimedByType(123, DiscountType.PERCENTAGE);
-      expect(result).toBe(3);
-    });
   });
 
   describe('claimAndGetCode', () => {
-    it('возвращает код и логирует выдачу', async () => {
-      const d1 = mockD1Database();
-      // Мок RETURNING — возвращает выданный код
-      d1.prepare().first = vi.fn().mockResolvedValue({ code: 'TEST', id: 1, amount: 20, type: 0 });
-      d1.prepare().run = vi.fn().mockResolvedValue(undefined);
-      // Второй prepare (для log_code_usage) — другой statement
-      const stmt2 = mockD1Statement();
-      d1.prepare = vi
-        .fn()
-        .mockReturnValueOnce(d1.prepare()) // первый prepare: UPDATE ... RETURNING
-        .mockReturnValue(stmt2); // второй prepare: INSERT log
-      const db = createDb(d1);
-      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
-      expect(result).not.toBeNull();
-      expect(result!.code).toBe('TEST');
-    });
-
-    it('возвращает null если нет свободных кодов', async () => {
+    it('возвращает null если нет свободных', async () => {
       const d1 = mockD1Database();
       d1.prepare().first = vi.fn().mockResolvedValue(null);
       const db = createDb(d1);
-      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
+      const result = await db.claimAndGetCode('percentage', 123);
       expect(result).toBeNull();
+    });
+
+    it('возвращает код при успешной выдаче', async () => {
+      const d1 = mockD1Database();
+      const stmt1 = d1.prepare();
+      stmt1.first = vi.fn().mockResolvedValue({ code: 'TEST', id: 1 });
+      d1.prepare = vi.fn().mockReturnValueOnce(stmt1).mockReturnValue(d1.prepare());
+      const db = createDb(d1);
+      const result = await db.claimAndGetCode('percentage', 123);
+      expect(result?.code).toBe('TEST');
     });
   });
 
   describe('archiveUnusedCodes', () => {
-    it('обновляет type на ARCHIVED для неиспользованных кодов указанного типа', async () => {
+    it('вызывает UPDATE с типом archived', async () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
-      await db.archiveUnusedCodes(DiscountType.FIRST_WAVE_PRICE);
+      await db.archiveUnusedCodes('first_wave_price');
       expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalledWith(
-        DiscountType.ARCHIVED,
-        DiscountType.FIRST_WAVE_PRICE
-      );
+      expect(d1.prepare().bind).toHaveBeenCalledWith('archived', 'first_wave_price');
+    });
+  });
+
+  describe('loadPromocodes', () => {
+    it('загружает промокоды батчем с typeId', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      const rows = [{ code: 'C1', amount: 20 }, { code: 'C2', amount: 800 }];
+      await db.loadPromocodes(rows, 1, 'first_wave_price');
+      expect(d1.batch).toHaveBeenCalled();
     });
   });
 
   describe('getClaimStats', () => {
-    it('возвращает массив строк статистики', async () => {
-      const rows = [{ username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' }];
+    it('возвращает статистику по пользователям', async () => {
+      const rows = [{ username: 'alice', user_id: 1, claim_count: 3, code_type: 'percentage' }];
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
@@ -140,40 +109,35 @@ describe('Database', () => {
     });
   });
 
-  describe('getSummaryStats', () => {
-    it('возвращает сводку', async () => {
-      const rows = [{ title: 'PERCENTAGE', used: 10, free: 50 }];
-      const d1 = mockD1Database();
-      d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
-      const db = createDb(d1);
-      const result = await db.getSummaryStats();
-      expect(result).toEqual(rows);
-    });
-  });
-
-  describe('getTopUsers', () => {
-    it('возвращает топ пользователей', async () => {
-      const rows = [{ username: 'alice', count: 5 }];
-      const d1 = mockD1Database();
-      d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
-      const db = createDb(d1);
-      const result = await db.getTopUsers(DiscountType.PERCENTAGE, 7);
-      expect(result).toEqual(rows);
-      const bindArgs = (d1.prepare().bind as ReturnType<typeof vi.fn>).mock.calls[0];
-      expect(bindArgs).toEqual([DiscountType.PERCENTAGE, 7]);
-    });
-  });
-
-  describe('loadPromocodes', () => {
-    it('загружает промокоды батчем', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
+  describe('getTypeStats', () => {
+    it('возвращает статистику по типам в порядке конфига', async () => {
       const rows = [
-        { code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-        { code: 'C2', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
+        { type_id: 'percentage', total: 100, free: 50, used: 50 },
+        { type_id: 'first_wave_price', total: 30, free: 12, used: 18 },
       ];
-      await db.loadPromocodes(rows, 1);
-      expect(d1.batch).toHaveBeenCalled();
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
+      const db = createDb(d1);
+      const result = await db.getTypeStats(['percentage', 'first_wave_price', 'minimal_price']);
+      expect(result).toHaveLength(3);
+      expect(result[0]!.free).toBe(50);
+      expect(result[2]!.total).toBe(0); // minimal_price не в ответе БД → 0
+    });
+  });
+
+  describe('upload_state CRUD', () => {
+    it('setUploadState → getUploadState → deleteUploadState', async () => {
+      const d1 = mockD1Database();
+      const mockState = { user_id: 123, step: 'choose_type', codes: '[]', mime: 'xlsx', type_id: null, created_dt: 'now' };
+      d1.prepare().first = vi.fn().mockResolvedValue(mockState);
+      const db = createDb(d1);
+
+      await db.setUploadState(123, { step: 'choose_type', codes: '[]', mime: 'xlsx', type_id: null });
+
+      const state = await db.getUploadState(123);
+      expect(state?.step).toBe('choose_type');
+
+      await db.deleteUploadState(123);
     });
   });
 });

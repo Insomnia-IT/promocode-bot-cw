@@ -1,27 +1,16 @@
 /**
  * @vitest-environment node
- * @see src/logic.ts — roleFromAgreemod, roleFromHardcoded, parseCsv
+ * @see src/logic.ts — roleFromAgreemod, roleFromHardcoded
  */
 import { describe, it, expect } from 'vitest';
 import { mockConfig } from '../helpers';
-import { roleFromAgreemod, roleFromHardcoded, parseCsv } from '../../src/logic';
-import { DiscountType } from '../../src/types';
-
-/** Минимальная мок-конфигурация для тестов roleFromAgreemod */
+import { roleFromAgreemod, roleFromHardcoded } from '../../src/logic';
 
 describe('roleFromAgreemod', () => {
   const contact = (role: string | null, volunteer: string[] = [], organize: string[] = []) => ({
-    uuid: 'test',
-    nickname: 'test',
-    lastname: '',
-    name: '',
-    telegram: null,
-    email: null,
-    second_email: null,
-    phone_number: null,
-    role,
-    volunteer,
-    organize,
+    uuid: 'test', nickname: 'test', lastname: '', name: '', telegram: null,
+    email: null, second_email: null, phone_number: null,
+    role, volunteer, organize,
   });
 
   it('возвращает org для организатора', () => {
@@ -29,18 +18,7 @@ describe('roleFromAgreemod', () => {
   });
 
   it('возвращает volunteer для волонтёра без hr-признаков', () => {
-    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe(
-      'volunteer'
-    );
-  });
-
-  it('возвращает hr по названию роли (v2)', () => {
-    expect(
-      roleFromAgreemod(
-        contact('волонтёр', ['hr-волонтёр']),
-        mockConfig({ hrRoleNames: ['hr-волонтёр'] })
-      )
-    ).toBe('hr');
+    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe('volunteer');
   });
 
   it('возвращает hr по UUID направления (v1)', () => {
@@ -52,8 +30,10 @@ describe('roleFromAgreemod', () => {
     ).toBe('hr');
   });
 
-  it('возвращает volunteer если hrRoleNames и hrDirectionUuid не заданы', () => {
-    expect(roleFromAgreemod(contact('волонтёр', ['HR_SERVICE']), mockConfig())).toBe('volunteer');
+  it('возвращает volunteer если hrDirectionUuid не задан', () => {
+    expect(
+      roleFromAgreemod(contact('волонтёр', ['HR_SERVICE']), mockConfig())
+    ).toBe('volunteer');
   });
 
   it('возвращает null при неизвестной роли', () => {
@@ -92,33 +72,5 @@ describe('roleFromHardcoded', () => {
 
   it('игнорирует регистр', () => {
     expect(roleFromHardcoded('ALICE', orgList, hrList, volList)).toBe('org');
-  });
-});
-
-describe('parseCsv', () => {
-  it('парсит валидный CSV', async () => {
-    const csv = 'HKFWGUFXX,800,first_wave_price\nSLKFGHXXX,20,percentage';
-    const result = await parseCsv(csv);
-    expect(result.rows).toHaveLength(2);
-    expect(result.rows[0]!.code).toBe('HKFWGUFXX');
-    expect(result.rows[0]!.amount).toBe(800);
-    expect(result.rows[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
-    expect(result.rows[1]!.code).toBe('SLKFGHXXX');
-    expect(result.rows[1]!.amount).toBe(20);
-    expect(result.rows[1]!.type).toBe(DiscountType.PERCENTAGE);
-  });
-
-  it('пропускает заголовок', async () => {
-    const csv = 'code,value,type\nCODE1,100,minimal_price';
-    const result = await parseCsv(csv);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
-  });
-
-  it('пропускает строки с недостаточным количеством колонок', async () => {
-    const csv = 'CODE1,800\nCODE2,20,percentage';
-    const result = await parseCsv(csv);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
   });
 });

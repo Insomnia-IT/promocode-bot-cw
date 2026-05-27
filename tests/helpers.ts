@@ -4,28 +4,24 @@
 import { vi } from 'vitest';
 import type { AppConfig } from '../src/config';
 import type { Database } from '../src/db';
-import { DiscountType } from '../src/types';
 
 export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
-    botToken: '',
-    webhookSecret: '',
-    admins: [],
-    requestLimitSeconds: 0.1,
-    agreemodUrl: 'http://test',
-    agreemodLogin: '',
-    agreemodPassword: '',
-    hrRoleNames: [],
+    botToken: '', webhookSecret: '', admins: [],
+    requestLimitSeconds: 0.1, agreemodUrl: 'http://test', agreemodLogin: '', agreemodPassword: '',
     hrDirectionUuid: '',
+    discountTypes: [
+      { id: 'percentage', buttonText: '20%', category: 'percentage' as const },
+      { id: 'first_wave_price', buttonText: 'FP', category: 'fixed' as const },
+      { id: 'minimal_price', buttonText: 'MP', category: 'fixed' as const },
+    ],
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
       hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
       volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
     },
-    discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
-    orgList: [],
-    hrList: [],
-    volunteerList: [],
+    maxUploadCodes: 20000,
+    orgList: [], hrList: [], volunteerList: [],
     ...overrides,
   };
 }
@@ -41,8 +37,11 @@ export function mockDb(overrides: Partial<Database> = {}): Database {
     archiveUnusedCodes: vi.fn().mockResolvedValue(undefined),
     loadPromocodes: vi.fn().mockResolvedValue(undefined),
     getClaimStats: vi.fn().mockResolvedValue([]),
-    getSummaryStats: vi.fn().mockResolvedValue([]),
+    getTypeStats: vi.fn().mockResolvedValue([]),
     getTopUsers: vi.fn().mockResolvedValue([]),
+    setUploadState: vi.fn().mockResolvedValue(undefined),
+    getUploadState: vi.fn().mockResolvedValue(null),
+    deleteUploadState: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as Database;
 }
