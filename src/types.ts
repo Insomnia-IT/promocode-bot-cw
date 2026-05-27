@@ -1,14 +1,4 @@
 /**
- * Справочник типов скидок.
- */
-export enum DiscountType {
-  ARCHIVED = -1,
-  PERCENTAGE = 0,
-  FIRST_WAVE_PRICE = 1,
-  MINIMAL_PRICE = 2,
-}
-
-/**
  * Роль пользователя в системе промокодов.
  * Определяется один раз при аутентификации.
  */
@@ -33,9 +23,6 @@ export interface Person {
  */
 export interface DiscountRow {
   code: string;
-  value: string;
-  /** Нормализованный тип из файла (percentage, first_wave_price, minimal_price) */
-  type: DiscountType;
   /** Сумма скидки в целых единицах */
   amount: number;
 }
@@ -51,12 +38,36 @@ export interface UserStatRow {
 }
 
 /**
- * Строка сводной статистики (для /stat).
+ * Строка сводной статистики (для /stat и таблицы загрузки).
  */
 export interface SummaryStatRow {
-  title: string;
-  used: number;
+  /** Идентификатор типа скидки */
+  type_id: string;
+  /** Текст кнопки (из конфига) */
+  buttonText: string;
+  /** Всего кодов этого типа */
+  total: number;
+  /** Свободных (неиспользованных) */
   free: number;
+  /** Использованных */
+  used: number;
+}
+
+/**
+ * Запись в таблице upload_state (диалог загрузки).
+ */
+export interface UploadState {
+  user_id: number;
+  /** Текущий шаг диалога */
+  step: 'choose_type' | 'confirm_execute';
+  /** JSON-строка с массивом [{code, amount}, ...] */
+  codes: string;
+  /** MIME-тип загруженного файла */
+  mime: string;
+  /** Выбранный тип скидки (null на шаге choose_type) */
+  type_id: string | null;
+  /** Timestamp создания */
+  created_dt: string;
 }
 
 /**

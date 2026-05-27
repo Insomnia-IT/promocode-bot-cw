@@ -2,7 +2,7 @@
  * Публичная конфигурация бота (коммитится в git).
  *
  * Эти настройки общие для всех окружений (staging / production).
- * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) хранятся отдельно —
+ * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*, ADMINS) хранятся отдельно —
  * через .vars-файлы (--secrets-file при деплое) или .dev.vars для локальной разработки.
  */
 
@@ -13,12 +13,28 @@ const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.5,
 
   /**
-   * Идентификация HR-волонтёра в Agreemod API.
-   * - v2: массив названий ролей (из participation_role.name в базе Agreemod)
-   * - v1: UUID направления HR_SERVICE (опционально, для обратной совместимости)
+   * UUID направления HR_SERVICE для идентификации HR-волонтёров.
+   * Заработает когда Agreemod API начнёт возвращать направления (direction)
+   * в ответе /contacts/search.
+   *
+   * Значение из оригинального бота (с текущим API v2 не работает):
    */
-  hrRoleNames: [],
   hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923',
+
+  /**
+   * Виды скидок (подтипы билетов).
+   *
+   * category: 'percentage' | 'fixed'
+   *   - percentage: процентная скидка, не архивируется при загрузке новых кодов
+   *   - fixed: фиксированная цена, архивируется по запросу администратора
+   *
+   * При добавлении нового вида — добавить запись в массив, задеплоить.
+   */
+  discountTypes: [
+    { id: 'percentage', buttonText: '20%', category: 'percentage' as const },
+    { id: 'first_wave_price', buttonText: 'Цена первой волны', category: 'fixed' as const },
+    { id: 'minimal_price', buttonText: 'Минимальная цена', category: 'fixed' as const },
+  ],
 
   /** Лимиты (-1 = безлимит, 0 = нет доступа, N = лимит) */
   limits: {
@@ -27,12 +43,8 @@ const appConfig: AppPublicConfig = {
     volunteer: { total: 5, percentage: 5, first_wave_price: 0, minimal_price: 0 },
   },
 
-  /** Тексты кнопок скидок в /claim */
-  discountButtons: {
-    percentage: '20%',
-    first_wave_price: 'Цена первой волны',
-    minimal_price: 'Минимальная цена',
-  },
+  /** Максимальное количество кодов в одном файле загрузки (защита от мусорных файлов) */
+  maxUploadCodes: 20000,
 };
 
 export default appConfig;

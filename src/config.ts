@@ -7,23 +7,30 @@
  */
 
 /**
+ * Настройка одного вида скидки.
+ */
+export interface DiscountTypeConfig {
+  /** Строковый идентификатор (percentage, first_wave_price, minimal_price, …) */
+  id: string;
+  /** Текст на кнопке в /claim и диалоге загрузки */
+  buttonText: string;
+  /** Группа: percentage (не архивируется) или fixed (архивируется по запросу) */
+  category: 'percentage' | 'fixed';
+}
+
+/**
  * Публичная конфигурация приложения (из app.config.ts).
  */
 export interface AppPublicConfig {
   requestLimitSeconds: number;
-  hrRoleNames: string[];
   hrDirectionUuid: string;
+  discountTypes: DiscountTypeConfig[];
   limits: {
     org: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
     hr: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    volunteer: {
-      total: number;
-      percentage: number;
-      first_wave_price: number;
-      minimal_price: number;
-    };
+    volunteer: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
   };
-  discountButtons: Record<string, string>;
+  maxUploadCodes: number;
 }
 
 /**
@@ -62,9 +69,13 @@ export function loadConfig(
     }
   }
 
+  if (!appConfig.discountTypes || appConfig.discountTypes.length === 0) {
+    throw new Error('discountTypes не может быть пустым');
+  }
+
   // ADMINS: запятая-список никнеймов (с @ или без)
-  const admins = env
-    .ADMINS!.split(',')
+  const admins = env.ADMINS!
+    .split(',')
     .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 
