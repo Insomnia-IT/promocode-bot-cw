@@ -1,6 +1,5 @@
 import type { Person, AgreemodContact, Role, DiscountRow } from './types';
-import { DiscountType } from './types';
-import type { AppConfig } from './config';
+import type { AppConfig, DiscountTypeConfig } from './config';
 import type { Database } from './db';
 import type { AgreemodClient } from './agreemod';
 import { TEXTS } from './texts';
@@ -13,7 +12,9 @@ import { TEXTS } from './texts';
  * - Определение роли пользователя
  * - Проверку лимитов (полностью из конфига)
  * - Выдачу промокода
- * - Парсинг CSV/XLSX файлов промокодов
+ * - Парсинг ticketscloud-файлов (CSV/XLSX)
+ * - Загрузку промокодов
+ * - Статистику
  */
 
 // ============================================================================
@@ -23,12 +24,8 @@ import { TEXTS } from './texts';
 /**
  * Определяет роль пользователя из данных Agreemod API.
  *
- * Поддерживает две версии API:
- * - v2: ищет названия ролей из config.hrRoleNames в массивах volunteer/organize
- * - v1: ищет UUID из config.hrDirectionUuid в массивах volunteer/organize
- *
  * @param contact — контакт из Agreemod API
- * @param config — конфигурация приложения (hrRoleNames, hrDirectionUuid)
+ * @param config — конфигурация приложения (hrDirectionUuid)
  * @returns роль или null если не определена
  */
 export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
@@ -40,15 +37,7 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
       ...contact.organize.map((s) => s.toLowerCase()),
     ];
 
-    // v2: проверка по названиям ролей из конфига
-    if (
-      config.hrRoleNames.length > 0 &&
-      config.hrRoleNames.some((name) => allEntries.includes(name))
-    ) {
-      return 'hr';
-    }
-
-    // v1: проверка по UUID направления (для обратной совместимости)
+    // v1: проверка по UUID направления (заработает когда API начнёт возвращать directions)
     if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
       return 'hr';
     }
@@ -171,84 +160,64 @@ export async function authenticateUser(
  *
  * Единый алгоритм для всех ролей (кроме admin, который проверяется ДО вызова):
  * 1. admin → всегда true (проверяется вызывающим кодом)
- * 2. limits[discountType] === 0 → нет доступа
- * 3. limits[discountType] === -1 → безлимит
+ * 2. limits[typeId] === 0 → нет доступа
+ * 3. limits[typeId] === -1 → безлимит
  * 4. Проверка общего лимита (total)
  * 5. Проверка лимита на тип
  *
+ * @param person — пользователь с ролью
+ * @param typeId — строковый идентификатор типа скидки
+ * @param config — конфигурация приложения
+ * @param db — экземпляр Database
  * @returns true если запрос разрешён
  */
 export async function canClaim(
   person: Person,
-  discountType: DiscountType,
+  typeId: string,
   config: AppConfig,
   db: Database
 ): Promise<boolean> {
   const limits = config.limits[person.role];
   if (!limits) return false;
 
-  const typeKey = discountTypeToKey(discountType);
+  const typeLimit = limits[typeId];
+  if (typeLimit === undefined) return false;
 
   // Нет доступа к этому типу
-  if (limits[typeKey] === 0) return false;
+  if (typeLimit === 0) return false;
 
   // Безлимит
-  if (limits[typeKey] === -1) return true;
+  if (typeLimit === -1) return true;
 
   // Проверка общего лимита
   const totalClaimed = await db.getTotalClaimed(person.userId);
   if (totalClaimed >= limits.total) return false;
 
   // Проверка лимита на конкретный тип
-  const typeClaimed = await db.getClaimedByType(person.userId, discountType);
-  if (typeClaimed >= limits[typeKey]) return false;
+  const typeClaimed = await db.getClaimedByType(person.userId, typeId);
+  if (typeClaimed >= typeLimit) return false;
 
   return true;
 }
 
 /**
- * Сопоставляет DiscountType с ключом в LimitConfig.
- */
-function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' | 'minimal_price' {
-  switch (dt) {
-    case DiscountType.PERCENTAGE:
-      return 'percentage';
-    case DiscountType.FIRST_WAVE_PRICE:
-      return 'first_wave_price';
-    case DiscountType.MINIMAL_PRICE:
-      return 'minimal_price';
-    default:
-      throw new Error(
-        `discountTypeToKey: неожиданный тип DiscountType ${dt}. ARCHIVED сюда не должен попадать.`
-      );
-  }
-}
-
-/**
- * Возвращает список DiscountType, доступных пользователю согласно лимитам.
+ * Возвращает список видов скидок, доступных пользователю согласно лимитам.
+ *
+ * @param person — пользователь с ролью
+ * @param config — конфигурация приложения
+ * @returns массив DiscountTypeConfig, доступных пользователю
  */
 export function getAvailableDiscountTypes(
   person: Person,
   config: AppConfig
-): { type: DiscountType; buttonText: string }[] {
+): DiscountTypeConfig[] {
   const limits = config.limits[person.role];
   if (!limits) return [];
 
-  const allTypes: DiscountType[] = [
-    DiscountType.PERCENTAGE,
-    DiscountType.FIRST_WAVE_PRICE,
-    DiscountType.MINIMAL_PRICE,
-  ];
-
-  return allTypes
-    .filter((dt) => {
-      const key = discountTypeToKey(dt);
-      return limits[key] !== 0;
-    })
-    .map((dt) => ({
-      type: dt,
-      buttonText: config.discountButtons[discountTypeToKey(dt)]!,
-    }));
+  return config.discountTypes.filter((dt) => {
+    const limit = limits[dt.id];
+    return limit !== undefined && limit !== 0;
+  });
 }
 
 // ============================================================================
@@ -258,20 +227,22 @@ export function getAvailableDiscountTypes(
 /**
  * Выдаёт промокод пользователю.
  *
+ * @param person — пользователь
+ * @param typeId — строковый идентификатор типа скидки
+ * @param db — экземпляр Database
  * @returns текст промокода или null если не найден свободный
  */
 export async function issueCode(
   person: Person,
-  discountType: DiscountType,
-  config: AppConfig,
+  typeId: string,
   db: Database
 ): Promise<string | null> {
-  const result = await db.claimAndGetCode(discountType, person.userId);
+  const result = await db.claimAndGetCode(typeId, person.userId);
   return result?.code ?? null;
 }
 
 // ============================================================================
-// Парсинг CSV/XLSX
+// Парсинг ticketscloud
 // ============================================================================
 
 /** Результат парсинга файла промокодов */
@@ -286,93 +257,64 @@ export interface LoadResult {
   loaded: number;
   skipped: string[];
 }
-const TYPE_MAP: Record<string, DiscountType> = {
-  percentage: DiscountType.PERCENTAGE,
-  first_wave_price: DiscountType.FIRST_WAVE_PRICE,
-  minimal_price: DiscountType.MINIMAL_PRICE,
-};
-
-export { TYPE_MAP };
 
 /**
- * Общая логика валидации строк промокодов (CSV и XLSX).
- * Принимает сырые строки из sheet_to_json, возвращает ParseResult.
+ * Парсит ticketscloud-файл (XLSX или CSV) через SheetJS.
+ *
+ * Использует колонки «Код» (A) и «Скидка» (B). Остальные колонки игнорирует.
+ * Первая строка — заголовок — пропускается. Пустые строки пропускаются.
+ *
+ * @param buffer — ArrayBuffer файла или csv-строка
+ * @param mime — MIME-тип ('csv' или 'xlsx')
+ * @param maxCodes — максимальное количество кодов (защита от мусорных файлов)
+ * @returns ParseResult
  */
-function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
-  const firstRow = data[0];
-  const startIdx =
-    firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code' ? 1 : 0;
+export async function parseTicketscloud(
+  buffer: ArrayBuffer,
+  mime: 'csv' | 'xlsx',
+  maxCodes: number
+): Promise<ParseResult> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(buffer, { type: mime === 'csv' ? 'string' : 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  if (!sheet) return { rows: [], skipped: [] };
 
+  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null }) as unknown[][];
   const rows: DiscountRow[] = [];
   const skipped: string[] = [];
 
-  for (let i = startIdx; i < data.length; i++) {
+  // Пропуск заголовка и пустых строк
+  for (let i = 1; i < data.length; i++) {
     const row = data[i];
-    if (!row || row.length < 3) {
-      skipped.push(`Строка ${i + 1}: недостаточно колонок`);
-      continue;
-    }
+    if (!row) continue;
 
     const code = String(row[0] ?? '').trim();
-    const value = String(row[1] ?? '').trim();
-    const typeStr = String(row[2] ?? '')
-      .trim()
-      .toLowerCase();
+    const amountRaw = row[1];
 
-    if (!code || !value || !typeStr) {
-      skipped.push(`Строка ${i + 1}: пустые поля`);
-      continue;
-    }
+    if (!code || amountRaw === null || amountRaw === undefined) continue;
 
-    const discountType = TYPE_MAP[typeStr];
-    if (discountType === undefined) {
-      skipped.push(`${code}: неизвестный тип "${typeStr}"`);
-      continue;
-    }
-
-    const amount = parseAmount(value);
+    const amount = parseAmount(String(amountRaw));
     if (amount === null) {
-      skipped.push(`${code}: невалидное значение "${value}"`);
+      skipped.push(`Строка ${i + 1}: невалидная скидка "${amountRaw}"`);
       continue;
     }
 
-    rows.push({ code, value, type: discountType, amount });
+    rows.push({ code, amount });
+  }
+
+  if (rows.length > maxCodes) {
+    throw new Error(
+      `Слишком много кодов: ${rows.length}. Максимум: ${maxCodes}.`
+    );
   }
 
   if (skipped.length > 0) {
     console.warn(
-      JSON.stringify({
-        event: `${sourceName}_parse_skipped`,
-        skipped,
-      })
+      JSON.stringify({ event: 'ticketscloud_parse_skipped', skipped })
     );
   }
 
   return { rows, skipped };
-}
-
-/**
- * Парсит CSV через SheetJS (поддержка quoted fields, BOM, \\r\\n).
- */
-export async function parseCsv(csvContent: string): Promise<ParseResult> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(csvContent, { type: 'string' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
-  if (!sheet) return { rows: [], skipped: [] };
-  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'csv');
-}
-
-/**
- * Парсит XLSX-буфер через SheetJS.
- */
-export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(buffer, { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
-  if (!sheet) return { rows: [], skipped: [] };
-  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'xlsx');
 }
 
 /**
@@ -389,15 +331,10 @@ export function parseAmount(value: string): number | null {
   const number = parseFloat(normalized);
 
   if (isNaN(number)) {
-    // Пытаемся извлечь цифры (логика из оригинального бота)
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
     console.warn(
-      JSON.stringify({
-        event: 'parse_amount_digits_extracted',
-        value,
-        digits,
-      })
+      JSON.stringify({ event: 'parse_amount_digits_extracted', value, digits })
     );
     return parseInt(digits, 10);
   }
@@ -416,31 +353,22 @@ export function parseAmount(value: string): number | null {
 /**
  * Загружает промокоды из распарсенных строк в базу.
  *
- * Логика архивации (как в оригинальном боте):
- * - FIRST_WAVE_PRICE и MINIMAL_PRICE архивируются, только если есть в загружаемом файле
- * - PERCENTAGE НИКОГДА не архивируется
- * - Дубликаты (тот же code) перезаписывают amount и type, сохраняя историю выдачи
- * - Удаление промокодов не предусмотрено — только перевод в ARCHIVED
+ * Архивация при загрузке НЕ производится — она выполняется отдельно
+ * через диалог загрузки или команду /archive.
+ *
+ * Дубликаты (тот же code) перезаписывают amount и type, сохраняя историю выдачи.
  */
 export async function loadPromocodes(
   parseResult: ParseResult,
   userId: number,
-  config: AppConfig,
+  typeId: string,
   db: Database
 ): Promise<LoadResult> {
   const { rows, skipped } = parseResult;
   if (rows.length === 0) return { success: false, loaded: 0, skipped };
 
   try {
-    // Архивация: только fixed-типы, только если есть в файле
-    const fixedTypes = [DiscountType.FIRST_WAVE_PRICE, DiscountType.MINIMAL_PRICE];
-    for (const dt of fixedTypes) {
-      if (rows.some((r) => r.type === dt)) {
-        await db.archiveUnusedCodes(dt);
-      }
-    }
-
-    await db.loadPromocodes(rows, userId);
+    await db.loadPromocodes(rows, userId, typeId);
     return { success: true, loaded: rows.length, skipped };
   } catch (e) {
     console.error(
@@ -464,10 +392,14 @@ export async function loadPromocodes(
  * - Детализация по пользователям — чанками по 20 строк
  * - Сводка использовано/свободно + топ-7 лидеров — в последнем сообщении
  */
-export async function buildStatText(db: Database): Promise<string[]> {
+export async function buildStatText(
+  db: Database,
+  config: AppConfig
+): Promise<string[]> {
   const messages: string[] = [];
   const header = 'username          | user_id        | claim_count | code_type';
-  const separator = '------------------|----------------|-------------|------------------';
+  const separator =
+    '------------------|----------------|-------------|------------------';
 
   // --- Секция 1: Детализация по пользователям (чанки по 20 строк) ---
   const stats = await db.getClaimStats();
@@ -488,7 +420,6 @@ export async function buildStatText(db: Database): Promise<string[]> {
     const type = (row.code_type ?? '?').padEnd(16);
     chunk.push(`${username} | ${userId} | ${count} | ${type}`);
 
-    // Каждые 20 строк (или последнюю) — отправляем чанк
     if (chunk.length >= linesPerChunk || i === stats.length - 1) {
       messages.push(`Статистика\n\n${header}\n${separator}\n${chunk.join('\n')}`);
       chunk = [];
@@ -496,7 +427,8 @@ export async function buildStatText(db: Database): Promise<string[]> {
   }
 
   // --- Секции 2+3: Сводка + топ-7 лидеров — в последнем сообщении ---
-  const summary = await db.getSummaryStats();
+  const typeIds = config.discountTypes.map((t) => t.id);
+  const summary = await db.getTypeStats(typeIds);
   const footer: string[] = [];
 
   footer.push('');
@@ -504,28 +436,46 @@ export async function buildStatText(db: Database): Promise<string[]> {
   footer.push('------------------|-------------|----------');
 
   for (const row of summary) {
-    const title = (row.title ?? '?').padEnd(17).substring(0, 17);
+    const btn = config.discountTypes.find((t) => t.id === row.type_id);
+    const label = (btn?.buttonText ?? row.type_id).padEnd(17).substring(0, 17);
     const used = String(row.used).padEnd(11);
     const free = String(row.free).padEnd(8);
-    footer.push(`${title} | ${used} | ${free}`);
+    footer.push(`${label} | ${used} | ${free}`);
   }
 
   footer.push('');
-  const allTypes: { type: DiscountType; label: string }[] = [
-    { type: DiscountType.PERCENTAGE, label: 'PERCENTAGE' },
-    { type: DiscountType.FIRST_WAVE_PRICE, label: 'FIRST_WAVE_PRICE' },
-    { type: DiscountType.MINIMAL_PRICE, label: 'MINIMAL_PRICE' },
-  ];
-
-  for (const { type, label } of allTypes) {
-    const top = await db.getTopUsers(type, 7);
+  for (const type of config.discountTypes) {
+    const top = await db.getTopUsers(type.id, 7);
     if (top.length === 0) continue;
     const leaders = top.map((u) => `@${u.username} (${u.count})`).join(', ');
-    footer.push(`Лидеры ${label}: ${leaders}`);
+    footer.push(`Лидеры ${type.buttonText}: ${leaders}`);
   }
 
   // Добавляем сводку к последнему сообщению
   messages[messages.length - 1] += '\n' + footer.join('\n');
 
   return messages;
+}
+
+/**
+ * Формирует таблицу-статистику по всем типам для диалога загрузки.
+ */
+export function formatStatsTable(
+  stats: { type_id: string; buttonText: string; total: number; free: number; used: number }[]
+): string {
+  const lines: string[] = [];
+  lines.push('```');
+  lines.push('Тип               | Всего | Доступно | Использовано');
+  lines.push('------------------|-------|----------|------------');
+
+  for (const row of stats) {
+    const label = row.buttonText.padEnd(17).substring(0, 17);
+    const total = String(row.total).padEnd(5);
+    const free = String(row.free).padEnd(8);
+    const used = String(row.used).padEnd(10);
+    lines.push(`${label} | ${total} | ${free} | ${used}`);
+  }
+
+  lines.push('```');
+  return lines.join('\n');
 }
