@@ -1,25 +1,20 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { DiscountRow, SummaryStatRow, UserStatRow } from './types';
-import { DiscountType } from './types';
+import type { DiscountRow, SummaryStatRow, UploadState, UserStatRow } from './types';
 
 /**
  * Все запросы к базе данных D1.
  *
  * Инициализация схемы происходит при первом запросе к Worker
- * (создание таблиц и заполнение code_type, если ещё не созданы).
+ * (создание таблиц, если ещё не созданы).
  */
 
-/** SQL для создания схемы и начального заполнения code_type. */
+/** SQL для создания схемы. */
 const SCHEMA_STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS code_type (id INTEGER PRIMARY KEY, title TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS "user" (user_id BIGINT PRIMARY KEY, username TEXT, name TEXT, created_dt TEXT NOT NULL, updated_dt TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type INTEGER NOT NULL REFERENCES code_type(id), created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
-  `CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type INTEGER NOT NULL, claimed_dt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type TEXT NOT NULL, created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
+  `CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS log_user_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL REFERENCES "user"(user_id), message TEXT NOT NULL, dt TEXT NOT NULL)`,
-  `INSERT OR IGNORE INTO code_type (id, title) VALUES (-1, 'ARCHIVED')`,
-  `INSERT OR IGNORE INTO code_type (id, title) VALUES (0, 'PERCENTAGE')`,
-  `INSERT OR IGNORE INTO code_type (id, title) VALUES (1, 'FIRST_WAVE_PRICE')`,
-  `INSERT OR IGNORE INTO code_type (id, title) VALUES (2, 'MINIMAL_PRICE')`,
+  `CREATE TABLE IF NOT EXISTS upload_state (user_id BIGINT PRIMARY KEY, step TEXT NOT NULL, codes TEXT NOT NULL, mime TEXT NOT NULL, type_id TEXT, created_dt TEXT NOT NULL)`,
 ];
 
 /** Оборачивает все операции с D1. */
@@ -31,8 +26,8 @@ export class Database {
   }
 
   /**
-   * Инициализация схемы и начальных данных.
-   * Безопасна для многократного вызова (IF NOT EXISTS / INSERT OR IGNORE).
+   * Инициализация схемы.
+   * Безопасна для многократного вызова (IF NOT EXISTS).
    * Каждый стейтмент выполняется отдельно для совместимости с D1.
    */
   async init(): Promise<void> {
@@ -92,14 +87,14 @@ export class Database {
   /**
    * Получает количество промокодов конкретного типа, полученных пользователем.
    */
-  async getClaimedByType(userId: number, discountType: DiscountType): Promise<number> {
+  async getClaimedByType(userId: number, typeId: string): Promise<number> {
     const result = await this.db
       .prepare(
         `SELECT COUNT(*) as cnt
          FROM log_code_usage
          WHERE user_id = ?1 AND code_type = ?2`
       )
-      .bind(userId, discountType)
+      .bind(userId, typeId)
       .first<{ cnt: number }>();
 
     return result?.cnt ?? 0;
@@ -113,7 +108,7 @@ export class Database {
    * @returns code и id выданного промокода, или null если свободных нет
    */
   async claimAndGetCode(
-    discountType: DiscountType,
+    typeId: string,
     userId: number
   ): Promise<{ code: string; id: number } | null> {
     const now = new Date().toISOString();
@@ -122,10 +117,10 @@ export class Database {
       .prepare(
         `UPDATE code SET used_by = ?1, used_dt = ?2
          WHERE id = (SELECT id FROM code WHERE type = ?3 AND used_dt IS NULL LIMIT 1)
-         RETURNING code, id, amount, type`
+         RETURNING code, id`
       )
-      .bind(userId, now, discountType)
-      .first<{ code: string; id: number; amount: number; type: number }>();
+      .bind(userId, now, typeId)
+      .first<{ code: string; id: number }>();
 
     if (!result) return null;
 
@@ -135,7 +130,7 @@ export class Database {
         `INSERT INTO log_code_usage (user_id, code_id, code_type, claimed_dt)
          VALUES (?1, ?2, ?3, ?4)`
       )
-      .bind(userId, result.id, discountType, now)
+      .bind(userId, result.id, typeId, now)
       .run();
 
     return { code: result.code, id: result.id };
@@ -143,22 +138,21 @@ export class Database {
 
   /**
    * Архивация ВСЕХ неиспользованных промокодов указанного типа.
-   * Соответствует поведению оригинального бота.
    */
-  async archiveUnusedCodes(codeType: DiscountType): Promise<void> {
+  async archiveUnusedCodes(typeId: string): Promise<void> {
     await this.db
       .prepare(
         `UPDATE code SET type = ?1
          WHERE used_dt IS NULL AND type = ?2`
       )
-      .bind(DiscountType.ARCHIVED, codeType)
+      .bind('archived', typeId)
       .run();
   }
 
   /**
    * Массовая загрузка промокодов с upsert по полю code.
    */
-  async loadPromocodes(rows: DiscountRow[], userId: number): Promise<void> {
+  async loadPromocodes(rows: DiscountRow[], userId: number, typeId: string): Promise<void> {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(
       `INSERT INTO code (code, amount, type, created_by, create_dt)
@@ -168,7 +162,7 @@ export class Database {
          type = excluded.type`
     );
 
-    const batch = rows.map((row) => stmt.bind(row.code, row.amount, row.type, userId, now));
+    const batch = rows.map((row) => stmt.bind(row.code, row.amount, typeId, userId, now));
 
     await this.db.batch(batch);
   }
@@ -179,10 +173,9 @@ export class Database {
   async getClaimStats(): Promise<UserStatRow[]> {
     const result = await this.db
       .prepare(
-        `SELECT u.username, u.user_id, COUNT(*) as claim_count, ct.title as code_type
+        `SELECT u.username, u.user_id, COUNT(*) as claim_count, lcu.code_type
          FROM log_code_usage lcu
          JOIN "user" u ON u.user_id = lcu.user_id
-         JOIN code_type ct ON ct.id = lcu.code_type
          GROUP BY u.user_id, lcu.code_type
          ORDER BY claim_count DESC`
       )
@@ -192,30 +185,41 @@ export class Database {
   }
 
   /**
-   * Сводная статистика: использовано / свободно по каждому типу.
+   * Сводная статистика: всего / свободно / использовано по каждому типу.
+   * Сортировка соответствует порядку в discountTypes конфига.
    */
-  async getSummaryStats(): Promise<SummaryStatRow[]> {
+  async getTypeStats(discountTypeIds: string[]): Promise<SummaryStatRow[]> {
     const result = await this.db
       .prepare(
         `SELECT
-           ct.title,
-           SUM(CASE WHEN c.used_dt IS NOT NULL THEN 1 ELSE 0 END) as used,
-           SUM(CASE WHEN c.used_dt IS NULL THEN 1 ELSE 0 END) as free
+           c.type as type_id,
+           COUNT(*) as total,
+           SUM(CASE WHEN c.used_dt IS NULL THEN 1 ELSE 0 END) as free,
+           SUM(CASE WHEN c.used_dt IS NOT NULL THEN 1 ELSE 0 END) as used
          FROM code c
-         JOIN code_type ct ON ct.id = c.type
-         WHERE c.type != -1
          GROUP BY c.type`
       )
-      .all<SummaryStatRow>();
+      .all<{ type_id: string; total: number; free: number; used: number }>();
 
-    return result.results ?? [];
+    // Сортировка в порядке конфига, добавляем buttonText
+    const rows = result.results ?? [];
+    return discountTypeIds.map((id) => {
+      const row = rows.find((r) => r.type_id === id);
+      return {
+        type_id: id,
+        buttonText: id, // buttonText добавляется в logic.ts/buildStatText
+        total: row?.total ?? 0,
+        free: row?.free ?? 0,
+        used: row?.used ?? 0,
+      };
+    });
   }
 
   /**
    * Топ-N пользователей по количеству полученных промокодов указанного типа.
    */
   async getTopUsers(
-    discountType: DiscountType,
+    typeId: string,
     limit: number
   ): Promise<{ username: string; count: number }[]> {
     const result = await this.db
@@ -228,9 +232,52 @@ export class Database {
          ORDER BY count DESC
          LIMIT ?2`
       )
-      .bind(discountType, limit)
+      .bind(typeId, limit)
       .all<{ username: string; count: number }>();
 
     return result.results ?? [];
+  }
+
+  // ─── Диалог загрузки (upload_state) ───
+
+  /**
+   * Сохраняет или обновляет состояние диалога загрузки.
+   */
+  async setUploadState(
+    userId: number,
+    state: { step: string; codes: string; mime: string; type_id: string | null }
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        `INSERT INTO upload_state (user_id, step, codes, mime, type_id, created_dt)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(user_id) DO UPDATE SET
+           step = ?2, codes = ?3, mime = ?4, type_id = ?5`
+      )
+      .bind(userId, state.step, state.codes, state.mime, state.type_id, now)
+      .run();
+  }
+
+  /**
+   * Получает состояние диалога загрузки.
+   */
+  async getUploadState(userId: number): Promise<UploadState | null> {
+    const result = await this.db
+      .prepare(`SELECT * FROM upload_state WHERE user_id = ?1`)
+      .bind(userId)
+      .first<UploadState>();
+
+    return result ?? null;
+  }
+
+  /**
+   * Удаляет состояние диалога загрузки.
+   */
+  async deleteUploadState(userId: number): Promise<void> {
+    await this.db
+      .prepare(`DELETE FROM upload_state WHERE user_id = ?1`)
+      .bind(userId)
+      .run();
   }
 }

@@ -2,11 +2,6 @@
 -- Используется для ручных миграций:
 -- npx wrangler d1 execute promocode-bot-db --file=./schema.sql
 
-CREATE TABLE IF NOT EXISTS code_type (
-  id    INTEGER PRIMARY KEY,
-  title TEXT    NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS "user" (
   user_id    BIGINT PRIMARY KEY,
   username   TEXT,
@@ -19,7 +14,7 @@ CREATE TABLE IF NOT EXISTS code (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   code       TEXT    NOT NULL UNIQUE,
   amount     INTEGER NOT NULL,
-  type       INTEGER NOT NULL REFERENCES code_type(id),
+  type       TEXT    NOT NULL,   -- 'percentage' | 'first_wave_price' | 'minimal_price'
   created_by BIGINT  REFERENCES "user"(user_id),
   create_dt  TEXT    NOT NULL,
   used_by    BIGINT  REFERENCES "user"(user_id),
@@ -30,7 +25,7 @@ CREATE TABLE IF NOT EXISTS log_code_usage (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    BIGINT  NOT NULL,
   code_id    INTEGER NOT NULL REFERENCES code(id),
-  code_type  INTEGER NOT NULL,
+  code_type  TEXT    NOT NULL,
   claimed_dt TEXT    NOT NULL
 );
 
@@ -41,8 +36,11 @@ CREATE TABLE IF NOT EXISTS log_user_activity (
   dt      TEXT   NOT NULL
 );
 
-INSERT OR IGNORE INTO code_type (id, title) VALUES
-  (-1, 'ARCHIVED'),
-  (0,  'PERCENTAGE'),
-  (1,  'FIRST_WAVE_PRICE'),
-  (2,  'MINIMAL_PRICE');
+CREATE TABLE IF NOT EXISTS upload_state (
+  user_id    BIGINT PRIMARY KEY,
+  step       TEXT    NOT NULL,   -- 'choose_type' | 'confirm_execute'
+  codes      TEXT   NOT NULL,     -- JSON: [{code, amount}, ...]
+  mime       TEXT    NOT NULL,
+  type_id    TEXT,               -- NULL на шаге choose_type, заполнен на confirm_execute
+  created_dt TEXT   NOT NULL
+);
