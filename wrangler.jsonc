@@ -43,7 +43,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-staging",
-          "database_id": "f29cb879-28ca-4775-bd60-9641acffa4db"
+          "database_id": ""
         }
       ]
     },
@@ -56,7 +56,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-production",
-          "database_id": "278e5bb5-e9c1-43ac-9159-41aaf7cd4b82"
+          "database_id": ""
         }
       ]
     }
