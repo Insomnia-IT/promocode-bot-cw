@@ -32,6 +32,9 @@ function getPerson(ctx: Context): Person | undefined {
  */
 const lastRequestTime = new Map<number, number>();
 
+/** In-memory Set известных user_id — upsertUser только при первом запросе */
+const knownUsers = new Set<number>();
+
 /** Проверяет MIME-тип и возвращает 'csv' | 'xlsx' или null */
 function detectUploadMime(
   doc: { mime_type?: string; file_name?: string }
@@ -95,10 +98,11 @@ export function registerHandlers(
     }
 
     const person = result.person!;
-    await db.upsertUser(person.userId, person.username, person.name);
 
-    const messageText = ctx.message?.text ?? ctx.callbackQuery?.data ?? '[не-текстовое]';
-    await db.logActivity(person.userId, messageText);
+    if (!knownUsers.has(person.userId)) {
+      await db.upsertUser(person.userId, person.username, person.name);
+      knownUsers.add(person.userId);
+    }
 
     (ctx as unknown as { person: Person }).person = person;
     return next();

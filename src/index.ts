@@ -1,4 +1,4 @@
-import { Bot, webhookCallback } from 'grammy';
+import { Bot, GrammyError, HttpError, webhookCallback } from 'grammy';
 import { loadConfig } from './config';
 import { Database } from './db';
 import { AgreemodClient } from './agreemod';
@@ -63,9 +63,62 @@ export default {
 
       registerHandlers(bot, config, db, agreemod);
 
-      // Проверка webhook secret (timing-safe сравнение)
+      bot.catch((err) => {
+        const e = err.error;
+        const userId = err.ctx?.from?.id;
+        const username = err.ctx?.from?.username;
+
+        if (e instanceof GrammyError) {
+          if (e.error_code === 403) {
+            console.warn(
+              JSON.stringify({
+                event: 'bot_blocked',
+                userId,
+                username,
+                method: e.method,
+                description: e.description,
+              })
+            );
+            return;
+          }
+
+          console.error(
+            JSON.stringify({
+              event: 'telegram_api_error',
+              userId,
+              username,
+              code: e.error_code,
+              method: e.method,
+              description: e.description,
+            })
+          );
+          return;
+        }
+
+        if (e instanceof HttpError) {
+          console.error(
+            JSON.stringify({
+              event: 'telegram_http_error',
+              userId,
+              username,
+              error: String(e.error),
+            })
+          );
+          return;
+        }
+
+        console.error(
+          JSON.stringify({
+            event: 'unhandled_middleware_error',
+            userId,
+            username,
+            error: e instanceof Error ? e.message : String(e),
+          })
+        );
+      });
+
       const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
-      if (!(await timingSafeEqual(secret, config.webhookSecret))) {
+      if (secret !== config.webhookSecret) {
         return new Response('Forbidden', { status: 403 });
       }
 
@@ -84,15 +137,4 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/**
- * Константное по времени сравнение строк через SHA-256 + timingSafeEqual.
- * Исключает timing side-channel при сравнении webhook secret.
- */
-async function timingSafeEqual(a: string, b: string): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const [hashA, hashB] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(a)),
-    crypto.subtle.digest('SHA-256', encoder.encode(b)),
-  ]);
-  return crypto.subtle.timingSafeEqual(hashA, hashB);
-}
+
