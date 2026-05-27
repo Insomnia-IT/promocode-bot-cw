@@ -56,9 +56,9 @@ src/
 ├── index.ts        # Точка входа Worker, grammY + webhook, инициализация
 ├── config.ts       # Загрузка и валидация конфигурации из wrangler env vars
 ├── texts.ts        # ВСЕ пользовательские тексты — строго в одном файле
-├── types.ts        # Типы и enum'ы (Person, DiscountType, LimitConfig, …)
-├── db.ts           # Все D1-запросы (CRUD + инициализация схемы + логирование)
-├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
+├── types.ts        # Типы и интерфейсы (Person, DiscountTypeConfig, UploadState, …)
+├── db.ts           # Database (D1) — все CRUD-запросы, схема, upload_state
+├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг ticketscloud, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
 └── handlers.ts     # grammY-обработчики команд и сообщений
 
@@ -101,12 +101,12 @@ JSDoc-комментарий на русском языке.
  * - Иначе проверка общего лимита и лимита на тип
  *
  * @param person — пользователь с ролью (org / hr / volunteer)
- * @param discountType — тип запрашиваемого промокода
+ * @param typeId — строковый идентификатор типа скидки
  * @param config — конфигурация приложения (содержит лимиты)
  * @param db — экземпляр Database для запросов
  * @returns true если выдача разрешена
  */
-export async function canClaim(person: Person, discountType: DiscountType, ...): Promise<boolean>
+export async function canClaim(person: Person, typeId: string, ...): Promise<boolean>
 ```
 
 Комментарии внутри тела функции — только для неочевидной логики.
@@ -116,7 +116,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 Все строки, которые видит пользователь, находятся в `src/texts.ts`.
 Никакой другой файл не должен содержать пользовательских текстов.
-Исключение: названия кнопок скидок берутся из `config.discountButtons`.
+Исключение: названия кнопок скидок берутся из `config.discountTypes`.
 
 ### 4.3 Лаконичность
 
@@ -220,11 +220,11 @@ npm run typecheck && npm run lint
    Для `limits.total = 5` тестировать: `claimed = 4` (можно) и `claimed = 5` (нельзя).
 
 3. **Проверять side effects, а не только возвращаемое значение.**
-   Мутатор может удалить вызов `db.claimCode()` — тест должен проверить,
+   Мутатор может удалить вызов `db.claimAndGetCode()` — тест должен проверить,
    что запись в БД действительно произошла (не только что функция вернула true).
 
 4. **Моки должны быть строгими.**
-   Если тест устанавливает `mockDb.getFreeCode.mockResolvedValue(code)`,
+   Если тест устанавливает `mockDb.claimAndGetCode.mockResolvedValue(code)`,
    мутатор, изменивший аргументы вызова, должен вызывать ошибку мока,
    а не молча получать `undefined`.
 
@@ -307,33 +307,34 @@ function canClaim(person, discountType):
   if (isAdmin) → true
 
   limits = config.limits[person.role]
-  typeKey = discountTypeToKey(discountType)
+  typeLimit = limits[typeId]
 
-  if (limits[typeKey] === 0) → false
-  if (limits[typeKey] === -1) → true
+  if (typeLimit === 0) → false
+  if (typeLimit === -1) → true
 
   totalClaimed = db.getTotalClaimed(userId)
   if (totalClaimed >= limits.total) → false
 
-  typeClaimed = db.getClaimedByType(userId, discountType)
-  if (typeClaimed >= limits[typeKey]) → false
+  typeClaimed = db.getClaimedByType(userId, typeId)
+  if (typeClaimed >= typeLimit) → false
 
   return true
 ```
 
 ### 9.4 Типы скидок
 
-| Enum | ID | Кнопка из конфига |
-|------|----|-------------------|
-| `PERCENTAGE` | 0 | `config.discountButtons.percentage` |
-| `FIRST_WAVE_PRICE` | 1 | `config.discountButtons.first_wave_price` |
-| `MINIMAL_PRICE` | 2 | `config.discountButtons.minimal_price` |
-| `ARCHIVED` | -1 | — (технический, не показывается) |
+Настраиваются в `app.config.ts` → `discountTypes[]`:
+
+| Поле | Пример | Описание |
+|------|--------|---------|
+| `id` | `'percentage'` | Строковый идентификатор |
+| `buttonText` | `'20%'` | Текст кнопки в /claim |
+| `category` | `'percentage'` | Группа: percentage (не архивируется) / fixed (архивируется) |
 
 ### 9.5 /claim — выбор типа скидки
 
-Кнопки формируются динамически: для каждого DiscountType где `limits[typeKey] !== 0`
-показывается кнопка с текстом из `config.discountButtons`.
+Кнопки формируются динамически из `config.discountTypes[]`: для каждого типа где
+`limits[role][type.id] !== 0` показывается кнопка с `buttonText`.
 
 Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_price`.
 
@@ -342,21 +343,18 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 1. `canClaim()` — проверка лимитов
 2. `db.claimAndGetCode()` — атомарно: UPDATE ... RETURNING + INSERT log
 
-### 9.7 Загрузка промокодов (CSV / XLSX)
+### 9.7 Загрузка промокодов (ticketscloud, трёхшаговый диалог)
 
-Только админы. Обработчик: `handlers.ts → on(':file')`.
+Только админы. Диалог: файл → выбор типа → подтверждение.
 
-1. Проверка MIME: `text/csv` / `.csv` или `spreadsheetml.sheet` / `.xlsx` / `.xls`
-2. Скачивание в память через `ctx.api.getFile()`
-3. Парсинг:
-   - CSV: `logic.parseCsv(text)` — построчно, разделитель запятая
-   - XLSX: `logic.parseXlsx(buffer)` — через динамический `import('xlsx')`
-4. Валидация: code/value/type непустые, type ∈ {percentage, first_wave_price, minimal_price}
-5. Загрузка: архивация fixed-типов (FIRST_WAVE_PRICE, MINIMAL_PRICE) при их наличии в файле,
-   затем `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
-   - PERCENTAGE никогда не архивируется
-   - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
-6. Ответ: `TEXTS.fileSuccess` / `TEXTS.fileFail` / `TEXTS.fileDownloadError(status)`
+1. Админ отправляет файл (CSV/XLSX, формат ticketscloud)
+2. Парсинг: `logic.parseTicketscloud(buffer, mime, maxCodes)` — колонки «Код» и «Скидка»
+3. Кнопки выбора типа из `config.discountTypes[]` (те же что в /claim)
+4. После выбора типа — таблица статистики `db.getTypeStats()` + сводка
+5. Если category === 'fixed' и есть неиспользованные коды — предложение архивировать
+6. Подтверждение → `db.archiveUnusedCodes(typeId)` (если нужно) + `db.loadPromocodes()`
+7. Состояние диалога хранится в `upload_state` (D1)
+8. Ответ: `TEXTS.uploadComplete(loaded, archived)`
 
 ### 9.8 /stat
 
@@ -394,19 +392,18 @@ In-memory Map: `Map<number, number>` (user_id → timestamp последнего
 ## 10. База данных (D1)
 
 ```sql
-code_type (id INT PK, title TEXT)
--- Сидирование: (-1,'ARCHIVED'), (0,'PERCENTAGE'), (1,'FIRST_WAVE_PRICE'), (2,'MINIMAL_PRICE')
+"user" (user_id BIGINT PK, username TEXT, name TEXT, created_dt TEXT, updated_dt TEXT)
 
-user (user_id BIGINT PK, username TEXT, name TEXT, created_dt TEXT, updated_dt TEXT)
-
-code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type INT FK→code_type,
+code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type TEXT,
       created_by BIGINT FK→user, create_dt TEXT,
       used_by BIGINT FK→user, used_dt TEXT)
 
 log_code_usage (id INT PK AUTOINC, user_id BIGINT, code_id INT FK→code,
-                code_type INT, claimed_dt TEXT)
+                code_type TEXT, claimed_dt TEXT)
 
 log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt TEXT)
+
+upload_state (user_id BIGINT PK, step TEXT, codes TEXT, mime TEXT, type_id TEXT, created_dt TEXT)
 ```
 
 Схема создаётся в `db.init()` с `IF NOT EXISTS`. Безопасна для многократного вызова.
@@ -470,7 +467,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов
-5. `src/db.ts` — D1: инициализация схемы + CRUD
+5. `src/db.ts` — D1: инициализация схемы + CRUD + upload_state
 6. `src/agreemod.ts` — HTTP-клиент
 7. `src/logic.ts` — бизнес-логика (auth, лимиты, выдача, парсинг, /stat)
 8. `src/handlers.ts` — grammY-обработчики (только wiring)

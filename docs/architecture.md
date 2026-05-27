@@ -72,18 +72,19 @@ src/
 5. handlers.ts: /claim command
 6. logic.getAvailableDiscountTypes() → кнопки
 7. Callback: выбор типа → logic.canClaim() → logic.issueCode()
-8. db.claimCode() → ответ пользователю
+8. db.claimAndGetCode() → ответ пользователю
 ```
 
-### Поток загрузки файла
+### Поток загрузки файла (трёхшаговый диалог)
 
 ```
-1. Админ отправляет CSV/XLSX
-2. handlers.ts: проверка MIME, проверка роли админа
-3. Скачивание файла через ctx.api.getFile()
-4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
-5. logic.loadPromocodes() → архивация fixed-типов (при наличии) + db.loadPromocodes() (upsert)
-6. Ответ
+1. Админ отправляет CSV/XLSX (формат ticketscloud)
+2. handlers.ts: парсинг через parseTicketscloud(), сохранение в upload_state D1
+3. Кнопки выбора типа из discountTypes[] (те же что в /claim)
+4. callback: статистика getTypeStats() + сводка
+5. Если fixed-тип с неиспользованными кодами → предложение архивировать
+6. Подтверждение → archiveUnusedCodes() (если нужно) + loadPromocodes()
+7. Ответ
 ```
 
 ### Поток /stat
@@ -93,7 +94,7 @@ src/
 2. handlers.ts: проверка роли админа
 3. logic.buildStatText() →
    ├── db.getClaimStats()
-   ├── db.getSummaryStats()
+   ├── db.getTypeStats()
    └── db.getTopUsers() × 3
 4. Форматирование текста → ответ (MarkdownV2)
 ```
@@ -103,19 +104,15 @@ src/
 ## Модель данных (D1)
 
 ```
-code_type ───────────┐
-  id (PK)            │
-  title              │
-                     │
-code ────────────────┤
-  id (PK)            │
-  code (UNIQUE)      │
-  amount             │
-  type (FK)          │
-  created_by (FK)    │
-  create_dt          │
-  used_by (FK)       │
-  used_dt            │
+code ─────────────────┐
+  id (PK)              │
+  code (UNIQUE)        │
+  amount               │
+  type TEXT            │
+  created_by (FK) ─────┤
+  create_dt            │
+  used_by (FK) ────────┤
+  used_dt              │
                      │
 user ────────────────┤
   user_id (PK)       │
@@ -128,7 +125,7 @@ log_code_usage ──────┤
   id (PK)            │
   user_id            │
   code_id (FK→code)  │
-  code_type          │
+  code_type TEXT     │
   claimed_dt         │
                      │
 log_user_activity ───┤
@@ -136,8 +133,14 @@ log_user_activity ───┤
   user_id (FK→user)  │
   message            │
   dt                 │
-                     │
-─────────────────────┘
+
+upload_state ─────────┘
+  user_id (PK)
+  step
+  codes
+  mime
+  type_id
+  created_dt
 ```
 
 ---
