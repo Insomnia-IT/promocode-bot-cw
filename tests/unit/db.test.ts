@@ -2,7 +2,7 @@
  * @vitest-environment node
  * @see src/db.ts
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Database } from '../../src/db';
 import { DiscountType } from '../../src/types';
 

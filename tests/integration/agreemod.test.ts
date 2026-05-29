@@ -13,10 +13,10 @@
  *
  * @vitest-environment node
  */
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AgreemodClient } from '../../src/agreemod';
-import { roleFromAgreemod } from '../../src/logic';
 import type { AppConfig } from '../../src/config';
+import { roleFromAgreemod } from '../../src/logic';
 import type { AgreemodContact } from '../../src/types';
 
 // ─── Конфигурация для тестов ───

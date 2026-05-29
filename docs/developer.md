@@ -20,6 +20,7 @@ npm install
 ### Конфигурация
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
+   При необходимости добавить `D1_DATABASE_ID` (ID вашей D1-базы), если нужен `wrangler dev --remote`.
 
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
@@ -30,10 +31,15 @@ npm install
 4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
-5. Типы биндингов генерируются через `npx wrangler types` → `worker-configuration.d.ts`.
+5. **database_id** не хранится напрямую в `wrangler.jsonc` (чтобы каждый разработчик мог
+   использовать свою D1-базу). В `wrangler.jsonc` используется плейсхолдер
+   (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`), который заменяется
+   на реальный ID pre-deploy скриптом `scripts/inject-db-id.mjs` при деплое.
+
+6. Типы биндингов генерируются через `npx wrangler types` → `worker-configuration.d.ts`.
    Запускать после изменения `wrangler.jsonc`.
 
-6. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
+7. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
 
 ### Локальный запуск
 
@@ -41,7 +47,11 @@ npm install
 npm run dev
 ```
 
-Для тестирования webhook локально — использовать ngrok или `wrangler dev --remote`.
+Для тестирования webhook локально — использовать ngrok или `wrangler dev --env staging --remote`.
+
+> **Примечание:** `npm run dev` запускает `wrangler dev --env staging`. Конфигурация D1
+> берётся из `env.staging` в `wrangler.jsonc`. Для локальной разработки D1 эмулируется
+> встроенным miniflare, поэтому реальный database_id не требуется.
 
 ---
 
@@ -57,6 +67,14 @@ src/
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и enum'ы
+  global.d.ts     # Декларация типов для импорта .txt-файлов
+
+app.config.ts     # Публичная конфигурация (лимиты, кнопки)
+
+scripts/
+  ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
+  inject-db-id.mjs # Подстановка database_id из .vars в wrangler.jsonc
+  restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 
 tests/
   unit/           # Юнит-тесты (мок agreemod)
@@ -84,6 +102,9 @@ npm run test:coverage
 
 # Проверка типов
 npm run typecheck
+
+# Линтинг + форматирование
+npm run lint
 ```
 
 ## Мутационное тестирование (не настроено)
@@ -128,7 +149,7 @@ export function roleFromAgreemod(contact: AgreemodContact): Role | null {
 
 Код должен быть простым для чтения человеком.
 Избегать избыточных абстракций (никаких DI-контейнеров, фабрик фабрик).
-Проект небольшой — 8 файлов в `src/`, каждый с одной чёткой ответственностью.
+Проект небольшой — 9 файлов в `src/` (включая `global.d.ts` для декларации типов импортов `.txt`), каждый с одной чёткой ответственностью.
 
 ---
 

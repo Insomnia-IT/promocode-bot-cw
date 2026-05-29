@@ -1,21 +1,21 @@
-import { Bot, InlineKeyboard, type Context } from 'grammy';
+import { type Bot, type Context, InlineKeyboard } from 'grammy';
+import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
-import type { Person } from './types';
-import { DiscountType } from './types';
-import { TEXTS } from './texts';
 import {
+  TYPE_MAP,
   authenticateUser,
+  buildStatText,
   canClaim,
   getAvailableDiscountTypes,
   issueCode,
+  loadPromocodes,
   parseCsv,
   parseXlsx,
-  loadPromocodes,
-  buildStatText,
-  TYPE_MAP,
 } from './logic';
-import type { AgreemodClient } from './agreemod';
+import { TEXTS } from './texts';
+import type { Person } from './types';
+import { DiscountType } from './types';
 
 /** Маппинг строк callback_data → DiscountType */
 const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = TYPE_MAP;

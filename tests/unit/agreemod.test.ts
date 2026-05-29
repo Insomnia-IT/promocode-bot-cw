@@ -2,7 +2,7 @@
  * @vitest-environment node
  * @see src/agreemod.ts
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgreemodClient, AgreemodError } from '../../src/agreemod';
 
 // Мок глобального fetch

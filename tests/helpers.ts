@@ -4,7 +4,6 @@
 import { vi } from 'vitest';
 import type { AppConfig } from '../src/config';
 import type { Database } from '../src/db';
-import { DiscountType } from '../src/types';
 
 export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {

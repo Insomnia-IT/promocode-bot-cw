@@ -2,10 +2,10 @@
  * @vitest-environment node
  * @see src/logic.ts — roleFromAgreemod, roleFromHardcoded, parseCsv
  */
-import { describe, it, expect } from 'vitest';
-import { mockConfig } from '../helpers';
-import { roleFromAgreemod, roleFromHardcoded, parseCsv } from '../../src/logic';
+import { describe, expect, it } from 'vitest';
+import { parseCsv, roleFromAgreemod, roleFromHardcoded } from '../../src/logic';
 import { DiscountType } from '../../src/types';
+import { mockConfig } from '../helpers';
 
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
 

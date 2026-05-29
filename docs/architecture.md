@@ -54,7 +54,15 @@ src/
 ├── agreemod.ts       # HTTP-клиент Agreemod API
 ├── config.ts         # Загрузка и валидация wrangler vars
 ├── texts.ts          # Каталог всех пользовательских текстов
-└── types.ts          # Типы и интерфейсы
+├── types.ts          # Типы и интерфейсы
+└── global.d.ts       # Декларация типов для импорта .txt
+
+app.config.ts         # Публичная конфигурация (лимиты, кнопки)
+
+scripts/
+├── ensure-txt.mjs    # Проверка hardcoded-списков
+├── inject-db-id.mjs  # Подстановка database_id при деплое
+└── restore-db-id.mjs # Восстановление wrangler.jsonc
 ```
 
 ### Поток запроса (пример: /claim)

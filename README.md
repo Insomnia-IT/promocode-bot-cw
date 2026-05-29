@@ -151,7 +151,8 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Вставить полученные `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставит его в `wrangler.jsonc` при деплое.
 **Поле `"binding": "DB"` не менять** (код обращается через `env.DB`).
 
 ### 3. Настроить секреты
@@ -165,6 +166,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 |---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
+| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 (создаётся через `npx wrangler d1 create`) |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |

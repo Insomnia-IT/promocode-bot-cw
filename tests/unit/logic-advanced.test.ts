@@ -3,20 +3,20 @@
  * @see src/logic.ts — canClaim, authenticateUser, issueCode, loadPromocodes,
  *                       getAvailableDiscountTypes, parseAmount, buildStatText
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mockConfig, mockDb, mockPerson } from '../helpers';
-import {
-  canClaim,
-  authenticateUser,
-  issueCode,
-  loadPromocodes,
-  getAvailableDiscountTypes,
-  parseAmount,
-  buildStatText,
-} from '../../src/logic';
-import { DiscountType } from '../../src/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgreemodClient } from '../../src/agreemod';
 import { AgreemodError } from '../../src/agreemod';
+import {
+  authenticateUser,
+  buildStatText,
+  canClaim,
+  getAvailableDiscountTypes,
+  issueCode,
+  loadPromocodes,
+  parseAmount,
+} from '../../src/logic';
+import { DiscountType } from '../../src/types';
+import { mockConfig, mockDb, mockPerson } from '../helpers';
 
 // ============================================================================
 // Mock helpers

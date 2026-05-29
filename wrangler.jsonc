@@ -1,0 +1,67 @@
+// ─── Конфигурация Cloudflare Workers ───
+// Этот файл коммитится в git.
+//
+// database_id не хранится напрямую — вместо него используются плейсхолдеры
+// (82bf463f-a7bf-41e9-9021-d3b9e1157b32, __D1_DATABASE_ID_PRODUCTION__).
+// Pre-deploy скрипт scripts/inject-db-id.mjs подставляет реальный ID из .vars файла,
+// post-deploy скрипт scripts/restore-db-id.mjs возвращает плейсхолдер обратно.
+//
+// Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_*)
+// хранятся отдельно в .vars файлах и загружаются при деплое:
+//   - .dev.vars    — для локальной разработки (npm run dev: --env staging)
+//   - .stage.vars  — для staging (npm run deploy:staging)
+//   - .prod.vars   — для production (npm run deploy:production)
+// Шаблоны: .dev.vars.example, .stage.vars.example, .prod.vars.example
+//
+// Поля, которые МОЖНО менять: "name", "database_name"
+// Поля, которые НЕЛЬЗЯ менять: "binding" (должен совпадать с кодом env.DB)
+//
+// Для локальной разработки используется конфиг env.staging (--env staging),
+// поэтому d1_databases задан только в env.staging и env.production.
+// Отдельный top-level d1_databases не нужен.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "promocode-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // ─── Staging (используется также для локальной разработки: wrangler dev --env staging) ───
+  "env": {
+    "staging": {
+      "name": "promocode-bot-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-staging",
+          "database_id": "__D1_DATABASE_ID_STAGING__"
+        }
+      ]
+    },
+    // ─── Production ───
+    "production": {
+      "name": "promocode-bot-production",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-production",
+          "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+        }
+      ]
+    }
+  }
+}

@@ -1,9 +1,9 @@
-import type { Person, AgreemodContact, Role, DiscountRow } from './types';
-import { DiscountType } from './types';
+import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
-import type { AgreemodClient } from './agreemod';
 import { TEXTS } from './texts';
+import type { AgreemodContact, DiscountRow, Person, Role } from './types';
+import { DiscountType } from './types';
 
 /**
  * Ядро бизнес-логики бота.
@@ -386,7 +386,7 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
  */
 export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
-  const number = parseFloat(normalized);
+  const number = Number.parseFloat(normalized);
 
   if (isNaN(number)) {
     // Пытаемся извлечь цифры (логика из оригинального бота)
@@ -399,7 +399,7 @@ export function parseAmount(value: string): number | null {
         digits,
       })
     );
-    return parseInt(digits, 10);
+    return Number.parseInt(digits, 10);
   }
 
   if (number <= 1) {

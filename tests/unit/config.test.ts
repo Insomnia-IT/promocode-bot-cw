@@ -2,8 +2,8 @@
  * @vitest-environment node
  * @see src/config.ts
  */
-import { describe, it, expect } from 'vitest';
-import { loadConfig, type AppPublicConfig } from '../../src/config';
+import { describe, expect, it } from 'vitest';
+import { type AppPublicConfig, loadConfig } from '../../src/config';
 
 const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.1,

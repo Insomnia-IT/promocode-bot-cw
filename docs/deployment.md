@@ -6,7 +6,9 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, `database_id`, observability). Значения секретов загружаются
+  (D1 binding, observability). `database_id` хранится в виде плейсхолдера
+  (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`) и подставляется
+  pre-deploy скриптом `scripts/inject-db-id.mjs`. Значения секретов загружаются
   из `.vars` файлов через `--secrets-file` при деплое.
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
@@ -34,13 +36,20 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Вставить полученные `database_id` в `wrangler.jsonc`:
-- `"env" → "staging" → "d1_databases" → "database_id"`
-- `"env" → "production" → "d1_databases" → "database_id"`
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
 
 > **Важно:** `wrangler d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
+
+`database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используется
+плейсхолдер (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальный ID из `.vars` файла,
+post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдер обратно.
+
+> Для локальной разработки (`npm run dev`) используется `wrangler dev --env staging`,
+> который берёт конфигурацию D1 из `env.staging`. Локально D1 эмулируется miniflare,
+> поэтому реальный database_id не требуется.
 
 ### 3. Настроить секреты
 
@@ -59,6 +68,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
+| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — fallback на hardcoded-списки |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
