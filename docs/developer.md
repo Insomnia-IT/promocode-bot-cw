@@ -31,13 +31,12 @@ npm install
 4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
-5. **database_id** не хранится напрямую в `wrangler.jsonc` (чтобы каждый разработчик мог
-   использовать свою D1-базу). В `wrangler.jsonc` используется плейсхолдер
+5. **database_id** не хранится напрямую в `wrangler.jsonc` — используется плейсхолдер
    (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`), который заменяется
-   на реальный ID pre-deploy скриптом `scripts/inject-db-id.mjs` при деплое.
+   pre-deploy скриптом `scripts/inject-db-id.mjs`.
 
-6. Типы биндингов генерируются через `npx wrangler types` → `worker-configuration.d.ts`.
-   Запускать после изменения `wrangler.jsonc`.
+6. Типы биндингов генерируются автоматически через `npm run gen:types`.
+   Отдельный ручной запуск `wrangler types` не требуется.
 
 7. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
 
@@ -101,7 +100,7 @@ npm run test:watch
 npm run test:coverage
 
 # Проверка типов
-npm run typecheck
+npm run typecheck   # gen:types + tsc --noEmit
 
 # Линтинг + форматирование
 npm run lint

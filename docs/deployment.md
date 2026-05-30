@@ -6,10 +6,10 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, observability). `database_id` хранится в виде плейсхолдера
-  (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`) и подставляется
-  pre-deploy скриптом `scripts/inject-db-id.mjs`. Значения секретов загружаются
-  из `.vars` файлов через `--secrets-file` при деплое.
+  (D1 binding, secrets declaration, observability). `database_id` — плейсхолдер,
+  подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
+  Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
+  Типы биндингов генерируются автоматически (`npm run gen:types`).
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
 

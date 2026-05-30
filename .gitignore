@@ -17,3 +17,5 @@ hardcoded/*.txt
 .prod.vars
 # Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml
+# Генерируется через npm run gen:types из wrangler.jsonc
+worker-configuration.d.ts
