@@ -47,6 +47,9 @@
   "env": {
     "staging": {
       "name": "promocode-bot-staging",
+      "secrets": {
+        "required": ["BOT_TOKEN", "ADMINS"]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -58,6 +61,9 @@
     // ─── Production ───
     "production": {
       "name": "promocode-bot-production",
+      "secrets": {
+        "required": ["BOT_TOKEN", "ADMINS"]
+      },
       "d1_databases": [
         {
           "binding": "DB",
