@@ -20,7 +20,7 @@ npm install
 ### Конфигурация
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
-   При необходимости добавить `D1_DATABASE_ID` (ID вашей D1-базы), если нужен `wrangler dev --remote`.
+   D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
 
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
@@ -112,11 +112,7 @@ StrykerJS в проекте не установлен. Тесты должны �
 тестирования (см. AGENTS.md, раздел 8.2).
 
 Целевые пороги покрытия заданы в `vitest.config.ts` (statements: 65%, branches: 80%,
-functions: 75%, lines: 65%).
-- **Branches:** ≥ 80%
-- **Functions:** ≥ 80%
-- **Lines:** ≥ 80%
-- **Mutation score (Stryker):** ≥ 60%
+functions: 75%, lines: 65%). Не блокируют CI, используются как ориентир.
 
 ---
 

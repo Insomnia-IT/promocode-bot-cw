@@ -45,7 +45,7 @@ https://github.com/Insomnia-IT/promocode_bot/tree/dev
 | Секреты | `.vars` файлы (`--secrets-file` при деплое) |
 | Публичная конфигурация | `app.config.ts` (вшивается в бандл) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
-| Деплой | Cloudflare Dashboard (без GitHub Actions) |
+| Деплой | Cloudflare Workers (wrangler deploy) |
 
 ---
 
