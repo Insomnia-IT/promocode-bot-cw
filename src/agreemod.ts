@@ -6,10 +6,9 @@ import type { AgreemodContact } from './types';
  * Выполняет запрос к /contacts/search для поиска пользователя
  * по Telegram @username.
  *
- * ВАЖНО: Agreemod API на момент написания сломан (баг person.notion_id).
- * Существует orphaned-коммит с исправлением, но он не вмёрджен.
- * Пока API не починен — бот полагается на hardcoded-списки.
- * Когда API заработает — бот автоматически начнёт его использовать.
+ * Контракт: GET /api/v1/contacts/search?telegram={username},
+ * HTTP Basic Auth, JSON-ответ.
+ * Возвращает объект AgreemodContact или null (пользователь не найден).
  *
  * @see tests/integration/agreemod.test.ts — мониторинг состояния API
  */
@@ -46,14 +45,14 @@ export class AgreemodClient {
   async getPerson(telegram: string): Promise<AgreemodContact | null> {
     const auth = btoa(`${this.login}:${this.password}`);
 
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}?telegram=${encodeURIComponent(telegram)}`, {
+    const response = await fetch(
+      `${this.baseUrl}?telegram=${encodeURIComponent(telegram)}`,
+      {
         headers: { Authorization: `Basic ${auth}` },
-      });
-    } catch (e) {
+      }
+    ).catch((e) => {
       throw new AgreemodError(`Ошибка сети: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    });
 
     if (response.status === 404) {
       return null;

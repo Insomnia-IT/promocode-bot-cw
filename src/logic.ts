@@ -23,12 +23,14 @@ import { DiscountType } from './types';
 /**
  * Определяет роль пользователя из данных Agreemod API.
  *
- * Поддерживает две версии API:
- * - v2: ищет названия ролей из config.hrRoleNames в массивах volunteer/organize
- * - v1: ищет UUID из config.hrDirectionUuid в массивах volunteer/organize
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ *
+ * На текущий момент API возвращает названия ролей вместо UUID направлений
+ * (баг agreemod_v2). После фикса API UUID-проверка заработает автоматически.
  *
  * @param contact — контакт из Agreemod API
- * @param config — конфигурация приложения (hrRoleNames, hrDirectionUuid)
+ * @param config — конфигурация приложения (hrDirectionUuid)
  * @returns роль или null если не определена
  */
 export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
@@ -40,15 +42,6 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
       ...contact.organize.map((s) => s.toLowerCase()),
     ];
 
-    // v2: проверка по названиям ролей из конфига
-    if (
-      config.hrRoleNames.length > 0 &&
-      config.hrRoleNames.some((name) => allEntries.includes(name))
-    ) {
-      return 'hr';
-    }
-
-    // v1: проверка по UUID направления (для обратной совместимости)
     if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
       return 'hr';
     }
@@ -79,6 +72,10 @@ export function roleFromHardcoded(
 /**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
  *
+ * После Agreemod API для роли 'volunteer' дополнительно проверяет
+ * hardcoded-список HR (fallback на время бага API, когда UUID направлений
+ * не возвращаются).
+ *
  * @param username — Telegram @username (без @)
  * @param fullName — имя из Telegram (first_name + last_name)
  * @param userId — Telegram user_id
@@ -103,7 +100,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: '[admin] ' + (fullName || username),
+        name: `[admin] ${fullName || username}`,
         role: 'org',
       },
     };
@@ -116,12 +113,17 @@ export async function authenticateUser(
       if (contact) {
         const role = roleFromAgreemod(contact, config);
         if (role) {
+          // Если Agreemod вернул волонтёра — проверяем hardcoded HR (fallback на время бага API)
+          let finalRole = role;
+          if (finalRole === 'volunteer' && config.hrList.includes(username.toLowerCase())) {
+            finalRole = 'hr';
+          }
           return {
             person: {
               userId,
               username,
               name: contact.name || fullName || username,
-              role,
+              role: finalRole,
             },
           };
         }
@@ -263,7 +265,7 @@ export function getAvailableDiscountTypes(
 export async function issueCode(
   person: Person,
   discountType: DiscountType,
-  config: AppConfig,
+  _config: AppConfig,
   db: Database
 ): Promise<string | null> {
   const result = await db.claimAndGetCode(discountType, person.userId);
@@ -388,7 +390,7 @@ export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const number = Number.parseFloat(normalized);
 
-  if (isNaN(number)) {
+  if (Number.isNaN(number)) {
     // Пытаемся извлечь цифры (логика из оригинального бота)
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
@@ -425,7 +427,7 @@ export function parseAmount(value: string): number | null {
 export async function loadPromocodes(
   parseResult: ParseResult,
   userId: number,
-  config: AppConfig,
+  _config: AppConfig,
   db: Database
 ): Promise<LoadResult> {
   const { rows, skipped } = parseResult;
@@ -525,7 +527,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   }
 
   // Добавляем сводку к последнему сообщению
-  messages[messages.length - 1] += '\n' + footer.join('\n');
+  messages[messages.length - 1] += `\n${footer.join('\n')}`;
 
   return messages;
 }

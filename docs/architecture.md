@@ -71,9 +71,16 @@ scripts/
 1. Telegram → webhook → index.ts
 2. grammY middleware: антиспам (in-memory Map)
 3. grammY middleware: аутентификация
+   ├── admin → always pass
    ├── agreemod.ts.getPerson(username)
    │   ├── успех → logic.roleFromAgreemod()
-   │   ├── not found / неизвестная роль → отказ (Agreemod авторитетен)
+   │   │   ├── 'организатор' → org
+   │   │   ├── 'волонтёр':
+   │   │   │   ├── hrDirectionUuid в vol/org → hr
+   │   │   │   ├── hardcoded HR → hr (fallback на время бага API)
+   │   │   │   └── иначе → volunteer
+   │   │   └── role null → отказ (Agreemod авторитетен)
+   │   ├── not found → отказ
    │   └── ошибка сети / 500 → logic.roleFromHardcoded()
    └── Результат → Person { userId, username, name, role }
 4. db.upsertUser() + db.logActivity()

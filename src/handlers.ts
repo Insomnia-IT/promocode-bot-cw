@@ -122,7 +122,7 @@ export function registerHandlers(
 
     const keyboard = new InlineKeyboard();
     for (const { type, buttonText } of available) {
-      keyboard.text(buttonText, `claim:${DiscountType[type]!.toLowerCase()}`).row();
+      keyboard.text(buttonText, `claim:${DiscountType[type]?.toLowerCase()}`).row();
     }
 
     await ctx.reply(TEXTS.chooseDiscountType, { reply_markup: keyboard });
@@ -250,7 +250,7 @@ export function registerHandlers(
 
     const messages = await buildStatText(db);
     for (const text of messages) {
-      await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
+      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }
   });
 

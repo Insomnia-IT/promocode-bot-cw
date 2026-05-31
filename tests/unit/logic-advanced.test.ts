@@ -115,8 +115,8 @@ describe('authenticateUser', () => {
     } as unknown as AgreemodClient;
     const result = await authenticateUser('adminuser', 'Admin', 999, cfg, agreemod);
     expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('org');
-    expect(result.person!.name).toContain('[admin]');
+    expect(result.person?.role).toBe('org');
+    expect(result.person?.name).toContain('[admin]');
   });
 
   it('возвращает person из Agreemod при успехе', async () => {
@@ -137,7 +137,7 @@ describe('authenticateUser', () => {
     } as unknown as AgreemodClient;
     const result = await authenticateUser('testuser', 'Test', 1, cfg, agreemod);
     expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('volunteer');
+    expect(result.person?.role).toBe('volunteer');
   });
 
   it('возвращает person из hardcoded при ошибке Agreemod', async () => {
@@ -147,7 +147,7 @@ describe('authenticateUser', () => {
     const c = mockConfig({ orgList: ['testuser'] });
     const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
     expect(result.person).toBeDefined();
-    expect(result.person!.role).toBe('org');
+    expect(result.person?.role).toBe('org');
   });
 
   it('возвращает userNotFound если ни Agreemod ни hardcoded не нашли', async () => {
@@ -164,25 +164,46 @@ describe('authenticateUser', () => {
     expect(result.errorText).toContain('настроить username');
   });
 
-  it('определяет hr-роль через Agreemod v2', async () => {
+  it('повышает волонтёра до HR если он в hardcoded-списке HR', async () => {
     const agreemod = {
       getPerson: vi.fn().mockResolvedValue({
         uuid: 'test',
         nickname: 'test',
         lastname: '',
-        name: 'HR',
+        name: 'Volunteer',
         telegram: null,
         email: null,
         second_email: null,
         phone_number: null,
         role: 'волонтёр',
-        volunteer: ['HR-волонтёр'],
+        volunteer: [],
         organize: [],
       }),
     } as unknown as AgreemodClient;
-    const c = mockConfig({ hrRoleNames: ['hr-волонтёр'] });
+    const c = mockConfig({ hrList: ['testuser'] });
     const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
-    expect(result.person!.role).toBe('hr');
+    expect(result.person?.role).toBe('hr');
+  });
+
+  it('оставляет волонтёра volunteer если его нет в hardcoded HR', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'Volunteer',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: [],
+        organize: [],
+      }),
+    } as unknown as AgreemodClient;
+    const c = mockConfig({ hrList: ['someother'] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person?.role).toBe('volunteer');
   });
 
   it('отказывает если Agreemod вернул пользователя с неизвестной ролью', async () => {
@@ -237,11 +258,11 @@ describe('parseXlsx', () => {
     const buffer = fs.readFileSync('tests/sample.xlsx').buffer;
     const result = await parseXlsx(buffer);
     expect(result.rows).toHaveLength(5);
-    expect(result.rows[0]!.code).toBe('Я НИЩЕБРОД');
-    expect(result.rows[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
-    expect(result.rows[0]!.amount).toBe(400);
-    expect(result.rows[4]!.code).toBe('SECRET_CODE');
-    expect(result.rows[4]!.type).toBe(DiscountType.MINIMAL_PRICE);
+    expect(result.rows[0]?.code).toBe('Я НИЩЕБРОД');
+    expect(result.rows[0]?.type).toBe(DiscountType.FIRST_WAVE_PRICE);
+    expect(result.rows[0]?.amount).toBe(400);
+    expect(result.rows[4]?.code).toBe('SECRET_CODE');
+    expect(result.rows[4]?.type).toBe(DiscountType.MINIMAL_PRICE);
   });
 
   it('обрабатывает пустой файл без ошибок', async () => {
@@ -269,7 +290,7 @@ describe('parseXlsx', () => {
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
+    expect(result.rows[0]?.code).toBe('CODE2');
   });
 
   it('пропускает неизвестный тип скидки в XLSX', async () => {
@@ -287,7 +308,7 @@ describe('parseXlsx', () => {
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const result = await parseXlsx(buf.buffer);
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
+    expect(result.rows[0]?.code).toBe('CODE2');
   });
 });
 
@@ -300,7 +321,7 @@ describe('parseCsv edge cases extended', () => {
     const { parseCsv } = await import('../../src/logic');
     const result = await parseCsv('CODE1,800,percentage,');
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
+    expect(result.rows[0]?.code).toBe('CODE1');
   });
 
   it('пропускает пустые строки между данными', async () => {
@@ -313,8 +334,8 @@ describe('parseCsv edge cases extended', () => {
     const { parseCsv } = await import('../../src/logic');
     const result = await parseCsv('  CODE1 , 800 , percentage  ');
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
-    expect(result.rows[0]!.type).toBe(DiscountType.PERCENTAGE);
+    expect(result.rows[0]?.code).toBe('CODE1');
+    expect(result.rows[0]?.type).toBe(DiscountType.PERCENTAGE);
   });
 });
 
@@ -408,7 +429,7 @@ describe('getAvailableDiscountTypes', () => {
   it('возвращает только типы с ненулевым лимитом для volunteer', () => {
     const result = getAvailableDiscountTypes(mockPerson('volunteer'), mockConfig());
     expect(result).toHaveLength(1);
-    expect(result[0]!.type).toBe(DiscountType.PERCENTAGE);
+    expect(result[0]?.type).toBe(DiscountType.PERCENTAGE);
   });
 
   it('возвращает все типы для org', () => {
@@ -425,6 +446,15 @@ describe('getAvailableDiscountTypes', () => {
     });
     const result = getAvailableDiscountTypes(mockPerson('volunteer'), cfg);
     expect(result).toHaveLength(0);
+  });
+
+  it('возвращает пустой массив для неизвестной роли', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = getAvailableDiscountTypes(
+      { ...mockPerson(), role: 'unknown' as any },
+      mockConfig()
+    );
+    expect(result).toEqual([]);
   });
 });
 

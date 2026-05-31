@@ -125,10 +125,13 @@ functions: 75%, lines: 65%). Не блокируют CI, используютс�
 ```typescript
 /**
  * Определяет роль пользователя из данных Agreemod API.
- * @param contact — контакт из Agreemod
- * @returns роль ('org', 'hr', 'volunteer') или null если роль не определена
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ * @param contact — контакт из Agreemod API
+ * @param config — конфигурация (hrDirectionUuid)
+ * @returns роль ('org', 'hr', 'volunteer') или null если не определена
  */
-export function roleFromAgreemod(contact: AgreemodContact): Role | null {
+export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
 ```
 
 ### Тексты

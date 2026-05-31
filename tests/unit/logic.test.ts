@@ -34,25 +34,22 @@ describe('roleFromAgreemod', () => {
     );
   });
 
-  it('возвращает hr по названию роли (v2)', () => {
+  it('возвращает hr по UUID направления', () => {
     expect(
       roleFromAgreemod(
-        contact('волонтёр', ['hr-волонтёр']),
-        mockConfig({ hrRoleNames: ['hr-волонтёр'] })
+        contact('волонтёр', ['5597c445-8212-4852-a73a-237fe0afb812']),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
       )
     ).toBe('hr');
   });
 
-  it('возвращает hr по UUID направления (v1)', () => {
-    expect(
-      roleFromAgreemod(
-        contact('волонтёр', ['25cbe86e-2a0f-4685-b0b1-b8d496d96923']),
-        mockConfig({ hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923' })
-      )
-    ).toBe('hr');
+  it('возвращает volunteer если UUID направления не совпадает', () => {
+    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe(
+      'volunteer'
+    );
   });
 
-  it('возвращает volunteer если hrRoleNames и hrDirectionUuid не заданы', () => {
+  it('возвращает volunteer если hrDirectionUuid пуст', () => {
     expect(roleFromAgreemod(contact('волонтёр', ['HR_SERVICE']), mockConfig())).toBe('volunteer');
   });
 
@@ -100,25 +97,45 @@ describe('parseCsv', () => {
     const csv = 'HKFWGUFXX,800,first_wave_price\nSLKFGHXXX,20,percentage';
     const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(2);
-    expect(result.rows[0]!.code).toBe('HKFWGUFXX');
-    expect(result.rows[0]!.amount).toBe(800);
-    expect(result.rows[0]!.type).toBe(DiscountType.FIRST_WAVE_PRICE);
-    expect(result.rows[1]!.code).toBe('SLKFGHXXX');
-    expect(result.rows[1]!.amount).toBe(20);
-    expect(result.rows[1]!.type).toBe(DiscountType.PERCENTAGE);
+    expect(result.rows[0]?.code).toBe('HKFWGUFXX');
+    expect(result.rows[0]?.amount).toBe(800);
+    expect(result.rows[0]?.type).toBe(DiscountType.FIRST_WAVE_PRICE);
+    expect(result.rows[1]?.code).toBe('SLKFGHXXX');
+    expect(result.rows[1]?.amount).toBe(20);
+    expect(result.rows[1]?.type).toBe(DiscountType.PERCENTAGE);
   });
 
   it('пропускает заголовок', async () => {
     const csv = 'code,value,type\nCODE1,100,minimal_price';
     const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE1');
+    expect(result.rows[0]?.code).toBe('CODE1');
   });
 
   it('пропускает строки с недостаточным количеством колонок', async () => {
     const csv = 'CODE1,800\nCODE2,20,percentage';
     const result = await parseCsv(csv);
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.code).toBe('CODE2');
+    expect(result.rows[0]?.code).toBe('CODE2');
+  });
+
+  it('пропускает строку с невалидным значением скидки', async () => {
+    const csv = 'CODE1,abc,percentage';
+    const result = await parseCsv(csv);
+    expect(result.rows).toHaveLength(0);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0]).toContain('невалидное значение');
+  });
+
+  it('пропускает строки с пустыми полями', async () => {
+    const csv = ',,percentage\nCODE1,20,percentage';
+    const result = await parseCsv(csv);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]?.code).toBe('CODE1');
+  });
+
+  it('возвращает пустой результат для пустого CSV', async () => {
+    const result = await parseCsv('');
+    expect(result.rows).toEqual([]);
   });
 });
