@@ -8,7 +8,8 @@
  *   node scripts/inject-db-id.mjs staging   # читает .stage.vars
  *   node scripts/inject-db-id.mjs production # читает .prod.vars
  *
- * Перед заменой создаёт бэкап wrangler.jsonc → wrangler.jsonc.bak.
+ * Создаёт бэкап wrangler.jsonc → wrangler.jsonc.bak при первом запуске.
+ * При повторном запуске (после упавшего деплоя) бэкап не перезаписывается.
  */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -47,15 +48,27 @@ if (!match || !match[1].trim()) {
 
 const dbId = match[1].trim();
 
-// Читаем wrangler.jsonc
-const wranglerContent = readFileSync(WRANGLER_JSONC, 'utf-8');
+const placeholder = `__D1_DATABASE_ID_${ENV.toUpperCase()}__`;
+let wranglerContent = readFileSync(WRANGLER_JSONC, 'utf-8');
 
-// Бэкап
-copyFileSync(WRANGLER_JSONC, WRANGLER_BAK);
+// Если файл уже содержит реальный ID (повторный запуск после упавшего деплоя)
+if (!wranglerContent.includes(placeholder)) {
+  if (existsSync(WRANGLER_BAK)) {
+    console.log(`⚠ Плейсхолдер ${placeholder} не найден, восстанавливаю из бэкапа`);
+    copyFileSync(WRANGLER_BAK, WRANGLER_JSONC);
+    wranglerContent = readFileSync(WRANGLER_JSONC, 'utf-8');
+  } else {
+    console.error(`Плейсхолдер ${placeholder} не найден и бэкап отсутствует`);
+    process.exit(1);
+  }
+}
+
+// Бэкап — только если его ещё нет (не перезаписываем при повторном запуске)
+if (!existsSync(WRANGLER_BAK)) {
+  copyFileSync(WRANGLER_JSONC, WRANGLER_BAK);
+}
 
 // Подстановка
-const placeholder = `__D1_DATABASE_ID_${ENV.toUpperCase()}__`;
 const updated = wranglerContent.replaceAll(placeholder, dbId);
-
 writeFileSync(WRANGLER_JSONC, updated, 'utf-8');
 console.log(`✓ Заменён ${placeholder} → ${dbId} в wrangler.jsonc`);
