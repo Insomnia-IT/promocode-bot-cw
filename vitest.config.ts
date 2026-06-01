@@ -6,16 +6,12 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      /**
-       * Целевые пороги. Не блокируют CI, используются как ориентир.
-       * handlers.ts и index.ts — интеграционные по природе (grammY runtime),
-       * поэтому общий порог установлен на уровне покрытия бизнес-логики.
-       */
+      exclude: ['src/types.ts', 'src/global.d.ts'],
       thresholds: {
-        statements: 35,
-        branches: 75,
-        functions: 55,
-        lines: 35,
+        statements: 80,
+        branches: 80,
+        functions: 80,
+        lines: 80,
       },
     },
   },

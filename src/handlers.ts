@@ -36,9 +36,16 @@ const knownUsers = new Set<number>();
 
 /**
  * Определяет тип скидки из caption или имени файла.
+ *
  * Первое слово caption (или фрагмент filename) → поиск по buttonText.
+ * Регистронезависимый. Caption имеет приоритет над filename.
+ *
+ * @param caption — подпись к файлу (может быть undefined)
+ * @param fileName — имя файла (может быть undefined)
+ * @param discountTypes — список типов скидок из конфига
+ * @returns id типа скидки или null если не найден
  */
-function extractType(
+export function extractType(
   caption: string | undefined,
   fileName: string | undefined,
   discountTypes: DiscountTypeConfig[]
@@ -56,8 +63,15 @@ function extractType(
   return null;
 }
 
-/** Проверяет MIME-тип и возвращает 'csv' | 'xlsx' или null */
-function detectUploadMime(
+/**
+ * Проверяет MIME-тип и возвращает 'csv' | 'xlsx' или null.
+ *
+ * Определяет формат по mime_type или расширению файла.
+ *
+ * @param doc — объект документа Telegram (mime_type, file_name)
+ * @returns 'csv' | 'xlsx' или null если формат не поддерживается
+ */
+export function detectUploadMime(
   doc: { mime_type?: string; file_name?: string }
 ): 'csv' | 'xlsx' | null {
   const mime = doc.mime_type ?? '';

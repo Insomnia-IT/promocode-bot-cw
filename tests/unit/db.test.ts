@@ -125,4 +125,50 @@ describe('Database', () => {
     });
   });
 
+  describe('logActivity', () => {
+    it('вызывает prepare → bind → run', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      await db.logActivity(123, 'test message');
+      expect(d1.prepare).toHaveBeenCalled();
+      expect(d1.prepare().bind).toHaveBeenCalledWith(123, 'test message', expect.any(String));
+    });
+  });
+
+  describe('getClaimedByType', () => {
+    it('возвращает количество', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 3 });
+      const db = createDb(d1);
+      const result = await db.getClaimedByType(123, 'percentage');
+      expect(result).toBe(3);
+    });
+
+    it('возвращает 0 если записей нет', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getClaimedByType(123, 'percentage');
+      expect(result).toBe(0);
+    });
+  });
+
+  describe('getTopUsers', () => {
+    it('возвращает топ пользователей', async () => {
+      const rows = [{ username: 'alice', count: 5 }, { username: 'bob', count: 3 }];
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
+      const db = createDb(d1);
+      const result = await db.getTopUsers('percentage', 7);
+      expect(result).toEqual(rows);
+    });
+
+    it('возвращает пустой массив если данных нет', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({ results: [] });
+      const db = createDb(d1);
+      const result = await db.getTopUsers('percentage', 7);
+      expect(result).toEqual([]);
+    });
+  });
 });

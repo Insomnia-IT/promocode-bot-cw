@@ -56,4 +56,19 @@ describe('loadConfig', () => {
     const cfg = { ...appConfig, discountTypes: [] };
     expect(() => loadConfig(baseEnv, cfg, hardcodedLists)).toThrow('discountTypes');
   });
+
+  it('парсит ADMINS с запятыми и пробелами в пустой массив', () => {
+    const env = { ...baseEnv, ADMINS: ' , , ' };
+    const config = loadConfig(env, appConfig, hardcodedLists);
+    expect(config.admins).toEqual([]);
+  });
+
+  it('обрабатывает отсутствие опциональных секретов', () => {
+    const env = { BOT_TOKEN: 'test', ADMINS: '@admin' };
+    const config = loadConfig(env, appConfig, hardcodedLists);
+    expect(config.webhookSecret).toBe('');
+    expect(config.agreemodUrl).toBe('');
+    expect(config.agreemodLogin).toBe('');
+    expect(config.agreemodPassword).toBe('');
+  });
 });

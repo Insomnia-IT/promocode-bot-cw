@@ -29,4 +29,20 @@ describe('texts', () => {
     expect(result).toContain('Пропущено: 3.');
     expect(result).toContain('строка 1: ошибка');
   });
+
+  it('uploadMissingType перечисляет типы', () => {
+    expect(TEXTS.uploadMissingType('20%, FP, MP')).toContain('20%, FP, MP');
+  });
+
+  it('archiveConfirm показывает тип и количество', () => {
+    const text = TEXTS.archiveConfirm('FP', 5);
+    expect(text).toContain('5');
+    expect(text).toContain('FP');
+  });
+
+  it('archiveComplete показывает тип и количество', () => {
+    const text = TEXTS.archiveComplete('20%', 10);
+    expect(text).toContain('10');
+    expect(text).toContain('20%');
+  });
 });

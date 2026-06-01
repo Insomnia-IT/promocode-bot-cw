@@ -108,4 +108,32 @@ describe('AgreemodClient', () => {
     expect(fetchCall[1]?.headers.Authorization).toBeDefined();
     expect(fetchCall[1]?.headers.Authorization).toContain('Basic');
   });
+
+  it('обрабатывает volunteer/organize не-массивы', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        uuid: '550e8400-e29b-41d4-a716-446655440000',
+        nickname: 'test',
+        lastname: '',
+        name: 'Test',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: null,
+        organize: undefined,
+      }),
+    });
+    const result = await client.getPerson('user');
+    expect(result?.volunteer).toEqual([]);
+    expect(result?.organize).toEqual([]);
+  });
+
+  it('возвращает null при undefined-ответе', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(undefined) });
+    const result = await client.getPerson('user');
+    expect(result).toBeNull();
+  });
 });

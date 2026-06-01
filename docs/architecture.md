@@ -90,16 +90,14 @@ scripts/
 8. db.claimAndGetCode() → ответ пользователю
 ```
 
-### Поток загрузки файла (трёхшаговый диалог)
+### Поток загрузки файла (stateless upload)
 
 ```
-1. Админ отправляет CSV/XLSX (формат ticketscloud)
-2. handlers.ts: парсинг через parseTicketscloud(), сохранение в upload_state D1
-3. Кнопки выбора типа из discountTypes[] (те же что в /claim)
-4. callback: статистика getTypeStats() + сводка
-5. Если fixed-тип с неиспользованными кодами → предложение архивировать
-6. Подтверждение → archiveUnusedCodes() (если нужно) + loadPromocodes()
-7. Ответ
+1. Админ отправляет CSV/XLSX (формат ticketscloud) с caption = buttonText
+2. handlers.ts: detectUploadMime() → parseTicketscloud()
+3. extractType(caption, filename) → определение типа по buttonText
+4. Если fixed-тип с неиспользованными кодами → archiveUnusedCodes()
+5. loadPromocodes() → ответ "Загружено: N. Архивировано: M."
 ```
 
 ### Поток /stat
@@ -148,14 +146,6 @@ log_user_activity ───┤
   user_id (FK→user)  │
   message            │
   dt                 │
-
-upload_state ─────────┘
-  user_id (PK)
-  step
-  codes
-  mime
-  type_id
-  created_dt
 ```
 
 ---
