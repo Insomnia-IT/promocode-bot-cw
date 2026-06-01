@@ -77,7 +77,7 @@ app.config.ts     # Публичная конфигурация (лимиты, �
 
 dashboard/
   index.html      # Chart.js SPA (тёмная тема, period switcher)
-  app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 10min
+  app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
   _worker.js      # Pages Functions прокси (/api/metrics/* → Worker, статика → env.ASSETS)
 
 scripts/

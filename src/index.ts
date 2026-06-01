@@ -49,6 +49,18 @@ function parseHardcodedList(raw: string): string[] {
 let dbInitialized = false;
 
 /**
+ * Кэш grammY-обработчика на уровне модуля.
+ *
+ * Bot создаётся, handlers регистрируются и webhookCallback создаётся
+ * только один раз — при первом запросе после холодного старта.
+ * Это предотвращает CPU timeout на повторных запросах (бесплатный план:
+ * 10ms CPU, grammY init часто превышает этот лимит).
+ *
+ * API-запросы и загрузки файлов не инициируют grammY вообще.
+ */
+let cachedBotHandler: ((request: Request) => Response | Promise<Response>) | null = null;
+
+/**
  * Отправляет сообщение в Telegram через raw API (без grammY).
  * Используется внутри waitUntil для отправки ответов на загрузку файлов.
  */
@@ -61,6 +73,16 @@ async function sendTelegramMessage(chatId: number, text: string, botToken: strin
 }
 
 export default {
+  /**
+   * Обрабатывает HTTP-запросы (Telegram webhook + API дашборда).
+   *
+   * Порядок:
+   * 1. Загрузка конфига + инициализация зависимостей
+   * 2. API-запросы (/api/) — без grammY
+   * 3. Инициализация схемы БД (однократно)
+   * 4. Загрузка файлов — quick-ack (200 OK) + waitUntil + DO
+   * 5. Telegram-команды — grammY (ленивая инициализация, кэш)
+   */
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     try {
       const config = loadConfig(
@@ -95,10 +117,6 @@ export default {
         config.agreemodLogin,
         config.agreemodPassword
       );
-
-      const bot = new Bot(config.botToken);
-
-      registerHandlers(bot, config, db, agreemod, metrics);
 
       // Проверка webhook secret
       const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
@@ -235,9 +253,14 @@ export default {
         }
       }
 
-      const handleUpdate = webhookCallback(bot, 'cloudflare-mod');
+      // Ленивая инициализация Bot + handlers + webhookCallback (кэшируется в модуле)
+      if (!cachedBotHandler) {
+        const bot = new Bot(config.botToken);
+        registerHandlers(bot, config, db, agreemod, metrics);
+        cachedBotHandler = webhookCallback(bot, 'cloudflare-mod');
+      }
 
-      return handleUpdate(request);
+      return cachedBotHandler(request);
     } catch (e) {
       console.error(
         JSON.stringify({
@@ -246,6 +269,30 @@ export default {
         })
       );
       return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
+    }
+  },
+
+  /**
+   * Keep-warm: cron-триггер каждую минуту.
+   *
+   * Поддерживает изолят Worker "тёплым", чтобы избежать CPU timeout
+   * на холодном старте (бесплатный план: 10ms CPU, grammY init часто
+   * превышает этот лимит).
+   *
+   * Ping БД предотвращает закрытие D1-соединения и удерживает
+   * module-level кэш (cachedBotHandler, dbInitialized) активным.
+   */
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext
+  ): Promise<void> {
+    try {
+      if (env.DB) {
+        await env.DB.prepare('SELECT 1').all();
+      }
+    } catch (e) {
+      console.error(JSON.stringify({ event: 'keep_warm_error', error: String(e) }));
     }
   },
 } satisfies ExportedHandler<Env>;
