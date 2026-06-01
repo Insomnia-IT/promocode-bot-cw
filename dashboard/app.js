@@ -245,4 +245,4 @@ for (const btn of document.querySelectorAll('.controls button[data-period]')) {
 }
 
 loadAll();
-setInterval(loadAll, 30_000);
+setInterval(loadAll, 600_000);
