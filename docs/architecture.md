@@ -69,16 +69,23 @@ src/
 ├── api.ts            # REST API для дашборда (прокси к Analytics Engine SQL API)
 └── global.d.ts       # Декларация типов для импорта .txt
 
-app.config.ts         # Публичная конфигурация (лимиты, кнопки)
+app.config.ts         # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
 ├── index.html        # Chart.js SPA с тёмной темой
-└── app.js            # Логика дашборда: 5 графиков, топ-10, period switcher
+├── app.js            # Логика дашборда: графики, топ-15, period switcher
+└── _worker.js        # Pages Functions прокси
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
 ├── inject-db-id.mjs  # Подстановка database_id при деплое
 └── restore-db-id.mjs # Восстановление wrangler.jsonc
+
+docs/
+├── architecture.md           # C4-модель + описание архитектуры
+├── developer.md              # Инструкция разработчика
+├── deployment.md             # Инструкция по развёртыванию
+└── ARCHITECTURE_DECISIONS.md # ADR
 ```
 
 ### Маршрутизация (index.ts)
@@ -179,7 +186,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 **API дашборда** (прокси к Analytics Engine SQL API):
 - `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, errors)
 - `GET /api/metrics/timeseries?period=7d` — claims по дням и типам
-- `GET /api/metrics/users?limit=10&period=7d&type=` — топ пользователей
+- `GET /api/metrics/users?limit=15&period=7d&type=` — топ пользователей
 - `GET /api/metrics/health` — ошибки, спам, auth failures
 
 **Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.

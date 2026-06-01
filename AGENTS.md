@@ -61,9 +61,11 @@ src/
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
 ├── handlers.ts     # grammY-обработчики команд и сообщений
+├── metrics.ts      # Сервис метрик (Analytics Engine)
+├── api.ts          # REST API для дашборда
 └── global.d.ts     # Декларация типов для импорта .txt-файлов
 
-app.config.ts       # Публичная конфигурация (лимиты, кнопки)
+app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
 
 scripts/
 ├── ensure-txt.mjs   # Проверка hardcoded-списков перед деплоем
@@ -71,20 +73,21 @@ scripts/
 └── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
 
 tests/
-├── unit/           # Юнит-тесты (мок agreemod.ts)
+├── unit/           # Юнит-тесты (мок agreemod.ts, db.ts, api.ts)
 └── integration/    # Интеграционные тесты с agreemod-dev.insomniafest.ru
 
 docs/
 ├── architecture.md # C4-модель + описание компонентов
 ├── developer.md    # Инструкция разработчика
-└── deployment.md   # Инструкция по развёртыванию
+├── deployment.md   # Инструкция по развёртыванию
+└── ARCHITECTURE_DECISIONS.md # ADR
 
 hardcoded/          # Шаблоны hardcoded-списков
 
 AGENTS.md           # Этот файл
 README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
-app.config.ts       # Публичная конфигурация (лимиты, кнопки)
+app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
 vitest.config.ts    # Конфигурация Vitest
 wrangler.jsonc      # Инфраструктура Worker (коммитится, placeholder database_id)
 ```
@@ -130,7 +133,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 Код должен быть простым для чтения человеком. Никаких DI-контейнеров,
 абстрактных фабрик, избыточных слоёв. Прямой импорт, плоская структура.
-Проект небольшой — 9 файлов в `src/` (включая `global.d.ts`), каждый с одной чёткой ответственностью.
+Проект небольшой — 11 файлов в `src/` (включая `global.d.ts`, `metrics.ts`, `api.ts`), каждый с одной чёткой ответственностью.
 
 ### 4.4 Типы явные
 
@@ -532,7 +535,7 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 `"secrets": { "required": ["BOT_TOKEN", "ADMINS"] }`.
 Wrangler проверяет их наличие при деплое — если секрет не задан, deploy упадёт с ошибкой.
 
-Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET) не включаются в required —
+Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET, CF_ACCOUNT_ID, CF_ANALYTICS_TOKEN) не включаются в required —
 их отсутствие обрабатывается в рантайме (fallback на hardcoded).
 
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.

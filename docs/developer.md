@@ -27,7 +27,7 @@ npm install
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
 
-3. Публичная конфигурация — `app.config.ts` (лимиты, кнопки, настройки). Редактируется
+3. Публичная конфигурация — `app.config.ts` (лимиты, названия скидок, настройки). Редактируется
    как обычный TypeScript-файл с JSDoc-комментариями.
 
 4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
@@ -72,11 +72,11 @@ src/
   api.ts          # REST API для дашборда (4 эндпоинта, прокси Analytics Engine SQL API)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
-app.config.ts     # Публичная конфигурация (лимиты, кнопки)
+app.config.ts     # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
-  index.html      # Chart.js SPA (тёмная тема, 5 графиков, period switcher)
-  app.js          # Логика дашборда: fetch API, Chart.js, auto-refresh 30s
+  index.html      # Chart.js SPA (тёмная тема, period switcher)
+  app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
@@ -88,9 +88,10 @@ tests/
   integration/    # Интеграционные тесты (реальный agreemod-dev)
 
 docs/
-  architecture.md # C4-модель + описание архитектуры
-  developer.md    # Эта инструкция
-  deployment.md   # Инструкция по развёртыванию
+  architecture.md          # C4-модель + описание архитектуры
+  developer.md             # Эта инструкция
+  deployment.md            # Инструкция по развёртыванию
+  ARCHITECTURE_DECISIONS.md # ADR (Architectural Decision Records)
 
 hardcoded/        # Шаблоны hardcoded-списков
 ```
