@@ -26,8 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AgreemodClient } from '../../src/agreemod';
 import type { AppConfig } from '../../src/config';
-import type { AgreemodContact } from '../../src/types';
 import { authenticateUser } from '../../src/logic';
+import type { AgreemodContact } from '../../src/types';
 
 // ─── Config ───
 
@@ -155,9 +155,7 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
           expect(result.errorText).toBeDefined();
         } else {
           expect(result.person).not.toBeNull();
-          expect((result.person as NonNullable<typeof result.person>).role).toBe(
-            user.expectedRole
-          );
+          expect((result.person as NonNullable<typeof result.person>).role).toBe(user.expectedRole);
         }
       }, 15000);
     }
@@ -187,7 +185,10 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
     it('canary: если vol/org стали UUID — обнови код и тесты', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
-      const allEntries = [...(result as AgreemodContact).volunteer, ...(result as AgreemodContact).organize];
+      const allEntries = [
+        ...(result as AgreemodContact).volunteer,
+        ...(result as AgreemodContact).organize,
+      ];
       const someAreUuid = allEntries.length > 0 && allEntries.every((e) => UUID_RE.test(e));
 
       if (someAreUuid) {

@@ -152,24 +152,70 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 
 Дашборд — статический SPA в папке `dashboard/`. Деплоится отдельно в Cloudflare Pages.
 
-```bash
-# Через Wrangler Pages
-npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
+### Как это работает
 
-# Через git (рекомендуется)
-# Подключить репозиторий → Cloudflare Pages → New Project
-#   Build command: (пусто или echo "static")
-#   Build output: /dashboard
+`dashboard/_worker.js` — Pages Functions прокси, который:
+
+- Запросы к `/api/metrics/*` перенаправляет на Worker с метриками (URL берётся из переменной окружения `API_BASE`)
+- Всё остальное (`index.html`, `app.js`) отдаёт как статику через `env.ASSETS`
+
+**Важно:** URL Worker **не хардкодится** в коде — он задаётся через переменную окружения
+в Cloudflare Pages Dashboard. Это позволяет менять целевой Worker без передеплоя дашборда.
+
+### Через Wrangler CLI
+
+```bash
+npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
 ```
 
-Настроить **переменные окружения** в Pages Dashboard:
+При первом деплое wrangler спросит:
+- `Create a new project?` → Yes
+- `Enter the production branch name:` → укажи ветку (например, `main` или `feat/business-metrics`)
 
-| Переменная | Описание |
-|---|---|
-| `API_BASE` | Полный URL до Worker с API: `https://promocode-bot-staging.{subdomain}.workers.dev/api/metrics` |
+### Через веб-интерфейс Cloudflare
 
-Или (если Pages и Worker на одном домене) — дашборд использует относительные URL
-и работает без дополнительной настройки.
+| № | Действие |
+|---|----------|
+| 1 | Зайти в [Cloudflare Dashboard](https://dash.cloudflare.com) |
+| 2 | Workers & Pages → **Create** → **Pages** |
+| 3 | Выбрать **Connect to Git** (рекомендуется) или **Upload assets** |
+| 4 | **Connect to Git:** выбрать репозиторий → ветка → **Build output directory:** `dashboard` |
+| 5 | **Upload assets:** перетащить папку `dashboard/` в окно браузера |
+| 6 | Project name: `promocode-bot-dashboard` (можно любое) |
+| 7 | Production branch: указать ветку для продакшен-деплоя |
+| 8 | Build command: оставить пустым |
+| 9 | Build output directory: `dashboard` |
+| 10 | Нажать **Save and Deploy** |
+
+После деплоя дашборд доступен по URL вида `https://{project-name}.pages.dev`.
+
+> **Примечание:** SSL-сертификат может разъезжаться по edge до 10 минут.
+> Если браузер показывает `SSL_ERROR_NO_CYPHER_OVERLAP` — подождать и обновить страницу.
+
+### Настройка переменных окружения
+
+После деплоя нужно указать URL Worker с метриками:
+
+| № | Действие |
+|---|----------|
+| 1 | Cloudflare Dashboard → Workers & Pages → **promocode-bot-dashboard** |
+| 2 | Вкладка **Settings** → **Environment variables** (в разделе Production) |
+| 3 | **Add variable** → имя: `API_BASE`, значение: полный URL до Worker (без слеша на конце) |
+| 4 | Нажать **Save** |
+
+Пример значения `API_BASE`:
+
+```
+https://promocode-bot-staging.{subdomain}.workers.dev
+```
+
+**Без `/api/metrics`** — `_worker.js` подставляет путь автоматически.
+
+### Переменные окружения
+
+| Переменная | Обязательная? | Описание |
+|---|---|---|
+| `API_BASE` | ✅ Да | Полный URL до Cloudflare Worker, например `https://promocode-bot-staging.{subdomain}.workers.dev` |
 
 ---
 
