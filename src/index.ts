@@ -211,12 +211,14 @@ export default {
                 // Отправляем буфер в DO для парсинга (DO имеет 30s CPU budget)
                 const doId = env.FILE_PROCESSOR.idFromName('file-processor');
                 const doStub = env.FILE_PROCESSOR.get(doId);
+                const validTypeIds = config.discountTypes.map((dt) => dt.id).join(',');
                 const doResponse = await doStub.fetch('https://do/', {
                   method: 'POST',
                   body: buffer,
                   headers: {
                     'X-Mime-Type': (doc.mime_type as string) ?? '',
                     'X-File-Name': (doc.file_name as string) ?? '',
+                    'X-Valid-Type-Ids': validTypeIds,
                   },
                 });
                 const parseResult: ParseResult = await doResponse.json();

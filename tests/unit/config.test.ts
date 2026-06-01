@@ -8,15 +8,15 @@ import { type AppPublicConfig, loadConfig } from '../../src/config';
 const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.1,
   hrDirectionUuid: '',
+  discountTypes: [
+    { id: 'percent20', discountName: '20%', category: 'percentage' },
+    { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
+    { id: 'minimal_price', discountName: 'Минимальная цена', category: 'fixed' },
+  ],
   limits: {
-    org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-    hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-    volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
-  },
-  discountNames: {
-    percentage: '20%',
-    first_wave_price: 'Цена первой волны',
-    minimal_price: 'Минимальная цена',
+    org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+    hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+    volunteer: { total: 5, percent20: 3, first_wave_price: 0, minimal_price: 0 },
   },
 };
 
@@ -66,5 +66,59 @@ describe('loadConfig', () => {
     expect(config.orgList).toEqual([]);
     expect(config.hrList).toEqual([]);
     expect(config.volunteerList).toEqual([]);
+  });
+
+  it('выбрасывает ошибку если discountTypes пуст', () => {
+    expect(() => loadConfig(baseEnv, { ...appConfig, discountTypes: [] }, hardcodedLists)).toThrow(
+      'discountTypes'
+    );
+  });
+
+  it('выбрасывает ошибку при дублирующемся id в discountTypes', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          discountTypes: [
+            { id: 'percent20', discountName: '20%', category: 'percentage' },
+            { id: 'percent20', discountName: '20% again', category: 'fixed' },
+          ],
+        },
+        hardcodedLists
+      )
+    ).toThrow('Дублирующийся');
+  });
+
+  it('выбрасывает ошибку при отсутствии поля типа в limits', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          limits: {
+            org: { total: -1 },
+            hr: { total: -1 },
+            volunteer: { total: 5 },
+          },
+        },
+        hardcodedLists
+      )
+    ).toThrow('отсутствует');
+  });
+
+  it('выбрасывает ошибку при некорректной категории', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          discountTypes: [
+            { id: 'percent20', discountName: '20%', category: 'invalid' as 'percentage' },
+          ],
+        },
+        hardcodedLists
+      )
+    ).toThrow('категория');
   });
 });

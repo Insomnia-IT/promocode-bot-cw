@@ -68,12 +68,16 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     cfAccountId: '',
     cfAnalyticsToken: '',
     hrDirectionUuid: '',
+    discountTypes: [
+      { id: 'percent20', discountName: '20%', category: 'percentage' },
+      { id: 'first_wave_price', discountName: 'FP', category: 'fixed' },
+      { id: 'minimal_price', discountName: 'MP', category: 'fixed' },
+    ],
     limits: {
-      org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-      hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-      volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
+      org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+      hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+      volunteer: { total: 5, percent20: 3, first_wave_price: 0, minimal_price: 0 },
     },
-    discountNames: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
     orgList: [],
     hrList: [],
     volunteerList: [],
@@ -100,6 +104,8 @@ function makeDb() {
     getClaimedByType: vi.fn().mockResolvedValue(0),
     claimAndGetCode: vi.fn().mockResolvedValue(null),
     archiveAndLoad: vi.fn().mockResolvedValue(undefined),
+    archiveFixedTypes: vi.fn().mockResolvedValue(0),
+    getUsedTypeIds: vi.fn().mockResolvedValue([]),
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),
     getTopUsers: vi.fn().mockResolvedValue([]),
@@ -143,7 +149,13 @@ function setup(config?: Record<string, unknown>) {
   const db = makeDb();
   const agreemod = { getPerson: vi.fn() };
   const metrics = makeMetrics();
-  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient, metrics as never);
+  registerHandlers(
+    bot as never,
+    cfg as never,
+    db,
+    agreemod as unknown as AgreemodClient,
+    metrics as never
+  );
   return { bot, cfg, db, agreemod, metrics };
 }
 
@@ -153,7 +165,13 @@ function setupWithDb(db: ReturnType<typeof makeDb>, config?: Record<string, unkn
   const cfg = makeConfig(config);
   const agreemod = { getPerson: vi.fn() };
   const metrics = makeMetrics();
-  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient, metrics as never);
+  registerHandlers(
+    bot as never,
+    cfg as never,
+    db,
+    agreemod as unknown as AgreemodClient,
+    metrics as never
+  );
   return { bot, cfg, db, agreemod, metrics };
 }
 
@@ -173,9 +191,9 @@ describe('/metrics', () => {
     db.getClaimStats = vi
       .fn()
       .mockResolvedValue([
-        { username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' },
+        { username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20' },
       ]);
-    db.getSummaryStats.mockResolvedValue([{ title: 'PERCENTAGE', used: 10, free: 50 }]);
+    db.getSummaryStats.mockResolvedValue([{ title: 'percent20', used: 10, free: 50 }]);
     db.getTopUsers = vi.fn().mockResolvedValue([]);
 
     setupWithDb(db, { admins: ['admin'] });
@@ -208,6 +226,60 @@ describe('/metrics', () => {
     };
 
     await findMw('command', 'metrics')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
+  });
+});
+
+// ------------------------------------------------------------------
+// /archive
+// ------------------------------------------------------------------
+describe('/archive', () => {
+  it('админ архивирует fixed-типы', async () => {
+    const db = makeDb();
+    db.archiveFixedTypes.mockResolvedValue(5);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'archive')?.fn(ctx);
+    expect(db.archiveFixedTypes).toHaveBeenCalledWith(['first_wave_price', 'minimal_price']);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.archiveComplete(5));
+  });
+
+  it('сообщает если нечего архивировать', async () => {
+    const db = makeDb();
+    db.archiveFixedTypes.mockResolvedValue(0);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'archive')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.archiveNothing);
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findMw('command', 'archive')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
   });
 });
@@ -384,9 +456,9 @@ describe('/claim', () => {
   it('сообщает если нет доступных типов', async () => {
     setup({
       limits: {
-        org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-        hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-        volunteer: { total: 0, percentage: 0, first_wave_price: 0, minimal_price: 0 },
+        org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+        hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+        volunteer: { total: 0, percent20: 0, first_wave_price: 0, minimal_price: 0 },
       },
     });
     const ctx = makeCtx();
@@ -416,12 +488,12 @@ describe('callback query claim', () => {
       name: 'Test',
       role: 'volunteer',
     };
-    ctx.match = ['claim:percentage', 'percentage'];
+    ctx.match = ['claim:percent20', 'percent20'];
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.answerCallbackQuery).toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('TESTCODE'));
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'success', 'test');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percent20', 'success', 'test');
   });
 
   it('отклоняет при превышении лимита', async () => {
@@ -435,14 +507,14 @@ describe('callback query claim', () => {
       name: 'Test',
       role: 'volunteer',
     };
-    ctx.match = ['claim:percentage', 'percentage'];
+    ctx.match = ['claim:percent20', 'percent20'];
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.limitExceeded);
     expect(metrics.claim).toHaveBeenCalledWith(
       1,
       'volunteer',
-      'percentage',
+      'percent20',
       'limit_exceeded',
       'test'
     );
@@ -457,11 +529,11 @@ describe('callback query claim', () => {
       name: 'Test',
       role: 'volunteer',
     };
-    ctx.match = ['claim:percentage', 'percentage'];
+    ctx.match = ['claim:percent20', 'percent20'];
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.noCodesLeft);
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'no_codes', 'test');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percent20', 'no_codes', 'test');
   });
 
   it('админ может получить промокод без лимита', async () => {
@@ -475,15 +547,45 @@ describe('callback query claim', () => {
       name: 'Admin',
       role: 'org',
     };
-    ctx.match = ['claim:percentage', 'percentage'];
+    ctx.match = ['claim:percent20', 'percent20'];
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(db.getTotalClaimed).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('ADMINCODE'));
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'org', 'percentage', 'success', 'admin');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'org', 'percent20', 'success', 'admin');
   });
 
-  it('отвечает unknownDiscountType при ARCHIVED', async () => {
+  it('отвечает unknownDiscountType при неизвестном типе', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    ctx.match = ['claim:nonexistent', 'nonexistent'];
+    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+});
+
+describe('callback query claim — edge cases', () => {
+  it('отвечает unknownDiscountType при пустом typeId', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    ctx.match = ['claim:', ''];
+    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+
+  it('отвечает unknownDiscountType для типа не из config.discountTypes', async () => {
     setup();
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
@@ -498,36 +600,6 @@ describe('callback query claim', () => {
   });
 });
 
-describe('callback query claim — edge cases', () => {
-  it('отвечает unknownDiscountType при пустом typeKey', async () => {
-    setup();
-    const ctx = makeCtx();
-    (ctx as unknown as { person: unknown }).person = {
-      userId: 1,
-      username: 'test',
-      name: 'Test',
-      role: 'volunteer',
-    };
-    ctx.match = ['claim:', ''];
-    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
-    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
-  });
-
-  it('отвечает unknownDiscountType если нет текста кнопки для типа', async () => {
-    setup({ discountNames: { first_wave_price: 'FP', minimal_price: 'MP' } });
-    const ctx = makeCtx();
-    (ctx as unknown as { person: unknown }).person = {
-      userId: 1,
-      username: 'test',
-      name: 'Test',
-      role: 'volunteer',
-    };
-    ctx.match = ['claim:percentage', 'percentage'];
-    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
-    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
-  });
-});
-
 // ------------------------------------------------------------------
 // /stat
 // ------------------------------------------------------------------
@@ -535,7 +607,7 @@ describe('/stat', () => {
   it('админ получает статистику', async () => {
     const db = makeDb();
     db.getClaimStats.mockResolvedValue([
-      { username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' },
+      { username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20' },
     ]);
     db.getSummaryStats.mockResolvedValue([]);
     db.getTopUsers.mockResolvedValue([]);

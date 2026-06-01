@@ -3,9 +3,6 @@ import type { MetricsService } from './metrics';
 
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
-/** Допустимые значения для typeFilter в API-запросах (предотвращает SQL injection) */
-const ALLOWED_TYPES = new Set(['percentage', 'first_wave_price', 'minimal_price']);
-
 /**
  * REST API для дашборда бизнес-метрик.
  *
@@ -16,18 +13,19 @@ const ALLOWED_TYPES = new Set(['percentage', 'first_wave_price', 'minimal_price'
  *   /api/metrics/health               — ошибки, спам
  *
  * Число типов промокодов не хардкожено — summary и users подстраиваются
- * динамически под то, что есть в AE и D1.
- * timeseries пока использует фиксированный pivot для 3 типов.
+ * динамически под то, что есть в config.discountTypes, AE и D1.
  */
 export class MetricsApi {
   private config: AppConfig;
   private metrics: MetricsService;
   private db: D1Database;
+  private allowedTypeIds: Set<string>;
 
   constructor(config: AppConfig, metrics: MetricsService, db: D1Database) {
     this.config = config;
     this.metrics = metrics;
     this.db = db;
+    this.allowedTypeIds = new Set(config.discountTypes.map((dt) => dt.id));
   }
 
   /**
@@ -46,7 +44,7 @@ export class MetricsApi {
    *     — топ пользователей по claims; per-type breakdown
    *     @query limit — макс. количество (default 15, max 50)
    *     @query period — '24h' | '7d' (default) | '30d' | 'all'
-   *     @query type — фильтр по типу (percentage | first_wave_price | minimal_price)
+   *     @query type — фильтр по типу (percent20 | first_wave_price | minimal_price)
    *
    *   /api/metrics/health
    *     — ошибки Agreemod, spam-срабатывания, ошибки аутентификации за 24ч
@@ -172,16 +170,15 @@ export class MetricsApi {
       typeSet.add(t);
     }
 
-    // Коды remaining из D1
+    // Коды remaining из D1 — без JOIN code_type
     const [codesRows, archivedRows] = await Promise.all([
       this.queryD1(
-        `SELECT c.type, LOWER(ct.title) AS key, COUNT(*) AS cnt
+        `SELECT c.type AS key, COUNT(*) AS cnt
          FROM code c
-         JOIN code_type ct ON ct.id = c.type
-         WHERE c.used_dt IS NULL AND c.type != -1
+         WHERE c.used_dt IS NULL AND c.type != 'archived'
          GROUP BY c.type`
       ),
-      this.queryD1('SELECT COUNT(*) AS cnt FROM code WHERE type = -1'),
+      this.queryD1("SELECT COUNT(*) AS cnt FROM code WHERE type = 'archived'"),
     ]);
     let codesTotal = 0;
     const codesByType: Record<string, number> = {};
@@ -200,8 +197,8 @@ export class MetricsApi {
     const availableTypes = Array.from(typeSet).sort();
 
     const typeLabels: Record<string, string> = {};
-    for (const [key, label] of Object.entries(this.config.discountNames)) {
-      typeLabels[key] = label;
+    for (const dt of this.config.discountTypes) {
+      typeLabels[dt.id] = dt.discountName;
     }
 
     return this.json(200, {
@@ -264,7 +261,7 @@ export class MetricsApi {
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
     const interval = this.intervalClause(period);
-    const safeType = ALLOWED_TYPES.has(typeFilter) ? typeFilter : '';
+    const safeType = this.allowedTypeIds.has(typeFilter) ? typeFilter : '';
     const typeWhere = safeType ? `AND blob3 = '${safeType}'` : '';
 
     const totalResult = await this.queryAnalytics(`
@@ -293,20 +290,14 @@ export class MetricsApi {
       LIMIT ${Math.min(limit, 50)}
     `);
 
-    // Типы из D1 (code_type), а не из AE DISTINCT — надёжнее
-    const codeTypeRows = await this.queryD1(
-      'SELECT LOWER(title) AS key FROM code_type WHERE id != -1'
-    );
-    const typeNames: string[] = [];
-    for (const r of codeTypeRows) {
-      const t = String(r.key ?? '');
-      if (t) typeNames.push(t);
-    }
-    typeNames.sort();
+    // Типы из config.discountTypes, а не из D1 code_type
+    const typeNames: string[] = this.config.discountTypes
+      .filter((dt) => dt.id !== 'archived')
+      .map((dt) => dt.id);
 
     const byTypeResults = await Promise.all(
       typeNames.map((tn) => {
-        const safeTn = ALLOWED_TYPES.has(tn) ? tn : '';
+        const safeTn = this.allowedTypeIds.has(tn) ? tn : '';
         return this.queryAnalytics(`
           SELECT
             index1 AS uid,

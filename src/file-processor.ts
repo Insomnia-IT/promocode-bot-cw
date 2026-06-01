@@ -33,14 +33,17 @@ export class FileProcessor implements DurableObject {
 
     const buffer = await request.arrayBuffer();
 
+    const validTypeIdsHeader = request.headers.get('X-Valid-Type-Ids') ?? '';
+    const validTypeIds = new Set(validTypeIdsHeader.split(',').filter(Boolean));
+
     let parseResult: ParseResult;
     if (isCsv) {
       const text = new TextDecoder().decode(buffer);
       const { parseCsv } = await import('./logic');
-      parseResult = await parseCsv(text);
+      parseResult = await parseCsv(text, validTypeIds);
     } else {
       const { parseXlsx } = await import('./logic');
-      parseResult = await parseXlsx(buffer);
+      parseResult = await parseXlsx(buffer, validTypeIds);
     }
 
     console.log(

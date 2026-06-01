@@ -24,18 +24,18 @@ const appConfig: AppPublicConfig = {
    */
   hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812',
 
+  /** Типы скидок — единый источник истины */
+  discountTypes: [
+    { id: 'percent20', discountName: '20%', category: 'percentage' },
+    { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
+    { id: 'minimal_price', discountName: 'Минимальная цена', category: 'fixed' },
+  ],
+
   /** Лимиты (-1 = безлимит, 0 = нет доступа, N = лимит) */
   limits: {
-    org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-    hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
-    volunteer: { total: 5, percentage: 5, first_wave_price: 0, minimal_price: 0 },
-  },
-
-  /** Названия типов скидок (для кнопок, дашборда, логов) */
-  discountNames: {
-    percentage: '20%',
-    first_wave_price: 'Цена первой волны',
-    minimal_price: 'Минимальная цена',
+    org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+    hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+    volunteer: { total: 5, percent20: 5, first_wave_price: 0, minimal_price: 0 },
   },
 };
 

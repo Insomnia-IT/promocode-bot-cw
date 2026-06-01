@@ -1,14 +1,4 @@
 /**
- * Справочник типов скидок.
- */
-export enum DiscountType {
-  ARCHIVED = -1,
-  PERCENTAGE = 0,
-  FIRST_WAVE_PRICE = 1,
-  MINIMAL_PRICE = 2,
-}
-
-/**
  * Роль пользователя в системе промокодов.
  * Определяется один раз при аутентификации.
  */
@@ -34,8 +24,8 @@ export interface Person {
 export interface DiscountRow {
   code: string;
   value: string;
-  /** Нормализованный тип из файла (percentage, first_wave_price, minimal_price) */
-  type: DiscountType;
+  /** Нормализованный typeId из файла (percent20, first_wave_price, minimal_price) */
+  type: string;
   /** Сумма скидки в целых единицах */
   amount: number;
 }
@@ -101,9 +91,7 @@ export interface MetricsSummaryResponse {
 
 export interface TimeseriesPoint {
   date: string;
-  percentage: number;
-  first_wave_price: number;
-  minimal_price: number;
+  [key: string]: number | string;
 }
 
 export interface TopClaimersResponse {

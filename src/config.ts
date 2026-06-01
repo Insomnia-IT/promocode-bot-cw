@@ -7,22 +7,25 @@
  */
 
 /**
+ * Конфигурация одного типа скидки.
+ */
+export interface DiscountTypeConfig {
+  /** Уникальный строковый идентификатор (percent20, first_wave_price, minimal_price) */
+  id: string;
+  /** Текст кнопки выбора типа */
+  discountName: string;
+  /** Категория: percentage (не архивируется) или fixed (архивируется при загрузке и /archive) */
+  category: 'percentage' | 'fixed';
+}
+
+/**
  * Публичная конфигурация приложения (из app.config.ts).
  */
 export interface AppPublicConfig {
   requestLimitSeconds: number;
   hrDirectionUuid: string;
-  limits: {
-    org: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    hr: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    volunteer: {
-      total: number;
-      percentage: number;
-      first_wave_price: number;
-      minimal_price: number;
-    };
-  };
-  discountNames: Record<string, string>;
+  limits: Record<string, { total: number } & Record<string, number>>;
+  discountTypes: DiscountTypeConfig[];
 }
 
 /**
@@ -72,8 +75,34 @@ export function loadConfig(
     .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 
-  // Валидация лимитов: только -1, 0, или положительное целое
+  // Валидация discountTypes
+  if (!appConfig.discountTypes || appConfig.discountTypes.length === 0) {
+    throw new Error('discountTypes не может быть пустым');
+  }
+
+  const seenIds = new Set<string>();
+  for (const dt of appConfig.discountTypes) {
+    if (!dt.id || seenIds.has(dt.id)) {
+      throw new Error(`Дублирующийся или пустой id в discountTypes: "${dt.id}"`);
+    }
+    seenIds.add(dt.id);
+    if (dt.category !== 'percentage' && dt.category !== 'fixed') {
+      throw new Error(
+        `Некорректная категория "${dt.category}" для типа "${dt.id}". Допустимы: percentage, fixed`
+      );
+    }
+  }
+
+  // Валидация лимитов: каждый id из discountTypes должен быть в limits всех ролей
   for (const [roleName, limits] of Object.entries(appConfig.limits)) {
+    if (typeof limits.total !== 'number') {
+      throw new Error(`В limits.${roleName} отсутствует поле total`);
+    }
+    for (const dt of appConfig.discountTypes) {
+      if (typeof limits[dt.id] !== 'number') {
+        throw new Error(`В limits.${roleName} отсутствует поле "${dt.id}" для типа скидки`);
+      }
+    }
     for (const [key, val] of Object.entries(limits)) {
       if (typeof val !== 'number' || !Number.isInteger(val) || val < -1) {
         throw new Error(

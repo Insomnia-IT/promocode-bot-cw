@@ -84,4 +84,10 @@ export const TEXTS = {
 
   /** Устаревшая inline-кнопка (callback query без обработчика) */
   staleCallback: 'Кнопка устарела, используйте /claim',
+
+  /** /archive — успешная архивация */
+  archiveComplete: (count: number): string => `Архивировано ${count} промокодов.`,
+
+  /** /archive — нечего архивировать */
+  archiveNothing: 'Нет неиспользуемых промокодов фиксированного типа для архивации.',
 } as const;

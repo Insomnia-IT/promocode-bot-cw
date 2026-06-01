@@ -4,8 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseCsv, roleFromAgreemod, roleFromHardcoded } from '../../src/logic';
-import { DiscountType } from '../../src/types';
 import { mockConfig } from '../helpers';
+
+const validTypeIds = new Set(['percent20', 'first_wave_price', 'minimal_price']);
 
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
 
@@ -94,48 +95,48 @@ describe('roleFromHardcoded', () => {
 
 describe('parseCsv', () => {
   it('парсит валидный CSV', async () => {
-    const csv = 'HKFWGUFXX,800,first_wave_price\nSLKFGHXXX,20,percentage';
-    const result = await parseCsv(csv);
+    const csv = 'HKFWGUFXX,800,first_wave_price\nSLKFGHXXX,20,percent20';
+    const result = await parseCsv(csv, validTypeIds);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]?.code).toBe('HKFWGUFXX');
     expect(result.rows[0]?.amount).toBe(800);
-    expect(result.rows[0]?.type).toBe(DiscountType.FIRST_WAVE_PRICE);
+    expect(result.rows[0]?.type).toBe('first_wave_price');
     expect(result.rows[1]?.code).toBe('SLKFGHXXX');
     expect(result.rows[1]?.amount).toBe(20);
-    expect(result.rows[1]?.type).toBe(DiscountType.PERCENTAGE);
+    expect(result.rows[1]?.type).toBe('percent20');
   });
 
   it('пропускает заголовок', async () => {
     const csv = 'code,value,type\nCODE1,100,minimal_price';
-    const result = await parseCsv(csv);
+    const result = await parseCsv(csv, validTypeIds);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('CODE1');
   });
 
   it('пропускает строки с недостаточным количеством колонок', async () => {
-    const csv = 'CODE1,800\nCODE2,20,percentage';
-    const result = await parseCsv(csv);
+    const csv = 'CODE1,800\nCODE2,20,percent20';
+    const result = await parseCsv(csv, validTypeIds);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('CODE2');
   });
 
   it('пропускает строку с невалидным значением скидки', async () => {
-    const csv = 'CODE1,abc,percentage';
-    const result = await parseCsv(csv);
+    const csv = 'CODE1,abc,percent20';
+    const result = await parseCsv(csv, validTypeIds);
     expect(result.rows).toHaveLength(0);
     expect(result.skipped).toHaveLength(1);
     expect(result.skipped[0]).toContain('невалидное значение');
   });
 
   it('пропускает строки с пустыми полями', async () => {
-    const csv = ',,percentage\nCODE1,20,percentage';
-    const result = await parseCsv(csv);
+    const csv = ',,percent20\nCODE1,20,percent20';
+    const result = await parseCsv(csv, validTypeIds);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('CODE1');
   });
 
   it('возвращает пустой результат для пустого CSV', async () => {
-    const result = await parseCsv('');
+    const result = await parseCsv('', validTypeIds);
     expect(result.rows).toEqual([]);
   });
 });

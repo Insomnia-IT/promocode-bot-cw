@@ -4,7 +4,6 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { Database } from '../../src/db';
-import { DiscountType } from '../../src/types';
 
 function mockD1Statement(returnValue: unknown = undefined) {
   const stmt = {
@@ -36,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(8);
+      expect(d1.exec).toHaveBeenCalledTimes(3);
     });
   });
 
@@ -74,7 +73,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 3 });
       const db = createDb(d1);
-      const result = await db.getClaimedByType(123, DiscountType.PERCENTAGE);
+      const result = await db.getClaimedByType(123, 'percent20');
       expect(result).toBe(3);
     });
 
@@ -82,7 +81,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.prepare().first = vi.fn().mockResolvedValue(null);
       const db = createDb(d1);
-      const result = await db.getClaimedByType(123, DiscountType.PERCENTAGE);
+      const result = await db.getClaimedByType(123, 'percent20');
       expect(result).toBe(0);
     });
   });
@@ -91,7 +90,9 @@ describe('Database', () => {
     it('возвращает код и логирует выдачу', async () => {
       const d1 = mockD1Database();
       // Мок RETURNING — возвращает выданный код
-      d1.prepare().first = vi.fn().mockResolvedValue({ code: 'TEST', id: 1, amount: 20, type: 0 });
+      d1.prepare().first = vi
+        .fn()
+        .mockResolvedValue({ code: 'TEST', id: 1, amount: 20, type: 'percent20' });
       d1.prepare().run = vi.fn().mockResolvedValue(undefined);
       // Второй prepare (для log_code_usage) — другой statement
       const stmt2 = mockD1Statement();
@@ -100,7 +101,7 @@ describe('Database', () => {
         .mockReturnValueOnce(d1.prepare()) // первый prepare: UPDATE ... RETURNING
         .mockReturnValue(stmt2); // второй prepare: INSERT log
       const db = createDb(d1);
-      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
+      const result = await db.claimAndGetCode('percent20', 123);
       expect(result).not.toBeNull();
       expect(result?.code).toBe('TEST');
     });
@@ -109,7 +110,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.prepare().first = vi.fn().mockResolvedValue(null);
       const db = createDb(d1);
-      const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
+      const result = await db.claimAndGetCode('percent20', 123);
       expect(result).toBeNull();
     });
   });
@@ -118,8 +119,8 @@ describe('Database', () => {
     it('выполняет archive + insert в одном batch', async () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
-      const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
-      await db.archiveAndLoad(rows, 1, [DiscountType.FIRST_WAVE_PRICE]);
+      const rows = [{ code: 'C1', value: '20', type: 'percent20', amount: 20 }];
+      await db.archiveAndLoad(rows, 1, ['first_wave_price']);
       expect(d1.batch).toHaveBeenCalled();
     });
 
@@ -127,8 +128,8 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.batch = vi.fn().mockResolvedValue([{ success: false, meta: { changes: 0 } }]);
       const db = createDb(d1);
-      const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
-      await expect(db.archiveAndLoad(rows, 1, [DiscountType.FIRST_WAVE_PRICE])).rejects.toThrow(
+      const rows = [{ code: 'C1', value: '20', type: 'percent20', amount: 20 }];
+      await expect(db.archiveAndLoad(rows, 1, ['first_wave_price'])).rejects.toThrow(
         'Batch statement failed'
       );
     });
@@ -136,7 +137,7 @@ describe('Database', () => {
 
   describe('getClaimStats', () => {
     it('возвращает массив строк статистики', async () => {
-      const rows = [{ username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' }];
+      const rows = [{ username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20' }];
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
@@ -155,7 +156,7 @@ describe('Database', () => {
 
   describe('getSummaryStats', () => {
     it('возвращает сводку', async () => {
-      const rows = [{ title: 'PERCENTAGE', used: 10, free: 50 }];
+      const rows = [{ title: 'percent20', used: 10, free: 50 }];
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
@@ -178,17 +179,17 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
-      const result = await db.getTopUsers(DiscountType.PERCENTAGE, 7);
+      const result = await db.getTopUsers('percent20', 7);
       expect(result).toEqual(rows);
       const bindArgs = (d1.prepare().bind as ReturnType<typeof vi.fn>).mock.calls[0];
-      expect(bindArgs).toEqual([DiscountType.PERCENTAGE, 7]);
+      expect(bindArgs).toEqual(['percent20', 7]);
     });
 
     it('возвращает пустой массив при results: undefined', async () => {
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({});
       const db = createDb(d1);
-      const result = await db.getTopUsers(DiscountType.PERCENTAGE, 7);
+      const result = await db.getTopUsers('percent20', 7);
       expect(result).toEqual([]);
     });
   });
@@ -211,10 +212,10 @@ describe('Database', () => {
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
-      const result = await db.getTopClaimers(3, DiscountType.PERCENTAGE);
+      const result = await db.getTopClaimers(3, 'percent20');
       expect(result).toEqual(rows);
       const bindArgs = (d1.prepare().bind as ReturnType<typeof vi.fn>).mock.calls[0];
-      expect(bindArgs).toEqual([3, DiscountType.PERCENTAGE]);
+      expect(bindArgs).toEqual([3, 'percent20']);
     });
 
     it('возвращает пустой массив при results: undefined', async () => {

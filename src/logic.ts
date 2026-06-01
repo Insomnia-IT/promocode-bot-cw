@@ -4,7 +4,6 @@ import type { Database } from './db';
 import type { MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { AgreemodContact, DiscountRow, Person, Role, TopClaimer } from './types';
-import { DiscountType } from './types';
 
 /**
  * Ядро бизнес-логики бота.
@@ -196,8 +195,8 @@ export async function authenticateUser(
  *
  * Единый алгоритм для всех ролей (кроме admin, который проверяется ДО вызова):
  * 1. admin → всегда true (проверяется вызывающим кодом)
- * 2. limits[discountType] === 0 → нет доступа
- * 3. limits[discountType] === -1 → безлимит
+ * 2. limits[typeId] === 0 → нет доступа
+ * 3. limits[typeId] === -1 → безлимит
  * 4. Проверка общего лимита (total)
  * 5. Проверка лимита на тип
  *
@@ -205,75 +204,46 @@ export async function authenticateUser(
  */
 export async function canClaim(
   person: Person,
-  discountType: DiscountType,
+  typeId: string,
   config: AppConfig,
   db: Database
 ): Promise<boolean> {
   const limits = config.limits[person.role];
   if (!limits) return false;
 
-  const typeKey = discountTypeToKey(discountType);
+  const limit = limits[typeId];
+  if (limit === undefined) return false;
 
   // Нет доступа к этому типу
-  if (limits[typeKey] === 0) return false;
+  if (limit === 0) return false;
 
   // Безлимит
-  if (limits[typeKey] === -1) return true;
+  if (limit === -1) return true;
 
   // Проверка общего лимита
   const totalClaimed = await db.getTotalClaimed(person.userId);
   if (totalClaimed >= limits.total) return false;
 
   // Проверка лимита на конкретный тип
-  const typeClaimed = await db.getClaimedByType(person.userId, discountType);
-  if (typeClaimed >= limits[typeKey]) return false;
+  const typeClaimed = await db.getClaimedByType(person.userId, typeId);
+  if (typeClaimed >= limit) return false;
 
   return true;
 }
 
 /**
- * Сопоставляет DiscountType с ключом в LimitConfig.
- */
-function discountTypeToKey(dt: DiscountType): 'percentage' | 'first_wave_price' | 'minimal_price' {
-  switch (dt) {
-    case DiscountType.PERCENTAGE:
-      return 'percentage';
-    case DiscountType.FIRST_WAVE_PRICE:
-      return 'first_wave_price';
-    case DiscountType.MINIMAL_PRICE:
-      return 'minimal_price';
-    default:
-      throw new Error(
-        `discountTypeToKey: неожиданный тип DiscountType ${dt}. ARCHIVED сюда не должен попадать.`
-      );
-  }
-}
-
-/**
- * Возвращает список DiscountType, доступных пользователю согласно лимитам.
+ * Возвращает список типов скидок, доступных пользователю согласно лимитам.
  */
 export function getAvailableDiscountTypes(
   person: Person,
   config: AppConfig
-): { type: DiscountType; buttonText: string }[] {
+): { type: string; buttonText: string }[] {
   const limits = config.limits[person.role];
   if (!limits) return [];
 
-  const allTypes: DiscountType[] = [
-    DiscountType.PERCENTAGE,
-    DiscountType.FIRST_WAVE_PRICE,
-    DiscountType.MINIMAL_PRICE,
-  ];
-
-  return allTypes
-    .filter((dt) => {
-      const key = discountTypeToKey(dt);
-      return limits[key] !== 0;
-    })
-    .map((dt) => ({
-      type: dt,
-      buttonText: config.discountNames[discountTypeToKey(dt)] ?? '',
-    }));
+  return config.discountTypes
+    .filter((dt) => limits[dt.id] !== 0)
+    .map((dt) => ({ type: dt.id, buttonText: dt.discountName }));
 }
 
 // ============================================================================
@@ -287,23 +257,25 @@ export function getAvailableDiscountTypes(
  */
 export async function issueCode(
   person: Person,
-  discountType: DiscountType,
+  typeId: string,
   config: AppConfig,
   db: Database
 ): Promise<string | null> {
   // Админ: всегда безлимит
   if (config.admins.includes(person.username.toLowerCase())) {
-    return (await db.claimAndGetCode(discountType, person.userId))?.code ?? null;
+    return (await db.claimAndGetCode(typeId, person.userId))?.code ?? null;
   }
 
   const limits = config.limits[person.role];
   if (!limits) return null;
 
-  const typeKey = discountTypeToKey(discountType);
-  const totalLimit = limits.total >= 0 ? limits.total : undefined;
-  const typeLimit = limits[typeKey] >= 0 ? limits[typeKey] : undefined;
+  const typeLimit = limits[typeId];
+  if (typeLimit === undefined) return null;
 
-  const result = await db.claimAndGetCode(discountType, person.userId, totalLimit, typeLimit);
+  const totalLimit = limits.total >= 0 ? limits.total : undefined;
+  const effectiveTypeLimit = typeLimit >= 0 ? typeLimit : undefined;
+
+  const result = await db.claimAndGetCode(typeId, person.userId, totalLimit, effectiveTypeLimit);
   return result?.code ?? null;
 }
 
@@ -324,13 +296,6 @@ export interface LoadResult {
   archived: number;
   skipped: string[];
 }
-const TYPE_MAP: Record<string, DiscountType> = {
-  percentage: DiscountType.PERCENTAGE,
-  first_wave_price: DiscountType.FIRST_WAVE_PRICE,
-  minimal_price: DiscountType.MINIMAL_PRICE,
-};
-
-export { TYPE_MAP };
 
 /**
  * Общая логика валидации строк промокодов (CSV и XLSX).
@@ -339,7 +304,11 @@ export { TYPE_MAP };
  * Использует for...of для обхода массива, чтобы избежать 1M+ итераций
  * по sparse-array (LibreOffice XLSX с row-индексами ~1048576).
  */
-function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
+function parseSheetRows(
+  data: unknown[][],
+  sourceName: string,
+  validTypeIds: Set<string>
+): ParseResult {
   const firstRow = data[0];
   const hasHeader =
     firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code';
@@ -377,8 +346,7 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
       continue;
     }
 
-    const discountType = TYPE_MAP[typeStr];
-    if (discountType === undefined) {
+    if (!validTypeIds.has(typeStr)) {
       skipped.push(`${code}: неизвестный тип "${typeStr}"`);
       continue;
     }
@@ -389,7 +357,7 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
       continue;
     }
 
-    rows.push({ code, value, type: discountType, amount });
+    rows.push({ code, value, type: typeStr, amount });
   }
 
   if (skipped.length > 0) {
@@ -407,26 +375,32 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
 /**
  * Парсит CSV через SheetJS (поддержка quoted fields, BOM, \\r\\n).
  */
-export async function parseCsv(csvContent: string): Promise<ParseResult> {
+export async function parseCsv(
+  csvContent: string,
+  validTypeIds: Set<string>
+): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(csvContent, { type: 'string' });
   const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'csv');
+  return parseSheetRows(data as unknown[][], 'csv', validTypeIds);
 }
 
 /**
  * Парсит XLSX-буфер через SheetJS.
  */
-export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
+export async function parseXlsx(
+  buffer: ArrayBuffer,
+  validTypeIds: Set<string>
+): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   compactSheetRange(XLSX, sheet);
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'xlsx');
+  return parseSheetRows(data as unknown[][], 'xlsx', validTypeIds);
 }
 
 /**
@@ -501,16 +475,16 @@ export function parseAmount(value: string): number | null {
 /**
  * Загружает промокоды из распарсенных строк в базу.
  *
- * Логика архивации (как в оригинальном боте):
- * - FIRST_WAVE_PRICE и MINIMAL_PRICE архивируются, только если есть в загружаемом файле
- * - PERCENTAGE НИКОГДА не архивируется
+ * Логика архивации:
+ * - Fixed-типы (category === 'fixed') архивируются, только если есть в загружаемом файле
+ * - Percentage-типы (category === 'percentage') НИКОГДА не архивируются
  * - Дубликаты (тот же code) перезаписывают amount и type, сохраняя историю выдачи
  * - Удаление промокодов не предусмотрено — только перевод в ARCHIVED
  */
 export async function loadPromocodes(
   parseResult: ParseResult,
   userId: number,
-  _config: AppConfig,
+  config: AppConfig,
   db: Database
 ): Promise<LoadResult> {
   const { rows, skipped } = parseResult;
@@ -518,9 +492,10 @@ export async function loadPromocodes(
 
   try {
     // Архивация: только fixed-типы, только если есть в файле
-    const archiveTypes = [DiscountType.FIRST_WAVE_PRICE, DiscountType.MINIMAL_PRICE].filter((dt) =>
-      rows.some((r) => r.type === dt)
-    );
+    const fixedIds = config.discountTypes
+      .filter((dt) => dt.category === 'fixed')
+      .map((dt) => dt.id);
+    const archiveTypes = fixedIds.filter((typeId) => rows.some((r) => r.type === typeId));
 
     const { archived } = await db.archiveAndLoad(rows, userId, archiveTypes);
     return { success: true, loaded: rows.length, archived, skipped };
@@ -599,18 +574,15 @@ export async function buildStatText(db: Database): Promise<string[]> {
     footer.push(`${title} | ${used} | ${free}`);
   }
 
-  footer.push('');
-  const allTypes: { type: DiscountType; label: string }[] = [
-    { type: DiscountType.PERCENTAGE, label: 'PERCENTAGE' },
-    { type: DiscountType.FIRST_WAVE_PRICE, label: 'FIRST_WAVE_PRICE' },
-    { type: DiscountType.MINIMAL_PRICE, label: 'MINIMAL_PRICE' },
-  ];
+  // Лидеры по каждому типу (без хардкода)
+  const allTypeIds = await db.getUsedTypeIds();
 
-  for (const { type, label } of allTypes) {
-    const top = await db.getTopUsers(type, 7);
+  footer.push('');
+  for (const typeId of allTypeIds) {
+    const top = await db.getTopUsers(typeId, 7);
     if (top.length === 0) continue;
     const leaders = top.map((u) => `@${u.username} (${u.count})`).join(', ');
-    footer.push(`Лидеры ${label}: ${leaders}`);
+    footer.push(`Лидеры ${typeId}: ${leaders}`);
   }
 
   // Добавляем сводку к последнему сообщению (или отдельным, если > 4000)
@@ -629,22 +601,11 @@ export async function buildStatText(db: Database): Promise<string[]> {
  * Формирует текст для команды /metrics (текстовая сводка).
  * Использует точные данные из D1 (log_code_usage) за всё время.
  */
-export async function buildMetricsText(db: Database): Promise<string> {
-  const [
-    totalClaims,
-    totalUsers,
-    topOverall,
-    topPercentage,
-    topFirstWave,
-    topMinimal,
-    archivedCount,
-  ] = await Promise.all([
+export async function buildMetricsText(db: Database, config: AppConfig): Promise<string> {
+  const [totalClaims, totalUsers, topOverall, archivedCount] = await Promise.all([
     db.getTotalClaims(),
     db.getTotalUniqueUsers(),
     db.getTopClaimers(5),
-    db.getTopClaimers(3, DiscountType.PERCENTAGE),
-    db.getTopClaimers(3, DiscountType.FIRST_WAVE_PRICE),
-    db.getTopClaimers(3, DiscountType.MINIMAL_PRICE),
     db.getArchivedCount(),
   ]);
 
@@ -667,11 +628,20 @@ export async function buildMetricsText(db: Database): Promise<string> {
     lines.push(`  @${escapeMarkdownV2(c.username)}\\: ${c.claims}`);
   }
 
+  // Per-type top claimers — из config.discountTypes
+  const typeLeaders = await Promise.all(
+    config.discountTypes.map(async (dt) => {
+      const top = await db.getTopClaimers(3, dt.id);
+      return { id: dt.id, label: dt.discountName, top };
+    })
+  );
+
   lines.push('');
   lines.push('🏆 *By Type*');
-  lines.push(`  percentage\\:      ${fmtLeaders(topPercentage)}`);
-  lines.push(`  first\\_wave\\:    ${fmtLeaders(topFirstWave)}`);
-  lines.push(`  minimal\\_price\\: ${fmtLeaders(topMinimal)}`);
+  for (const tl of typeLeaders) {
+    const safeLabel = escapeMarkdownV2(tl.label);
+    lines.push(`  ${safeLabel}\\: ${fmtLeaders(tl.top)}`);
+  }
 
   lines.push('');
   lines.push('━━━━━━━━━━━━━━━━━━━');

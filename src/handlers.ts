@@ -3,7 +3,6 @@ import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import {
-  TYPE_MAP,
   authenticateUser,
   buildStatText,
   canClaim,
@@ -14,15 +13,11 @@ import { buildMetricsText } from './logic';
 import type { MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { Person } from './types';
-import { DiscountType } from './types';
 
 /** Расширенный контекст grammY с полем person */
 export interface CustomContext extends Context {
   person?: Person;
 }
-
-/** Маппинг строк callback_data → DiscountType */
-const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = TYPE_MAP;
 
 /** Извлекает Person из grammY-контекста (установлен в auth middleware) */
 function getPerson(ctx: CustomContext): Person | undefined {
@@ -47,7 +42,7 @@ let antiSpamCleanupCounter = 0;
  * Собирает и регистрирует все обработчики команд и сообщений на bot.
  *
  * @param bot — экземпляр grammY Bot с типом CustomContext
- * @param config — конфигурация приложения (лимиты, discountNames, admins)
+ * @param config — конфигурация приложения (лимиты, discountTypes, admins)
  * @param db — экземпляр Database для D1-запросов
  * @param agreemod — клиент Agreemod API для аутентификации
  * @param metrics — опциональный сервис метрик (Analytics Engine)
@@ -150,10 +145,37 @@ export function registerHandlers(
 
     const keyboard = new InlineKeyboard();
     for (const { type, buttonText } of available) {
-      keyboard.text(buttonText, `claim:${DiscountType[type]?.toLowerCase()}`).row();
+      keyboard.text(buttonText, `claim:${type}`).row();
     }
 
     await ctx.reply(TEXTS.chooseDiscountType, { reply_markup: keyboard });
+  });
+
+  // --- /archive — только админы ---
+  bot.command('archive', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    const fixedIds = config.discountTypes
+      .filter((dt) => dt.category === 'fixed')
+      .map((dt) => dt.id);
+
+    if (fixedIds.length === 0) {
+      await ctx.reply(TEXTS.archiveNothing);
+      return;
+    }
+
+    const count = await db.archiveFixedTypes(fixedIds);
+    if (count === 0) {
+      await ctx.reply(TEXTS.archiveNothing);
+      return;
+    }
+
+    await ctx.reply(TEXTS.archiveComplete(count));
   });
 
   // --- Обработка inline-кнопок (выбор типа скидки) ---
@@ -163,44 +185,38 @@ export function registerHandlers(
 
     await ctx.answerCallbackQuery();
 
-    const typeKey = ctx.match[1];
-    if (!typeKey) {
+    const typeId = ctx.match[1];
+    if (!typeId) {
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;
     }
 
-    const discountType = DISCOUNT_TYPE_BY_KEY[typeKey];
-    if (discountType === undefined || discountType === DiscountType.ARCHIVED) {
+    const dt = config.discountTypes.find((t) => t.id === typeId);
+    if (!dt) {
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;
     }
 
-    const buttonText = config.discountNames[typeKey];
-    if (!buttonText) {
-      await ctx.editMessageText(TEXTS.unknownDiscountType);
-      return;
-    }
-
-    await ctx.editMessageText(TEXTS.selectedDiscount(buttonText));
+    await ctx.editMessageText(TEXTS.selectedDiscount(dt.discountName));
 
     // Админ имеет безлимит всегда
     const isAdmin = config.admins.includes(person.username.toLowerCase());
-    const allowed = isAdmin || (await canClaim(person, discountType, config, db));
+    const allowed = isAdmin || (await canClaim(person, typeId, config, db));
 
     if (!allowed) {
-      metrics?.claim(person.userId, person.role, typeKey, 'limit_exceeded', person.username);
+      metrics?.claim(person.userId, person.role, typeId, 'limit_exceeded', person.username);
       await ctx.reply(TEXTS.limitExceeded);
       return;
     }
 
-    const code = await issueCode(person, discountType, config, db);
+    const code = await issueCode(person, typeId, config, db);
     if (!code) {
-      metrics?.claim(person.userId, person.role, typeKey, 'no_codes', person.username);
+      metrics?.claim(person.userId, person.role, typeId, 'no_codes', person.username);
       await ctx.reply(TEXTS.noCodesLeft);
       return;
     }
 
-    metrics?.claim(person.userId, person.role, typeKey, 'success', person.username);
+    metrics?.claim(person.userId, person.role, typeId, 'success', person.username);
     await ctx.reply(TEXTS.codeIssued(code));
   });
 
@@ -228,7 +244,7 @@ export function registerHandlers(
       return;
     }
 
-    const text = await buildMetricsText(db);
+    const text = await buildMetricsText(db, config);
     await ctx.reply(text, { parse_mode: 'MarkdownV2' });
   });
 
