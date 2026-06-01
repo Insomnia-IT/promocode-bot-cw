@@ -23,6 +23,11 @@ export class AgreemodError extends Error {
 
 /**
  * Клиент Agreemod API.
+ *
+ * @param baseUrl — базовый URL сервера (без эндпоинта),
+ *   например https://agreemod-dev.insomniafest.ru/api/v1/
+ * @param login — HTTP Basic Auth логин
+ * @param password — HTTP Basic Auth пароль
  */
 export class AgreemodClient {
   private baseUrl: string;
@@ -45,12 +50,12 @@ export class AgreemodClient {
   async getPerson(telegram: string): Promise<AgreemodContact | null> {
     const auth = btoa(`${this.login}:${this.password}`);
 
-    const response = await fetch(
-      `${this.baseUrl}?telegram=${encodeURIComponent(telegram)}`,
-      {
-        headers: { Authorization: `Basic ${auth}` },
-      }
-    ).catch((e) => {
+    const url = new URL('/contacts/search', this.baseUrl);
+    url.searchParams.set('telegram', telegram);
+
+    const response = await fetch(url.toString(), {
+      headers: { Authorization: `Basic ${auth}` },
+    }).catch((e) => {
       throw new AgreemodError(`Ошибка сети: ${e instanceof Error ? e.message : String(e)}`);
     });
 
