@@ -35,7 +35,14 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
 }
 
 function mockMetrics() {
-  return { track: vi.fn(), claim: vi.fn(), auth: vi.fn(), fileUpload: vi.fn(), command: vi.fn(), spam: vi.fn() };
+  return {
+    track: vi.fn(),
+    claim: vi.fn(),
+    auth: vi.fn(),
+    fileUpload: vi.fn(),
+    command: vi.fn(),
+    spam: vi.fn(),
+  };
 }
 
 function mockDb() {
@@ -54,7 +61,7 @@ describe('MetricsApi', () => {
   beforeEach(() => {
     const config = mockConfig();
     const metrics = mockMetrics();
-    const { prepare, allFn } = mockDb();
+    const { prepare } = mockDb();
     api = new MetricsApi(config, metrics as never, { prepare } as never);
     qaSpy = vi.spyOn(api as never, 'queryAnalytics').mockResolvedValue([]);
     qdSpy = vi.spyOn(api as never, 'queryD1').mockResolvedValue([]);
@@ -71,12 +78,16 @@ describe('MetricsApi', () => {
     });
 
     it('возвращает 200 для /api/metrics/timeseries', async () => {
-      const res = await api.handle(new Request('http://localhost/api/metrics/timeseries?period=24h'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/timeseries?period=24h')
+      );
       expect(res.status).toBe(200);
     });
 
     it('возвращает 200 для /api/metrics/users', async () => {
-      const res = await api.handle(new Request('http://localhost/api/metrics/users?limit=15&period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?limit=15&period=7d')
+      );
       expect(res.status).toBe(200);
     });
 
@@ -104,7 +115,10 @@ describe('MetricsApi', () => {
       qaSpy
         .mockResolvedValueOnce([{ total_claims: 10 }])
         .mockResolvedValueOnce([{ unique_users: 5 }])
-        .mockResolvedValueOnce([{ type: 'percentage', cnt: 6 }, { type: 'first_wave_price', cnt: 4 }]);
+        .mockResolvedValueOnce([
+          { type: 'percentage', cnt: 6 },
+          { type: 'first_wave_price', cnt: 4 },
+        ]);
       qdSpy.mockResolvedValueOnce([
         { key: 'percentage', cnt: 50 },
         { key: 'first_wave_price', cnt: 20 },
@@ -146,7 +160,9 @@ describe('MetricsApi', () => {
         { day: '2026-06-02', discount_type: 'percentage', cnt: 2 },
       ]);
 
-      const res = await api.handle(new Request('http://localhost/api/metrics/timeseries?period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/timeseries?period=7d')
+      );
       const body = await res.json();
       expect(body.types).toEqual(['first_wave_price', 'percentage']);
       expect(body.points).toHaveLength(2);
@@ -157,7 +173,9 @@ describe('MetricsApi', () => {
     });
 
     it('возвращает пустой массив при отсутствии данных', async () => {
-      const res = await api.handle(new Request('http://localhost/api/metrics/timeseries?period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/timeseries?period=7d')
+      );
       const body = await res.json();
       expect(body.types).toEqual([]);
       expect(body.points).toEqual([]);
@@ -167,23 +185,24 @@ describe('MetricsApi', () => {
   describe('users', () => {
     it('возвращает топ пользователей и by_type из code_type', async () => {
       // total users
-      qaSpy.mockResolvedValueOnce([{ cnt: 3 }])
+      qaSpy
+        .mockResolvedValueOnce([{ cnt: 3 }])
         // top users
         .mockResolvedValueOnce([
           { uid: 1, username: 'alice', cnt: 5 },
           { uid: 2, username: 'bob', cnt: 3 },
         ]);
       // code types from D1
-      qdSpy.mockResolvedValueOnce([
-        { key: 'percentage' },
-        { key: 'first_wave_price' },
-      ]);
+      qdSpy.mockResolvedValueOnce([{ key: 'percentage' }, { key: 'first_wave_price' }]);
       // by-type queries (first_wave_price, percentage — alphabetical from D1)
-      qaSpy
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 2 }])
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 3 }, { uid: 2, username: 'bob', cnt: 2 }]);
+      qaSpy.mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 2 }]).mockResolvedValueOnce([
+        { uid: 1, username: 'alice', cnt: 3 },
+        { uid: 2, username: 'bob', cnt: 2 },
+      ]);
 
-      const res = await api.handle(new Request('http://localhost/api/metrics/users?limit=15&period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?limit=15&period=7d')
+      );
       const body = await res.json();
       expect(body.total_users).toBe(3);
       expect(body.top).toHaveLength(2);
@@ -201,7 +220,9 @@ describe('MetricsApi', () => {
       qaSpy.mockResolvedValueOnce([{ cnt: 0 }]).mockResolvedValueOnce([]);
       qdSpy.mockResolvedValueOnce([]);
 
-      const res = await api.handle(new Request('http://localhost/api/metrics/users?limit=15&period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?limit=15&period=7d')
+      );
       const body = await res.json();
       expect(body.total_users).toBe(0);
       expect(body.top).toEqual([]);
@@ -213,7 +234,9 @@ describe('MetricsApi', () => {
         .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 2 }]);
       qdSpy.mockResolvedValueOnce([]);
 
-      const res = await api.handle(new Request('http://localhost/api/metrics/users?type=percentage&period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?type=percentage&period=7d')
+      );
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.total_users).toBe(1);
@@ -226,7 +249,9 @@ describe('MetricsApi', () => {
       qdSpy.mockResolvedValueOnce([{ key: 'percentage' }]);
       qaSpy.mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 3 }]);
 
-      const res = await api.handle(new Request('http://localhost/api/metrics/users?limit=15&period=7d'));
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?limit=15&period=7d')
+      );
       const body = await res.json();
       expect(body.by_type.percentage[0].userId).toBe(1);
       expect(body.by_type.percentage[0].username).toBe('alice');
@@ -263,7 +288,9 @@ describe('MetricsApi', () => {
       const metrics = mockMetrics();
       const { prepare } = mockDb();
       const localApi = new MetricsApi(config, metrics as never, { prepare } as never);
-      const res = await localApi.handle(new Request('http://localhost/api/metrics/summary?period=7d'));
+      const res = await localApi.handle(
+        new Request('http://localhost/api/metrics/summary?period=7d')
+      );
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.totalClaims).toBe(0);
@@ -274,7 +301,9 @@ describe('MetricsApi', () => {
       const metrics = mockMetrics();
       const { prepare } = mockDb();
       const localApi = new MetricsApi(config, metrics as never, { prepare } as never);
-      const res = await localApi.handle(new Request('http://localhost/api/metrics/summary?period=7d'));
+      const res = await localApi.handle(
+        new Request('http://localhost/api/metrics/summary?period=7d')
+      );
       expect(res.status).toBe(200);
     });
   });

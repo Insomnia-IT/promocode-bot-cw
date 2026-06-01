@@ -257,7 +257,7 @@ export class MetricsApi {
 
     // Типы из D1 (code_type), а не из AE DISTINCT — надёжнее
     const codeTypeRows = await this.queryD1(
-      `SELECT LOWER(title) AS key FROM code_type WHERE id != -1`
+      'SELECT LOWER(title) AS key FROM code_type WHERE id != -1'
     );
     const typeNames: string[] = [];
     for (const r of codeTypeRows) {

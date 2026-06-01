@@ -219,46 +219,11 @@ https://promocode-bot-staging.{subdomain}.workers.dev
 
 ---
 
-## Рабочий процесс администратора
+## Администрирование
 
-### Загрузка промокодов
-
-1. Подготовить CSV или XLSX файл с колонками `code`, `value`, `type`.
-   Тип может быть: `percentage`, `first_wave_price`, `minimal_price`.
-   Образец: `tests/sample.xlsx`.
-2. Отправить файл боту в Telegram (отправитель должен быть в списке `ADMINS`).
-3. Бот ответит «Данные успешно загружены» или сообщит об ошибке.
-
-### Проверка состояния промокодов
-
-```bash
-# Сколько промокодов каждого типа (свободно / использовано / архивировано)
-npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT ct.title, COUNT(*) FROM code c JOIN code_type ct ON ct.id = c.type GROUP BY c.type"
-
-# Свободные промокоды
-npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT code, ct.title, amount FROM code c JOIN code_type ct ON ct.id = c.type WHERE used_dt IS NULL AND c.type != -1"
-```
-
-### Просмотр метрик
-
-- **В Telegram:** `/metrics` (админ) — Claims за 24ч, Users, топ-5 лидеров
-- **В дашборде:** Cloudflare Pages dashboard — графики по дням, сводка, топ-10
-- **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
-
-### Типичный цикл работы
-
-```
-1. Подготовил файл с промокодами → загрузил через бота
-2. Волонтёры и орги получают промокоды через /claim
-3. Просматриваешь статистику через /stat
-4. Мониторишь метрики через /metrics или дашборд
-5. Готовишь новую партию fixed-промокодов → загружаешь через бота
-   → старые неиспользованные fixed-коды автоматически архивируются
-   → PERCENTAGE-коды сохраняются
-6. При необходимости — бэкап D1 (см. раздел Бэкапы)
-```
+Все инструкции по администрированию (загрузка промокодов, команды /stat и /metrics,
+дашборд, бэкапы, мониторинг) — в отдельной документации:
+[docs/admin.md](docs/admin.md).
 
 ---
 

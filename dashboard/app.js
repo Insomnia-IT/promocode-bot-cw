@@ -29,7 +29,7 @@ function fmtNumber(n) {
 }
 
 function typeLabel(type, labels) {
-  if (labels && labels[type]) return labels[type];
+  if (labels?.[type]) return labels[type];
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 

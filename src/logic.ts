@@ -607,7 +607,5 @@ export async function buildMetricsText(db: Database): Promise<string> {
 
 function fmtLeaders(arr: TopClaimer[]): string {
   if (arr.length === 0) return '—';
-  return arr
-    .map((c) => `@${c.username.replace(/_/g, '\\_')} ${c.claims}`)
-    .join(', ');
+  return arr.map((c) => `@${c.username.replace(/_/g, '\\_')} ${c.claims}`).join(', ');
 }

@@ -38,7 +38,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 ## Команды бота
 
 | Команда | Доступ | Описание |
-|---|---|---|
+|---------|--------|----------|
 | `/start` | Все авторизованные | Приветствие |
 | `/help` | Все авторизованные | Инструкция |
 | `/claim` | org / hr / volunteer | Выбор типа скидки → выдача промокода |
@@ -46,10 +46,12 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | `/metrics` | Админы | Бизнес-метрики: claims за 24ч, топ-5 лидеров |
 | Загрузка CSV/XLSX | Админы | Загрузка новых промокодов |
 
+Подробнее о командах администратора — в [docs/admin.md](docs/admin.md).
+
 ## Роли и лимиты
 
 | Роль | Источник аутентификации | Лимиты |
-|---|---|---|
+|------|-------------------------|--------|
 | `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
 | `hr` (HR-волонтёр) | Agreemod волонтёр с направлением HR / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
 | `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
@@ -81,26 +83,12 @@ limits: {
 Файл `app.config.ts` коммитится в git и общий для всех окружений (staging / production).
 При изменении лимитов нужно задеплоить бота.
 
-### Типы промокодов
-
-| Тип в файле | Значение `value` | Смысл | Кто может получить |
-|---|---|---|---|
-| `percentage` | Число процентов (20) или доля (0.2 → 20%) | Процентная скидка | org, hr, volunteer |
-| `first_wave_price` | Сумма в рублях (800) | Фиксированная цена «первой волны» | Только org |
-| `minimal_price` | Сумма в рублях (500) | Фиксированная «минимальная цена» | Только org |
-
-`first_wave_price` и `minimal_price` — промокоды с **фиксированной ценой** (fixed).
-Имеют разный экономический смысл, но технически устроены одинаково: `value` — сумма в рублях.
-
-При загрузке нового файла промокодов все неиспользованные **fixed-промокоды
-архивируются** (становятся недействительными) — **но только если в загружаемом файле
-присутствует хотя бы один код этого fixed-типа**. PERCENTAGE не архивируется никогда —
-процентные скидки можно дозагружать без потери ранее загруженных.
-
 ## Формат файла промокодов
 
+Только для админов. Подробнее: [docs/admin.md](docs/admin.md).
+
 ### CSV
-Формат: `code,value,type`. Парсится через SheetJS (поддержка quoted fields, BOM).
+Три колонки через запятую: `code,value,type`. Первая строка может быть заголовком.
 ```
 code,value,type
 HKFWGUFXX,800,first_wave_price
@@ -109,17 +97,20 @@ HSODAHOAH,500,minimal_price
 ```
 
 ### XLSX
-Три колонки: `code` | `value` | `type` (первая строка — заголовок или пустая).
-Образец файла: `tests/sample.xlsx`.
+Три колонки: `code` | `value` | `type`.
 
-Значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
+Допустимые значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
+Образец: `tests/sample.xlsx` (если есть).
+
+При загрузке файла, содержащего fixed-промокоды, старые неиспользованные
+fixed-коды этого типа автоматически архивируются. PERCENTAGE не архивируется никогда.
 
 ## Бизнес-метрики
 
 Проект собирает бизнес-метрики в **Cloudflare Analytics Engine** (dataset `promocode_bot_metrics`):
 
 | Тип события | Точки сбора |
-|---|---|
+|------------|------------|
 | `claim` | success, limit_exceeded, no_codes |
 | `auth` | success (agreemod/hardcoded/admin), denied, not_found, no_username |
 | `file_upload` | success/fail + loaded count |
@@ -127,28 +118,9 @@ HSODAHOAH,500,minimal_price
 | `spam` | антиспам сработал |
 
 **Просмотр метрик:**
-1. **В Telegram:** `/metrics` (только админы) — claims за 24ч, уникальные пользователи, топ-5 лидеров
-2. **В дашборде:** Cloudflare Pages (`dashboard/`) — Chart.js SPA с графиками по дням, топ-10
+1. **В Telegram:** `/metrics` (только админы)
+2. **В дашборде:** Cloudflare Pages (`dashboard/`) — [docs/admin.md](docs/admin.md#дашборд-cloudflare-pages)
 3. **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
-
-Данные для дашборда запрашиваются через API-эндпоинты того же Worker:
-`/api/metrics/summary`, `/api/metrics/timeseries`, `/api/metrics/users`, `/api/metrics/health`.
-
-## Рабочий процесс администратора
-
-1. **Подготовить** файл CSV или XLSX с промокодами (колонки: `code`, `value`, `type`).
-2. **Отправить** файл боту в Telegram (админ — пользователь из секрета `ADMINS`).
-3. **Проверить** загрузку: бот ответит «Данные успешно загружены».
-4. Пользователи получают промокоды через `/claim`.
-5. **Мониторинг** через `/stat` (в Telegram) или `/metrics` (бизнес-метрики) или дашборд.
-6. **Прямые запросы к D1:**
-   ```bash
-   npx wrangler d1 execute promocode-bot-db-staging --remote \
-     --command "SELECT ct.title, SUM(CASE WHEN used_dt IS NULL THEN 1 ELSE 0 END) as free FROM code c JOIN code_type ct ON ct.id = c.type WHERE c.type != -1 GROUP BY c.type"
-   ```
-7. При загрузке файла, содержащего fixed-промокоды, старые неиспользованные
-   fixed-коды этого типа автоматически архивируются (см. [Обновление промокодов](docs/deployment.md#обновление-промокодов)).
-   Если файл содержит только PERCENTAGE — архивации не происходит.
 
 ## Быстрый старт
 
@@ -175,8 +147,8 @@ npx wrangler d1 create promocode-bot-db-production
 ```
 
 Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
-Pre-deploy скрипт `scripts/inject-db-id.mjs` подставит его в `wrangler.jsonc` при деплое.
-**Поле `"binding": "DB"` не менять** (код обращается через `env.DB`).
+
+> **Важно:** binding должен быть строго `"DB"` — именно так к нему обращается код (`env.DB`).
 
 ### 3. Настроить секреты
 
@@ -186,10 +158,10 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 ```
 
 | Секрет | Обязательный? | Описание |
-|---|---|---|
+|--------|--------------|----------|
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
-| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 (создаётся через `npx wrangler d1 create`) |
+| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
@@ -206,11 +178,6 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 ```
 
 Отредактировать `.txt` файлы — добавить никнеймы (по одному на строку, с @ или без).
-Файлы находятся в `.gitignore` и не коммитятся.
-
-> Если пропустить этот шаг, скрипт `scripts/ensure-txt.mjs` создаст пустые `.txt`
-> файлы автоматически при деплое, но их всё равно нужно заполнить никнеймами
-> перед использованием.
 
 ### 5. Деплой
 
@@ -224,17 +191,15 @@ npm run deploy:staging
 curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
 ```
 
-## Разработка
+## Подробные инструкции
 
-См. [docs/developer.md](docs/developer.md).
-
-## Архитектура
-
-См. [docs/architecture.md](docs/architecture.md).
-
-## Развёртывание
-
-См. [docs/deployment.md](docs/deployment.md).
+| Раздел | Документ |
+|--------|----------|
+| Разработка | [docs/developer.md](docs/developer.md) |
+| Архитектура | [docs/architecture.md](docs/architecture.md) |
+| Развёртывание (бот + дашборд) | [docs/deployment.md](docs/deployment.md) |
+| Администрирование | [docs/admin.md](docs/admin.md) |
+| ADR | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) |
 
 ## Интеграционные тесты с Agreemod API
 
@@ -261,7 +226,7 @@ AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
 
 Три группы тестов:
 - **Структура ответа (7)** — проверяют контракт ответа API (всегда pass)
-- **authenticateUser pipeline** — для каждого пользователя из фикстуры тестируется полный цикл аутентификации (Agreemod → roleFromAgreemod → hardcoded HR fallback)
+- **authenticateUser pipeline** — для каждого пользователя из фикстуры тестируется полный цикл аутентификации
 - **volunteer/organize entries (3)** — проверяют формат полей, canary-тест на UUID
 
 Без кредов или фикстуры тесты пропускаются.

@@ -91,6 +91,7 @@ docs/
   architecture.md          # C4-модель + описание архитектуры
   developer.md             # Эта инструкция
   deployment.md            # Инструкция по развёртыванию
+  admin.md                 # Администрирование (команды, дашборд, бэкапы)
   ARCHITECTURE_DECISIONS.md # ADR (Architectural Decision Records)
 
 hardcoded/        # Шаблоны hardcoded-списков
