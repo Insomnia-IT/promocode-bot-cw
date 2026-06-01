@@ -70,7 +70,7 @@ describe('getAvailableDiscountTypes', () => {
   it('возвращает типы с ненулевым лимитом для volunteer', () => {
     const result = getAvailableDiscountTypes(mockPerson('volunteer'), mockConfig());
     expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe('percentage');
+    expect(result[0].id).toBe('percentage');
   });
 
   it('возвращает все типы для org', () => {
@@ -95,8 +95,8 @@ describe('parseTicketscloud', () => {
     const buffer = fs.readFileSync('tests/promocodes-fixed.xlsx').buffer as ArrayBuffer;
     const result = await parseTicketscloud(buffer, 'xlsx', 20000);
     expect(result.rows.length).toBeGreaterThan(0);
-    expect(result.rows[0]!.code).toBe('abyrvalg');
-    expect(result.rows[0]!.amount).toBe(10200);
+    expect(result.rows[0].code).toBe('abyrvalg');
+    expect(result.rows[0].amount).toBe(10200);
   });
 
   it('парсит sample.xlsx с процентными кодами', async () => {
@@ -104,7 +104,8 @@ describe('parseTicketscloud', () => {
     const buffer = fs.readFileSync('tests/promocodes-percent.xlsx').buffer as ArrayBuffer;
     const result = await parseTicketscloud(buffer, 'xlsx', 20000);
     expect(result.rows.length).toBeGreaterThan(0);
-    expect(result.rows[0]!.amount).toBe(20); // 0.2 * 100
+    expect(result.rows[0]).toBeDefined();
+    expect(result.rows[0].amount).toBe(20); // 0.2 * 100
   });
 
   it('выбрасывает ошибку при превышении лимита', async () => {

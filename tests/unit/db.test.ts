@@ -120,8 +120,8 @@ describe('Database', () => {
       const db = createDb(d1);
       const result = await db.getTypeStats(['percentage', 'first_wave_price', 'minimal_price']);
       expect(result).toHaveLength(3);
-      expect(result[0]!.free).toBe(50);
-      expect(result[2]!.total).toBe(0); // minimal_price не в ответе БД → 0
+      expect(result[0].free).toBe(50);
+      expect(result[2].total).toBe(0); // minimal_price не в ответе БД → 0
     });
   });
 
