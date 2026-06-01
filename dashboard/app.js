@@ -1,6 +1,9 @@
 /**
  * Dashboard frontend for Promocode Bot business metrics.
  * Fetches data from the Worker API (/api/metrics/*) and renders Chart.js visualizations.
+ *
+ * Динамическая поддержка любого количества типов промокодов:
+ * все секции (карточки, графики, топы) рендерятся из availableTypes.
  */
 
 let currentPeriod = '7d';
@@ -9,61 +12,89 @@ let typeChart = null;
 
 const API_BASE = '/api/metrics';
 
+const CHART_COLORS = [
+  { border: '#58a6ff', bg: 'rgba(88, 166, 255, 0.15)' },
+  { border: '#d29922', bg: 'rgba(210, 153, 34, 0.15)' },
+  { border: '#a371f7', bg: 'rgba(163, 113, 247, 0.15)' },
+  { border: '#3fb950', bg: 'rgba(63, 185, 80, 0.15)' },
+  { border: '#f85149', bg: 'rgba(248, 81, 73, 0.15)' },
+  { border: '#79c0ff', bg: 'rgba(121, 192, 255, 0.15)' },
+];
+
+const TYPE_ICONS = {
+  percentage: '\uD83D\uDCE6',
+  first_wave_price: '\uD83C\uDFAB',
+  minimal_price: '\uD83D\uDC8E',
+};
+
+function fmtNumber(n) {
+  return n.toLocaleString();
+}
+
+function typeLabel(type) {
+  return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 async function fetchJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
-function fmtNumber(n) {
-  return n.toLocaleString();
+function createCard(label, value, colorClass) {
+  return `<div class="card"><div class="label">${label}</div><div class="value ${colorClass}">${value}</div></div>`;
 }
 
-function updateCards(summary) {
-  document.getElementById('totalClaims').textContent = fmtNumber(summary.totalClaims);
-  document.getElementById('uniqueUsers').textContent = fmtNumber(summary.uniqueUsers);
+function updateCards(summary, healthVal) {
+  const cardsContainer = document.getElementById('cardsContainer');
+  const typeCardsContainer = document.getElementById('typeCardsContainer');
+
+  // Основные карточки
+  cardsContainer.innerHTML =
+    createCard('Total Claims', fmtNumber(summary.totalClaims), 'blue') +
+    createCard('Unique Users', fmtNumber(summary.uniqueUsers), 'green') +
+    createCard('Codes Remaining', fmtNumber(summary.codesRemaining.total), 'yellow') +
+    createCard('Errors (24h)', healthVal || '\u2014', 'red');
+
+  // Per-type карточки
+  typeCardsContainer.innerHTML = '';
+  if (summary.availableTypes && summary.availableTypes.length > 0) {
+    for (const type of summary.availableTypes) {
+      const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
+      const label = typeLabel(type);
+      const claimed = summary.claimsByType[type] || 0;
+      const remaining = summary.codesRemaining.byType[type] || 0;
+      const val = `${fmtNumber(claimed)} claimed / ${fmtNumber(remaining)} remain`;
+      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${icon} ${label}</div><div class="value blue" style="font-size:18px;">${val}</div></div>`;
+    }
+  }
 }
 
 function renderClaimsChart(data) {
-  const labels = data.map((p) => p.date);
+  const { types, points } = data;
+  if (!types || types.length === 0) return;
+
+  const labels = points.map((p) => p.date);
   const ctx = document.getElementById('claimsChart').getContext('2d');
 
   if (claimsChart) claimsChart.destroy();
 
+  const datasets = types.map((type, i) => {
+    const color = CHART_COLORS[i % CHART_COLORS.length];
+    return {
+      label: typeLabel(type),
+      data: points.map((p) => p[type] || 0),
+      borderColor: color.border,
+      backgroundColor: color.bg,
+      fill: true,
+      tension: 0.3,
+      pointRadius: 3,
+    };
+  });
+
   claimsChart = new Chart(ctx, {
     type: 'line',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Percentage',
-          data: data.map((p) => p.percentage),
-          borderColor: '#58a6ff',
-          backgroundColor: 'rgba(88, 166, 255, 0.1)',
-          fill: true,
-          tension: 0.3,
-          pointRadius: 3,
-        },
-        {
-          label: 'First Wave',
-          data: data.map((p) => p.first_wave_price),
-          borderColor: '#d29922',
-          backgroundColor: 'rgba(210, 153, 34, 0.1)',
-          fill: true,
-          tension: 0.3,
-          pointRadius: 3,
-        },
-        {
-          label: 'Minimal',
-          data: data.map((p) => p.minimal_price),
-          borderColor: '#a371f7',
-          backgroundColor: 'rgba(163, 113, 247, 0.1)',
-          fill: true,
-          tension: 0.3,
-          pointRadius: 3,
-        },
-      ],
-    },
+    data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -83,9 +114,10 @@ function renderClaimsChart(data) {
 }
 
 function renderTypeChart(data) {
-  const totalPercentage = data.reduce((s, p) => s + p.percentage, 0);
-  const totalFirstWave = data.reduce((s, p) => s + p.first_wave_price, 0);
-  const totalMinimal = data.reduce((s, p) => s + p.minimal_price, 0);
+  const { types, points } = data;
+  if (!types || types.length === 0) return;
+
+  const totals = types.map((type) => points.reduce((s, p) => s + (p[type] || 0), 0));
 
   const ctx = document.getElementById('typeChart').getContext('2d');
   if (typeChart) typeChart.destroy();
@@ -93,11 +125,11 @@ function renderTypeChart(data) {
   typeChart = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: ['Percentage', 'First Wave Price', 'Minimal Price'],
+      labels: types.map(typeLabel),
       datasets: [
         {
-          data: [totalPercentage, totalFirstWave, totalMinimal],
-          backgroundColor: ['#58a6ff', '#d29922', '#a371f7'],
+          data: totals,
+          backgroundColor: types.map((_, i) => CHART_COLORS[i % CHART_COLORS.length].border),
           borderWidth: 0,
         },
       ],
@@ -130,35 +162,37 @@ function renderTopUsers(response) {
       <td class="rank ${rankClass}">${u.rank}</td>
       <td>@${u.username || u.user_id}</td>
       <td>${fmtNumber(u.claims)}</td>
-      <td>—</td>
+      <td>${u.topType ? typeLabel(u.topType) : '\u2014'}</td>
     `;
     tbody.appendChild(tr);
   }
 }
 
-function renderByTypeLeaders(response) {
-  const types = ['percentage', 'first_wave_price', 'minimal_price'];
-  const ids = ['typePercentage', 'typeFirstWave', 'typeMinimal'];
+function renderByTypeLeaders(response, summary) {
+  const container = document.getElementById('leadersContainer');
+  container.innerHTML = '';
 
-  for (let i = 0; i < types.length; i++) {
-    const box = document.getElementById(ids[i]);
-    const leaders = response.by_type[types[i]] || [];
-    let html = box.querySelector('h4').outerHTML;
+  const types = response.by_type ? Object.keys(response.by_type) : summary?.availableTypes || [];
+  if (types.length === 0) {
+    container.innerHTML =
+      '<div style="color:#484f58;text-align:center;padding:24px;">No data</div>';
+    return;
+  }
+
+  for (const type of types) {
+    const leaders = response.by_type[type] || [];
+    const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
+    let html = `<div class="type-box"><h4>${icon} ${typeLabel(type)}</h4>`;
     if (leaders.length === 0) {
       html += '<div class="leader" style="color:#484f58;">No data</div>';
     } else {
       for (const l of leaders) {
-        html += `<div class="leader"><span class="name">@${l.username}</span> <span class="count">— ${fmtNumber(l.claims)} claims</span></div>`;
+        html += `<div class="leader"><span class="name">@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} claims</span></div>`;
       }
     }
-    box.innerHTML = html;
+    html += '</div>';
+    container.innerHTML += html;
   }
-}
-
-function renderHealth(health) {
-  document.getElementById('healthErrors').textContent = fmtNumber(
-    health.agreemodErrors + health.spamTriggers + health.authFailures
-  );
 }
 
 async function loadAll() {
@@ -169,16 +203,16 @@ async function loadAll() {
     const [summary, timeseries, users, health] = await Promise.all([
       fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
-      fetchJson(`${API_BASE}/users?limit=10&period=${currentPeriod}`),
+      fetchJson(`${API_BASE}/users?limit=15&period=${currentPeriod}`),
       fetchJson(`${API_BASE}/health`),
     ]);
 
-    updateCards(summary);
+    const healthVal = fmtNumber(health.agreemodErrors + health.spamTriggers + health.authFailures);
+    updateCards(summary, healthVal);
     renderClaimsChart(timeseries);
     renderTypeChart(timeseries);
     renderTopUsers(users);
-    renderByTypeLeaders(users);
-    renderHealth(health);
+    renderByTypeLeaders(users, summary);
   } catch (e) {
     errorEl.textContent = `Error: ${e.message}`;
     console.error('Dashboard load error:', e);
@@ -193,7 +227,7 @@ for (const btn of document.querySelectorAll('.controls button[data-period]')) {
     }
     btn.classList.add('active');
     currentPeriod = btn.dataset.period;
-    loadData();
+    loadAll();
   });
 }
 

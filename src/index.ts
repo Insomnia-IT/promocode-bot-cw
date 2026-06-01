@@ -57,16 +57,16 @@ export default {
 
       const metrics = new MetricsService(env.ANALYTICS);
 
-      // API-эндпоинты для дашборда
-      const url = new URL(request.url);
-      if (url.pathname.startsWith('/api/')) {
-        const api = new MetricsApi(config, metrics);
-        return api.handle(request);
-      }
-
       const dbBinding = env.DB;
       if (!dbBinding) throw new Error('DB binding not configured');
       const db = new Database(dbBinding);
+
+      // API-эндпоинты для дашборда (после db — нужен для codesRemaining + dynamic types)
+      const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/')) {
+        const api = new MetricsApi(config, metrics, dbBinding);
+        return api.handle(request);
+      }
       if (!dbInitialized) {
         await db.init();
         dbInitialized = true;

@@ -67,12 +67,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
   </div>
 </div>
 
-<div class="cards">
-  <div class="card"><div class="label">Total Claims</div><div class="value blue" id="totalClaims">—</div></div>
-  <div class="card"><div class="label">Unique Users</div><div class="value green" id="uniqueUsers">—</div></div>
-  <div class="card"><div class="label">Codes Remaining</div><div class="value yellow" id="codesRemaining">—</div></div>
-  <div class="card"><div class="label">Errors (24h)</div><div class="value red" id="healthErrors">—</div></div>
-</div>
+<div id="cardsContainer" class="cards"></div>
+<div id="typeCardsContainer" class="cards"></div>
 
 <div class="charts">
   <div class="chart-box"><h3>📈 Claims Over Time</h3><canvas id="claimsChart"></canvas></div>
@@ -87,11 +83,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
   </table>
 </div>
 
-<div class="by-type">
-  <div class="type-box" id="typePercentage"><h4>📦 Percentage</h4></div>
-  <div class="type-box" id="typeFirstWave"><h4>🎫 First Wave Price</h4></div>
-  <div class="type-box" id="typeMinimal"><h4>💎 Minimal Price</h4></div>
-</div>
+<div id="leadersContainer" class="by-type"></div>
 
 <div class="footer">
   Data from Cloudflare Analytics Engine · Auto-refresh every 30s

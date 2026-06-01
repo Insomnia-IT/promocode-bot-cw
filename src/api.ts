@@ -9,18 +9,22 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
  * Эндпоинты (GET):
  *   /api/metrics/summary?period=7d   — сводка
  *   /api/metrics/timeseries?period=7d — claims по дням/типам
- *   /api/metrics/users?limit=10&period=7d&type=  — топ пользователей
+ *   /api/metrics/users?limit=15&period=7d&type=  — топ пользователей
  *   /api/metrics/health               — ошибки, спам
  *
- * Каждый эндпоинт делает SQL-запрос к Analytics Engine.
+ * Число типов промокодов не хардкожено — summary и users подстраиваются
+ * динамически под то, что есть в AE и D1.
+ * timeseries пока использует фиксированный pivot для 3 типов.
  */
 export class MetricsApi {
   private config: AppConfig;
   private metrics: MetricsService;
+  private db: D1Database;
 
-  constructor(config: AppConfig, metrics: MetricsService) {
+  constructor(config: AppConfig, metrics: MetricsService, db: D1Database) {
     this.config = config;
     this.metrics = metrics;
+    this.db = db;
   }
 
   async handle(request: Request): Promise<Response> {
@@ -35,7 +39,7 @@ export class MetricsApi {
         return await this.timeseries(url.searchParams.get('period') ?? '7d');
       }
       if (path === '/api/metrics/users') {
-        const limit = Number(url.searchParams.get('limit')) || 10;
+        const limit = Number(url.searchParams.get('limit')) || 15;
         const type = url.searchParams.get('type') ?? '';
         return await this.users(limit, url.searchParams.get('period') ?? '7d', type);
       }
@@ -74,6 +78,16 @@ export class MetricsApi {
     return data.data ?? [];
   }
 
+  private async queryD1(sql: string): Promise<Record<string, unknown>[]> {
+    try {
+      const stmt = this.db.prepare(sql);
+      const result = await stmt.all();
+      return (result.results ?? []) as Record<string, unknown>[];
+    } catch {
+      return [];
+    }
+  }
+
   private intervalClause(period: string): string {
     switch (period) {
       case '24h':
@@ -90,7 +104,7 @@ export class MetricsApi {
   private async summary(period: string): Promise<Response> {
     const interval = this.intervalClause(period);
 
-    const [claimsResult, usersResult] = await Promise.all([
+    const [claimsResult, usersResult, typeResult] = await Promise.all([
       this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
@@ -106,15 +120,56 @@ export class MetricsApi {
         WHERE blob1 = 'claim'
           AND timestamp >= NOW() - ${interval}
       `),
+      // Per-type claims — динамически, без хардкода
+      this.queryAnalytics(`
+        SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+          AND timestamp >= NOW() - ${interval}
+        GROUP BY type
+      `),
     ]);
 
     const total = (claimsResult[0] as Record<string, number> | undefined)?.total_claims ?? 0;
     const uniqueUsers = (usersResult[0] as Record<string, number> | undefined)?.unique_users ?? 0;
 
+    const claimsByType: Record<string, number> = {};
+    const typeSet = new Set<string>();
+    for (const r of typeResult as Record<string, unknown>[]) {
+      const t = String(r.type ?? '');
+      const cnt = Math.round(Number(r.cnt ?? 0));
+      claimsByType[t] = cnt;
+      typeSet.add(t);
+    }
+
+    // Коды remaining из D1
+    const codesRows = await this.queryD1(
+      `SELECT c.type, LOWER(ct.title) AS key, COUNT(*) AS cnt
+       FROM code c
+       JOIN code_type ct ON ct.id = c.type
+       WHERE c.used_dt IS NULL AND c.type != -1
+       GROUP BY c.type`
+    );
+    let codesTotal = 0;
+    const codesByType: Record<string, number> = {};
+    for (const r of codesRows) {
+      const key = String(r.key ?? '');
+      const cnt = Number(r.cnt ?? 0);
+      codesByType[key] = cnt;
+      codesTotal += cnt;
+      typeSet.add(key);
+    }
+
+    const availableTypes = Array.from(typeSet).sort();
+
     return this.json(200, {
       period,
       totalClaims: Math.round(total),
       uniqueUsers: Math.round(uniqueUsers),
+      claimsByType,
+      codesRemaining: { total: codesTotal, byType: codesByType },
+      availableTypes,
       errors: 0,
     });
   }
@@ -135,35 +190,33 @@ export class MetricsApi {
       ORDER BY day ASC
     `);
 
-    const byDate = new Map<
-      string,
-      { percentage: number; first_wave_price: number; minimal_price: number }
-    >();
+    // Собираем все типы, встречающиеся в данных
+    const allTypes = new Set<string>();
+    for (const row of rows as Record<string, unknown>[]) {
+      const type = String(row.discount_type ?? '');
+      if (type) allTypes.add(type);
+    }
+    const types = Array.from(allTypes).sort();
 
+    // Группируем по дням, в каждом дне — значения по типам
+    const byDate = new Map<string, Record<string, number>>();
     for (const row of rows as Record<string, unknown>[]) {
       const day = String(row.day ?? '').substring(0, 10);
       if (!day) continue;
       if (!byDate.has(day)) {
-        byDate.set(day, { percentage: 0, first_wave_price: 0, minimal_price: 0 });
+        byDate.set(day, {});
       }
-      const entry = byDate.get(day) as {
-        percentage: number;
-        first_wave_price: number;
-        minimal_price: number;
-      };
+      const entry = byDate.get(day) as Record<string, number>;
       const type = String(row.discount_type ?? '');
       const cnt = Math.round(Number(row.cnt ?? 0));
-      if (type === 'percentage') entry.percentage += cnt;
-      else if (type === 'first_wave_price') entry.first_wave_price += cnt;
-      else if (type === 'minimal_price') entry.minimal_price += cnt;
+      entry[type] = (entry[type] ?? 0) + cnt;
     }
 
-    const points = Array.from(byDate.entries()).map(([date, values]) => ({
-      date,
-      ...values,
-    }));
+    const points = Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, values]) => ({ date, ...values }));
 
-    return this.json(200, points);
+    return this.json(200, { types, points });
   }
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
@@ -196,8 +249,21 @@ export class MetricsApi {
       LIMIT ${Math.min(limit, 50)}
     `);
 
-    // Топ по каждому типу
-    const typeNames = ['percentage', 'first_wave_price', 'minimal_price'];
+    // Топ по каждому типу — динамически из AE
+    const typeRows = await this.queryAnalytics(`
+      SELECT DISTINCT blob3 AS type
+      FROM promocode_bot_metrics
+      WHERE blob1 = 'claim'
+        AND blob4 = 'success'
+        AND timestamp >= NOW() - ${interval}
+    `);
+    const typeNames: string[] = [];
+    for (const r of typeRows as Record<string, unknown>[]) {
+      const t = String(r.type ?? '');
+      if (t) typeNames.push(t);
+    }
+    typeNames.sort();
+
     const byTypeResults = await Promise.all(
       typeNames.map((tn) =>
         this.queryAnalytics(`
@@ -212,7 +278,7 @@ export class MetricsApi {
             AND timestamp >= NOW() - ${interval}
           GROUP BY uid, username
           ORDER BY cnt DESC
-          LIMIT 5
+          LIMIT 10
         `)
       )
     );
@@ -236,17 +302,31 @@ export class MetricsApi {
       byType[tn] = Array.from(typeMap.values()).sort((a, b) => b.claims - a.claims);
     }
 
-    const uidMap = new Map<number, { username: string; claims: number }>();
+    // Вычисляем topType для каждого пользователя (любимый тип — с макс. claims)
+
+    const uidTopType = new Map<string, string>();
+    for (const [tn, leaders] of Object.entries(byType)) {
+      for (const l of leaders) {
+        const uname = l.username;
+        const curMax = uidTopType.get(uname) ?? '';
+        const curClaims = byType[curMax]?.find((x) => x.username === uname)?.claims ?? 0;
+        if (l.claims > curClaims) {
+          uidTopType.set(uname, tn);
+        }
+      }
+    }
+
+    const uidMap = new Map<number, { username: string; claims: number; topType: string }>();
     for (const r of topRows as Record<string, unknown>[]) {
       const id = Number(r.uid ?? 0);
-      const username = String(r.username ?? '');
+      const uname = String(r.username ?? String(id));
+      const username = uname;
       const claims = Math.round(Number(r.cnt ?? 0));
       const existing = uidMap.get(id);
       if (existing) {
         existing.claims += claims;
-        if (username && !existing.username) existing.username = username;
       } else {
-        uidMap.set(id, { username: username || String(id), claims });
+        uidMap.set(id, { username, claims, topType: uidTopType.get(username) ?? '' });
       }
     }
     const top = Array.from(uidMap.entries())
@@ -255,6 +335,7 @@ export class MetricsApi {
         user_id: uid,
         username: data.username,
         claims: data.claims,
+        topType: data.topType,
         rank: idx + 1,
       }));
 
