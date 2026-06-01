@@ -77,6 +77,16 @@ describe('AgreemodClient', () => {
     await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
   });
 
+  it('выбрасывает AgreemodError при ответе-массиве', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
+    await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
+  });
+
+  it('выбрасывает AgreemodError при ответе-строке', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve('not an object') });
+    await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
+  });
+
   it('включает Basic Auth в заголовках', async () => {
     const apiResponse = {
       uuid: '550e8400-e29b-41d4-a716-446655440000',

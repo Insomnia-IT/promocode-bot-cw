@@ -87,6 +87,14 @@ describe('Database', () => {
       const result = await db.getClaimedByType(123, DiscountType.PERCENTAGE);
       expect(result).toBe(3);
     });
+
+    it('возвращает 0 если first() вернул null', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getClaimedByType(123, DiscountType.PERCENTAGE);
+      expect(result).toBe(0);
+    });
   });
 
   describe('claimAndGetCode', () => {
@@ -138,6 +146,14 @@ describe('Database', () => {
       const result = await db.getClaimStats();
       expect(result).toEqual(rows);
     });
+
+    it('возвращает пустой массив при results: undefined', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({});
+      const db = createDb(d1);
+      const result = await db.getClaimStats();
+      expect(result).toEqual([]);
+    });
   });
 
   describe('getSummaryStats', () => {
@@ -148,6 +164,14 @@ describe('Database', () => {
       const db = createDb(d1);
       const result = await db.getSummaryStats();
       expect(result).toEqual(rows);
+    });
+
+    it('возвращает пустой массив при results: undefined', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({});
+      const db = createDb(d1);
+      const result = await db.getSummaryStats();
+      expect(result).toEqual([]);
     });
   });
 
@@ -161,6 +185,14 @@ describe('Database', () => {
       expect(result).toEqual(rows);
       const bindArgs = (d1.prepare().bind as ReturnType<typeof vi.fn>).mock.calls[0];
       expect(bindArgs).toEqual([DiscountType.PERCENTAGE, 7]);
+    });
+
+    it('возвращает пустой массив при results: undefined', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({});
+      const db = createDb(d1);
+      const result = await db.getTopUsers(DiscountType.PERCENTAGE, 7);
+      expect(result).toEqual([]);
     });
   });
 

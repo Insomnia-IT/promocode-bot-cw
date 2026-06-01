@@ -289,7 +289,7 @@ type Role = 'org' | 'hr' | 'volunteer';
    a. Успех, пользователь найден:
       - role='организатор' → org
       - role='волонтёр':
-          hrDirectionUuid в volunteer+organize? → hr (когда API починят)
+           hrDirectionUuid в volunteer+organize? → hr (direction-based; работает если API возвращает UUID)
           иначе → проверить hardcoded HR → hr | volunteer
       - role не определён (null/unknown) → отказ (Agreemod авторитетен)
    b. Пользователь не найден → отказ
@@ -441,7 +441,7 @@ log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt
 
 **Контракт:** GET `/api/v1/contacts/search?telegram={username}`, HTTP Basic Auth, JSON-ответ.
 
-**Текущее состояние:** API возвращает названия ролей в полях `volunteer`/`organize` вместо UUID направлений (баг agreemod_v2). После фикса API поля начнут содержать UUID — тогда `hrDirectionUuid` заработает автоматически. Пока — hardcoded-списки как fallback для HR.
+**Текущее состояние:** API может возвращать как названия ролей (баг agreemod_v2), так и UUID направлений в полях `volunteer`/`organize` — зависит от пользователя. Direction-based HR-детекция (по UUID) работает автоматически если API возвращает UUID. Для пользователей без UUID — hardcoded-списки как fallback.
 
 **Ответ:**
 ```json
@@ -462,6 +462,7 @@ log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt
 После изменения кода, которое влияет на пользователя или архитектуру, **обнови**:
 - `README.md` — если изменились команды, переменные окружения, примеры
 - `docs/architecture.md` — если изменились модули, потоки данных, интеграции
+- `docs/developer.md` — если изменилась настройка тестов, команды, стиль кода
 - `docs/deployment.md` — если изменился процесс деплоя или настройки
 
 ### 12.2 Автоматическая запись ADR

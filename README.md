@@ -214,18 +214,29 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ## Интеграционные тесты с Agreemod API
 
 Проект содержит интеграционные тесты (`tests/integration/agreemod.test.ts`),
-которые проверяют контракт Agreemod API. Тесты по умолчанию пропущены.
+которые проверяют контракт Agreemod API и полный pipeline `authenticateUser`.
+Тесты по умолчанию пропущены.
+
+### Требования для запуска
+
+1. **Фикстура** `tests/fixtures/test-users.json` — скопировать и заполнить из `test-users.example.json`.
+2. **Креды Agreemod API** — из `.stage.vars` или напрямую.
 
 ### Запуск
 
 ```bash
-AGREEMOD_TEST_USER=dmitriisamsonov AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
+```
+
+Или напрямую:
+
+```bash
+AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
 ```
 
 Три группы тестов:
-- **Структурные** — проверяют контракт ответа (всегда pass)
-- **Семантические** — отражают текущее состояние API (баг — возвращает названия ролей вместо UUID направлений). Если API починят — тесты упадут → сигнал для команды agreemod_v2.
-- **После фикса API** — `describe.skip`, раскомментируются вручную для верификации.
+- **Структура ответа (7)** — проверяют контракт ответа API (всегда pass)
+- **authenticateUser pipeline** — для каждого пользователя из фикстуры тестируется полный цикл аутентификации (Agreemod → roleFromAgreemod → hardcoded HR fallback)
+- **volunteer/organize entries (3)** — проверяют формат полей, canary-тест на UUID
 
-`AGREEMOD_TEST_USER` — любой Telegram-никнейм пользователя, существующего в базе Agreemod.
-Без этой переменной тесты пропускаются.
+Без кредов или фикстуры тесты пропускаются.

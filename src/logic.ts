@@ -53,10 +53,6 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
 }
 
 /**
- * Определяет роль пользователя из hardcoded-списков.
- * Приоритет: org > hr > volunteer.
- */
-/**
  * Возвращает отображаемую метку роли для имени пользователя.
  */
 export function roleLabel(role: Role): string {
@@ -70,6 +66,10 @@ export function roleLabel(role: Role): string {
   }
 }
 
+/**
+ * Определяет роль пользователя из hardcoded-списков.
+ * Приоритет: org > hr > volunteer.
+ */
 export function roleFromHardcoded(
   nickname: string,
   orgList: string[],

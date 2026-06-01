@@ -2,7 +2,7 @@
  * @vitest-environment node
  * @see src/handlers.ts
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Мок grammY — перехватываем middleware для ручного вызова
 interface MiddlewareEntry {
@@ -394,6 +394,137 @@ describe('callback query claim', () => {
     ctx.match = ['claim:archived', 'archived'];
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+});
+
+describe('callback query claim — edge cases', () => {
+  it('отвечает unknownDiscountType при пустом typeKey', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    ctx.match = ['claim:', ''];
+    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+
+  it('отвечает unknownDiscountType если нет текста кнопки для типа', async () => {
+    setup({ discountButtons: { first_wave_price: 'FP', minimal_price: 'MP' } });
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    ctx.match = ['claim:percentage', 'percentage'];
+    await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+});
+
+// ------------------------------------------------------------------
+// Загрузка файлов (CSV/XLSX)
+// ------------------------------------------------------------------
+describe('file upload', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('не-админ не может загрузить файл', async () => {
+    setup();
+    const next = vi.fn().mockResolvedValue(undefined);
+    const ctx = makeCtx({
+      message: {
+        document: { file_id: 'f1', mime_type: 'text/csv', file_name: 'codes.csv' },
+      },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    await findMw('on', ':file')?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('пропускает файл с неподдерживаемым типом', async () => {
+    setup();
+    const next = vi.fn().mockResolvedValue(undefined);
+    const ctx = makeCtx({
+      from: { id: 1, username: 'admin', first_name: 'Admin' },
+      message: {
+        document: { file_id: 'f1', mime_type: 'text/plain', file_name: 'test.txt' },
+      },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    await findMw('on', ':file')?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('загружает промокоды из CSV файла', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            'code,value,type\nCODE1,20,percentage\nCODE2,800,first_wave_price\nCODE3,1500,minimal_price'
+          ),
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      })
+    );
+
+    const db = makeDb();
+    setupWithDb(db, { admins: ['admin'], botToken: 'test-token' });
+    const ctx = makeCtx({
+      from: { id: 1, username: 'admin', first_name: 'Admin' },
+      message: {
+        document: { file_id: 'f1', mime_type: 'text/csv', file_name: 'codes.csv' },
+      },
+      api: { getFile: vi.fn().mockResolvedValue({ file_path: 'test/codes.csv' }) },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    await findMw('on', ':file')?.fn(ctx, vi.fn());
+    expect(db.loadPromocodes).toHaveBeenCalled();
+    expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Загружено'));
+  }, 15000);
+
+  it('сообщает об ошибке при скачивании файла', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+
+    const db = makeDb();
+    setupWithDb(db, { admins: ['admin'], botToken: 'test-token' });
+    const ctx = makeCtx({
+      from: { id: 1, username: 'admin', first_name: 'Admin' },
+      message: {
+        document: { file_id: 'f1', mime_type: 'text/csv', file_name: 'codes.csv' },
+      },
+      api: { getFile: vi.fn().mockResolvedValue({ file_path: 'test/codes.csv' }) },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    await findMw('on', ':file')?.fn(ctx, vi.fn());
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.fileDownloadError(404));
   });
 });
 

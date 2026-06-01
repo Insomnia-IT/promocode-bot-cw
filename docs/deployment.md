@@ -74,8 +74,9 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
 
-> **Интеграционные тесты с Agreemod:** для запуска нужна переменная
-> `AGREEMOD_TEST_USER` (реальный никнейм в базе Agreemod).
+> **Интеграционные тесты с Agreemod:** для запуска нужны креды
+> `AGREEMOD_LOGIN` / `AGREEMOD_PASSWORD` и подготовленная фикстура
+> `tests/fixtures/test-users.json`.
 > См. раздел «Интеграционные тесты» в `README.md`.
 
 ### 4. Создать hardcoded-списки
