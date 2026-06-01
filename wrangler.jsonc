@@ -62,6 +62,12 @@
           "database_name": "promocode-bot-db-staging",
           "database_id": "__D1_DATABASE_ID_STAGING__"
         }
+      ],
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "promocode_bot_metrics"
+        }
       ]
     },
     // ─── Production ───
@@ -75,6 +81,12 @@
           "binding": "DB",
           "database_name": "promocode-bot-db-production",
           "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+        }
+      ],
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "promocode_bot_metrics"
         }
       ]
     }
