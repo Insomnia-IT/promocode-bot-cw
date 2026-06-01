@@ -1,5 +1,5 @@
 /**
- * Pages Functions proxy for Promocode Bot dashboard.
+ * Pages Functions proxy for Insomnia Promocode Bot dashboard.
  *
  * Проксирует запросы /api/metrics/* на Worker с метриками,
  * статические файлы (index.html, app.js) отдаёт через env.ASSETS.

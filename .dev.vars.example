@@ -22,7 +22,8 @@ ADMINS=@admin1,@admin2
 WEBHOOK_SECRET=
 
 # URL Agreemod API (без него работает через hardcoded-списки)
-AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1/contacts/search
+# Базовый URL сервера (без /contacts/search — код добавляет его сам)
+AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1
 
 # Креды Agreemod API (без них работает через hardcoded-списки)
 AGREEMOD_LOGIN=

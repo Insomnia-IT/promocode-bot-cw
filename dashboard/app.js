@@ -1,5 +1,5 @@
 /**
- * Dashboard frontend for Promocode Bot business metrics.
+ * Dashboard frontend for Insomnia Promocode Bot business metrics.
  * Fetches data from the Worker API (/api/metrics/*) and renders Chart.js visualizations.
  *
  * Динамическая поддержка любого количества типов промокодов:

@@ -165,7 +165,7 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ### Через Wrangler CLI
 
 ```bash
-npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
+npx wrangler pages deploy dashboard/ --project-name {PAGES_PROJECT_NAME}
 ```
 
 При первом деплое wrangler спросит:
@@ -181,7 +181,7 @@ npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
 | 3 | Выбрать **Connect to Git** (рекомендуется) или **Upload assets** |
 | 4 | **Connect to Git:** выбрать репозиторий → ветка → **Build output directory:** `dashboard` |
 | 5 | **Upload assets:** перетащить папку `dashboard/` в окно браузера |
-| 6 | Project name: `promocode-bot-dashboard` (можно любое) |
+| 6 | Project name: `{PAGES_PROJECT_NAME}` (можно любое) |
 | 7 | Production branch: указать ветку для продакшен-деплоя |
 | 8 | Build command: оставить пустым |
 | 9 | Build output directory: `dashboard` |
@@ -198,7 +198,7 @@ npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
 
 | № | Действие |
 |---|----------|
-| 1 | Cloudflare Dashboard → Workers & Pages → **promocode-bot-dashboard** |
+| 1 | Cloudflare Dashboard → Workers & Pages → **{PAGES_PROJECT_NAME}** |
 | 2 | Вкладка **Settings** → **Environment variables** (в разделе Production) |
 | 3 | **Add variable** → имя: `API_BASE`, значение: полный URL до Worker (без слеша на конце) |
 | 4 | Нажать **Save** |
