@@ -96,11 +96,11 @@ function makeDb() {
   return {
     init: vi.fn().mockResolvedValue(undefined),
     upsertUser: vi.fn().mockResolvedValue(undefined),
-    logActivity: vi.fn().mockResolvedValue(undefined),
     getTotalClaimed: vi.fn().mockResolvedValue(0),
     getClaimedByType: vi.fn().mockResolvedValue(0),
     claimAndGetCode: vi.fn().mockResolvedValue(null),
     archiveUnusedCodes: vi.fn().mockResolvedValue(undefined),
+    archiveAndLoad: vi.fn().mockResolvedValue(undefined),
     loadPromocodes: vi.fn().mockResolvedValue(undefined),
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),
@@ -273,7 +273,6 @@ describe('auth middleware', () => {
     // Auth middleware — второй use (индекс 1), пропускаем антиспам (0)
     await middlewares[1]?.fn(ctx, next);
     expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', '[волонтёр] Test User');
-    expect(db.logActivity).toHaveBeenCalled();
     expect(next).toHaveBeenCalled();
     expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer');
   });
@@ -583,7 +582,7 @@ describe('file upload', () => {
       role: 'org',
     };
     await findMw('on', ':file')?.fn(ctx, vi.fn());
-    expect(db.loadPromocodes).toHaveBeenCalled();
+    expect(db.archiveAndLoad).toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Загружено'));
     expect(metrics.fileUpload).toHaveBeenCalledWith(1, 'csv', 'success', 3);
   }, 15000);

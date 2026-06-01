@@ -97,10 +97,6 @@ export function registerHandlers(
     const person = result.person as Person;
     await db.upsertUser(person.userId, person.username, person.name);
 
-    // Логируем сообщение
-    const messageText = ctx.message?.text ?? ctx.callbackQuery?.data ?? '[не-текстовое]';
-    await db.logActivity(person.userId, messageText);
-
     // Прокидываем person в сессию
     (ctx as unknown as { person: Person }).person = person;
 
@@ -274,7 +270,7 @@ export function registerHandlers(
 
     const messages = await buildStatText(db);
     for (const text of messages) {
-      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
+      await ctx.reply(`\`\`\`\n${text}\n\`\`\``);
     }
   });
 

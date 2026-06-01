@@ -464,14 +464,11 @@ export async function loadPromocodes(
 
   try {
     // Архивация: только fixed-типы, только если есть в файле
-    const fixedTypes = [DiscountType.FIRST_WAVE_PRICE, DiscountType.MINIMAL_PRICE];
-    for (const dt of fixedTypes) {
-      if (rows.some((r) => r.type === dt)) {
-        await db.archiveUnusedCodes(dt);
-      }
-    }
+    const archiveTypes = [DiscountType.FIRST_WAVE_PRICE, DiscountType.MINIMAL_PRICE].filter((dt) =>
+      rows.some((r) => r.type === dt)
+    );
 
-    await db.loadPromocodes(rows, userId);
+    await db.archiveAndLoad(rows, userId, archiveTypes);
     return { success: true, loaded: rows.length, skipped };
   } catch (e) {
     console.error(

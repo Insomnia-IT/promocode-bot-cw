@@ -36,7 +36,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(9);
+      expect(d1.exec).toHaveBeenCalledTimes(8);
     });
   });
 
@@ -48,16 +48,6 @@ describe('Database', () => {
       expect(d1.prepare).toHaveBeenCalled();
       expect(d1.prepare().bind).toHaveBeenCalled();
       expect(d1.prepare().run).toHaveBeenCalled();
-    });
-  });
-
-  describe('logActivity', () => {
-    it('записывает сообщение в лог', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
-      await db.logActivity(123, '/start');
-      expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalled();
     });
   });
 
@@ -134,6 +124,16 @@ describe('Database', () => {
         DiscountType.ARCHIVED,
         DiscountType.FIRST_WAVE_PRICE
       );
+    });
+  });
+
+  describe('archiveAndLoad', () => {
+    it('выполняет archive + insert в одном batch', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+      await db.archiveAndLoad(rows, 1, [DiscountType.FIRST_WAVE_PRICE]);
+      expect(d1.batch).toHaveBeenCalled();
     });
   });
 

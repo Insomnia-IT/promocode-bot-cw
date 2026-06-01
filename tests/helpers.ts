@@ -35,11 +35,11 @@ export function mockDb(overrides: Partial<Database> = {}): Database {
   return {
     init: vi.fn().mockResolvedValue(undefined),
     upsertUser: vi.fn().mockResolvedValue(undefined),
-    logActivity: vi.fn().mockResolvedValue(undefined),
     getTotalClaimed: vi.fn().mockResolvedValue(0),
     getClaimedByType: vi.fn().mockResolvedValue(0),
     claimAndGetCode: vi.fn().mockResolvedValue(null),
     archiveUnusedCodes: vi.fn().mockResolvedValue(undefined),
+    archiveAndLoad: vi.fn().mockResolvedValue(undefined),
     loadPromocodes: vi.fn().mockResolvedValue(undefined),
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),

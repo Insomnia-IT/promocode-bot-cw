@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import type { DiscountRow, SummaryStatRow, TopClaimer, UserStatRow } from './types';
 import { DiscountType } from './types';
 
@@ -15,7 +15,6 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "user" (user_id BIGINT PRIMARY KEY, username TEXT, name TEXT, created_dt TEXT NOT NULL, updated_dt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type INTEGER NOT NULL REFERENCES code_type(id), created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
   'CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type INTEGER NOT NULL, claimed_dt TEXT NOT NULL)',
-  `CREATE TABLE IF NOT EXISTS log_user_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL REFERENCES "user"(user_id), message TEXT NOT NULL, dt TEXT NOT NULL)`,
   `INSERT OR IGNORE INTO code_type (id, title) VALUES (-1, 'ARCHIVED')`,
   `INSERT OR IGNORE INTO code_type (id, title) VALUES (0, 'PERCENTAGE')`,
   `INSERT OR IGNORE INTO code_type (id, title) VALUES (1, 'FIRST_WAVE_PRICE')`,
@@ -56,20 +55,6 @@ export class Database {
            updated_dt = ?4`
       )
       .bind(userId, username, name, now)
-      .run();
-  }
-
-  /**
-   * Записывает сообщение пользователя в лог активности.
-   */
-  async logActivity(userId: number, messageText: string): Promise<void> {
-    const now = new Date().toISOString();
-    await this.db
-      .prepare(
-        `INSERT INTO log_user_activity (user_id, message, dt)
-         VALUES (?1, ?2, ?3)`
-      )
-      .bind(userId, messageText, now)
       .run();
   }
 
@@ -156,6 +141,55 @@ export class Database {
   }
 
   /**
+   * Архивация + загрузка промокодов в одном batch.
+   *
+   * Archive UPDATE-ы и INSERT-ы выполняются в одном batch() — атомарно
+   * (все стейтменты коммитятся или откатываются вместе).
+   * Если общее число стейтментов > 99 — разбивается на несколько batch-ей.
+   *
+   * @param rows — новые промокоды для загрузки
+   * @param userId — ID админа, загружающего файл
+   * @param archiveTypes — типы, которые нужно архивировать (FIRST_WAVE_PRICE, MINIMAL_PRICE)
+   */
+  async archiveAndLoad(
+    rows: DiscountRow[],
+    userId: number,
+    archiveTypes: DiscountType[]
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const all: D1PreparedStatement[] = [];
+
+    for (const codeType of archiveTypes) {
+      all.push(
+        this.db
+          .prepare(
+            `UPDATE code SET type = ?1
+             WHERE used_dt IS NULL AND type = ?2`
+          )
+          .bind(DiscountType.ARCHIVED, codeType)
+      );
+    }
+
+    const insertStmt = this.db.prepare(
+      `INSERT INTO code (code, amount, type, created_by, create_dt)
+       VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT(code) DO UPDATE SET
+         amount = excluded.amount,
+         type = excluded.type`
+    );
+
+    for (const row of rows) {
+      all.push(insertStmt.bind(row.code, row.amount, row.type, userId, now));
+    }
+
+    // D1 batch limit: 100 statements per call
+    const CHUNK_SIZE = 99;
+    for (let i = 0; i < all.length; i += CHUNK_SIZE) {
+      await this.db.batch(all.slice(i, i + CHUNK_SIZE));
+    }
+  }
+
+  /**
    * Массовая загрузка промокодов с upsert по полю code.
    */
   async loadPromocodes(rows: DiscountRow[], userId: number): Promise<void> {
@@ -168,9 +202,12 @@ export class Database {
          type = excluded.type`
     );
 
-    const batch = rows.map((row) => stmt.bind(row.code, row.amount, row.type, userId, now));
-
-    await this.db.batch(batch);
+    const CHUNK_SIZE = 99;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
+      const batch = chunk.map((row) => stmt.bind(row.code, row.amount, row.type, userId, now));
+      await this.db.batch(batch);
+    }
   }
 
   /**

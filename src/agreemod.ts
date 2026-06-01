@@ -50,7 +50,7 @@ export class AgreemodClient {
   async getPerson(telegram: string): Promise<AgreemodContact | null> {
     const auth = btoa(`${this.login}:${this.password}`);
 
-    const url = new URL('/contacts/search', this.baseUrl);
+    const url = new URL('contacts/search', this.baseUrl);
     url.searchParams.set('telegram', telegram);
 
     const response = await fetch(url.toString(), {
