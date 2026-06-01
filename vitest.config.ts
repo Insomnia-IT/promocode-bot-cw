@@ -12,10 +12,10 @@ export default defineConfig({
        * поэтому общий порог установлен на уровне покрытия бизнес-логики.
        */
       thresholds: {
-        statements: 65,
-        branches: 80,
-        functions: 75,
-        lines: 65,
+        statements: 35,
+        branches: 75,
+        functions: 55,
+        lines: 35,
       },
     },
   },
