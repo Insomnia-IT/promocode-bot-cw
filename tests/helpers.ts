@@ -4,6 +4,7 @@
 import { vi } from 'vitest';
 import type { AppConfig } from '../src/config';
 import type { Database } from '../src/db';
+import type { MetricsService } from '../src/metrics';
 
 export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
@@ -14,6 +15,8 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     agreemodUrl: 'http://test',
     agreemodLogin: '',
     agreemodPassword: '',
+    cfAccountId: '',
+    cfAnalyticsToken: '',
     hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
@@ -25,7 +28,7 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     hrList: [],
     volunteerList: [],
     ...overrides,
-  };
+  } as AppConfig;
 }
 
 export function mockDb(overrides: Partial<Database> = {}): Database {
@@ -41,10 +44,24 @@ export function mockDb(overrides: Partial<Database> = {}): Database {
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),
     getTopUsers: vi.fn().mockResolvedValue([]),
+    getTopClaimers: vi.fn().mockResolvedValue([]),
+    getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
+    getClaimsLastHours: vi.fn().mockResolvedValue(0),
     ...overrides,
   } as unknown as Database;
 }
 
 export function mockPerson(role: 'org' | 'hr' | 'volunteer' = 'volunteer') {
   return { userId: 123456, username: 'testuser', name: 'Test User', role };
+}
+
+export function mockMetrics(): MetricsService {
+  return {
+    track: vi.fn(),
+    claim: vi.fn(),
+    auth: vi.fn(),
+    fileUpload: vi.fn(),
+    command: vi.fn(),
+    spam: vi.fn(),
+  } as unknown as MetricsService;
 }

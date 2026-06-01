@@ -1,0 +1,112 @@
+/**
+ * @vitest-environment node
+ * @see src/metrics.ts
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { MetricEvent, MetricsService } from '../../src/metrics';
+
+function makeAnalyticsMock() {
+  return {
+    writeDataPoint: vi.fn(),
+  };
+}
+
+describe('MetricsService', () => {
+  it('пишет data point при вызове track', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.track(MetricEvent.CLAIM, {
+      userId: 123,
+      role: 'volunteer',
+      detail: 'percentage',
+      result: 'success',
+    });
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['123'],
+      blobs: ['claim', 'volunteer', 'percentage', 'success'],
+      doubles: [1, 0],
+    });
+  });
+
+  it('не пишет если disabled', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine, false);
+
+    svc.track(MetricEvent.CLAIM);
+    expect(ae.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it('не пишет если нет binding', () => {
+    const svc = new MetricsService(undefined);
+
+    svc.track(MetricEvent.CLAIM);
+    // no error
+  });
+
+  it('helper claim() вызывает track с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.claim(456, 'org', 'first_wave_price', 'success');
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['456'],
+      blobs: ['claim', 'org', 'first_wave_price', 'success'],
+      doubles: [1, 0],
+    });
+  });
+
+  it('helper auth() вызывает track с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.auth(789, 'agreemod', 'success', 'hr');
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['789'],
+      blobs: ['auth', 'hr', 'agreemod', 'success'],
+      doubles: [1, 0],
+    });
+  });
+
+  it('helper fileUpload() вызывает track с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.fileUpload(111, 'csv', 'success', 42);
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['111'],
+      blobs: ['file_upload', 'admin', 'csv', 'success'],
+      doubles: [1, 42],
+    });
+  });
+
+  it('helper command() вызывает track с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.command(222, 'volunteer', '/claim');
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['222'],
+      blobs: ['command', 'volunteer', '/claim', ''],
+      doubles: [1, 0],
+    });
+  });
+
+  it('helper spam() вызывает track с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.spam(333);
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['333'],
+      blobs: ['spam', '', '', ''],
+      doubles: [1, 0],
+    });
+  });
+});

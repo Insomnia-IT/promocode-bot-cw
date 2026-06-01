@@ -83,4 +83,7 @@ export const TEXTS = {
 
   /** Устаревшая inline-кнопка (callback query без обработчика) */
   staleCallback: 'Кнопка устарела, используйте /claim',
+
+  /** /metrics — хедер */
+  metricsHeader: '📊 Business Metrics',
 } as const;

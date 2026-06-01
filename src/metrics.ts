@@ -1,0 +1,77 @@
+/**
+ * Сервис для записи бизнес-метрик в Cloudflare Analytics Engine.
+ *
+ * Все вызовы fire-and-forget (неблокирующие) — не требуют await,
+ * не добавляют latency к ответу пользователя.
+ *
+ * Схема dataset promocode_bot_metrics:
+ *   index1: user_id (str) — ключ семплирования per-user
+ *   blob1:  event_type  — категория события
+ *   blob2:  role        — роль пользователя
+ *   blob3:  detail      — специфика события (discount_type / auth_source / command / file_type)
+ *   blob4:  result      — исход (success / fail / denied / not_found / error / limit_exceeded / no_codes)
+ *   double1: count      — всегда 1
+ *   double2: value      — дополнительное числовое значение (loaded_count, skipped_count, processing_ms)
+ */
+
+export enum MetricEvent {
+  CLAIM = 'claim',
+  AUTH = 'auth',
+  FILE_UPLOAD = 'file_upload',
+  COMMAND = 'command',
+  SPAM = 'spam',
+}
+
+export interface MetricData {
+  userId?: number;
+  role?: string;
+  detail?: string;
+  result?: string;
+  value?: number;
+}
+
+export class MetricsService {
+  private binding: AnalyticsEngineDataset;
+  private enabled: boolean;
+
+  constructor(binding: AnalyticsEngineDataset | undefined, enabled = true) {
+    this.binding = binding as AnalyticsEngineDataset;
+    this.enabled = enabled && !!binding;
+  }
+
+  track(event: MetricEvent, data: MetricData = {}): void {
+    if (!this.enabled) return;
+
+    this.binding.writeDataPoint({
+      indexes: [String(data.userId ?? 0)],
+      blobs: [event, data.role ?? '', data.detail ?? '', data.result ?? ''],
+      doubles: [1, data.value ?? 0],
+    });
+  }
+
+  claim(userId: number, role: string, discountType: string, result: string): void {
+    this.track(MetricEvent.CLAIM, { userId, role, detail: discountType, result });
+  }
+
+  auth(userId: number, authSource: string, result: string, role?: string): void {
+    this.track(MetricEvent.AUTH, { userId, role, detail: authSource, result });
+  }
+
+  fileUpload(userId: number, fileType: string, result: string, loadedCount?: number): void {
+    this.track(MetricEvent.FILE_UPLOAD, {
+      userId,
+      role: 'admin',
+      detail: fileType,
+      result,
+      value: loadedCount,
+    });
+  }
+
+  command(userId: number, role: string, commandName: string): void {
+    this.track(MetricEvent.COMMAND, { userId, role, detail: commandName, result: '' });
+  }
+
+  spam(userId: number): void {
+    this.track(MetricEvent.SPAM, { userId });
+  }
+}

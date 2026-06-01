@@ -1,8 +1,9 @@
 import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
+import type { MetricsService } from './metrics';
 import { TEXTS } from './texts';
-import type { AgreemodContact, DiscountRow, Person, Role } from './types';
+import type { AgreemodContact, DiscountRow, Person, Role, TopClaimer } from './types';
 import { DiscountType } from './types';
 
 /**
@@ -102,14 +103,17 @@ export async function authenticateUser(
   fullName: string,
   userId: number,
   config: AppConfig,
-  agreemod: AgreemodClient
+  agreemod: AgreemodClient,
+  metrics?: MetricsService
 ): Promise<{ person: Person | null; errorText?: string }> {
   if (!username) {
+    metrics?.auth(userId, 'none', 'no_username');
     return { person: null, errorText: TEXTS.noUsername };
   }
 
   // Админ — всегда проходит, независимо от Agreemod и hardcoded
   if (config.admins.includes(username.toLowerCase())) {
+    metrics?.auth(userId, 'admin', 'success', 'org');
     return {
       person: {
         userId,
@@ -132,6 +136,7 @@ export async function authenticateUser(
           if (finalRole === 'volunteer' && config.hrList.includes(username.toLowerCase())) {
             finalRole = 'hr';
           }
+          metrics?.auth(userId, 'agreemod', 'success', finalRole);
           return {
             person: {
               userId,
@@ -142,9 +147,11 @@ export async function authenticateUser(
           };
         }
         // Agreemod ответил, но роль не волонтёр/организатор — отказ
+        metrics?.auth(userId, 'agreemod', 'denied');
         return { person: null, errorText: TEXTS.claimDenied };
       }
       // Agreemod ответил, пользователь не найден — отказ
+      metrics?.auth(userId, 'agreemod', 'not_found');
       return { person: null, errorText: TEXTS.userNotFound };
     } catch (e) {
       // Agreemod недоступен — fallback на hardcoded
@@ -165,6 +172,7 @@ export async function authenticateUser(
     config.volunteerList
   );
   if (hardcodedRole) {
+    metrics?.auth(userId, 'hardcoded', 'success', hardcodedRole);
     return {
       person: {
         userId,
@@ -175,6 +183,7 @@ export async function authenticateUser(
     };
   }
 
+  metrics?.auth(userId, 'hardcoded', 'not_found');
   return { person: null, errorText: TEXTS.userNotFound };
 }
 
@@ -503,7 +512,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   let chunk: string[] = [];
 
   for (let i = 0; i < stats.length; i++) {
-    const row = stats[i] as NonNullable<typeof stats[number]>;
+    const row = stats[i] as NonNullable<(typeof stats)[number]>;
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
     const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);
@@ -550,4 +559,53 @@ export async function buildStatText(db: Database): Promise<string[]> {
   messages[messages.length - 1] += `\n${footer.join('\n')}`;
 
   return messages;
+}
+
+/**
+ * Формирует текст для команды /metrics (текстовая сводка).
+ * Использует точные данные из D1 (log_code_usage).
+ */
+export async function buildMetricsText(db: Database): Promise<string> {
+  const [claims24h, users24h, topOverall, topPercentage, topFirstWave, topMinimal] =
+    await Promise.all([
+      db.getClaimsLastHours(24),
+      db.getUniqueUsersLastHours(24),
+      db.getTopClaimers(5),
+      db.getTopClaimers(3, DiscountType.PERCENTAGE),
+      db.getTopClaimers(3, DiscountType.FIRST_WAVE_PRICE),
+      db.getTopClaimers(3, DiscountType.MINIMAL_PRICE),
+    ]);
+
+  const summaryStats = await db.getSummaryStats();
+  const totalFree = summaryStats.reduce((acc, r) => acc + r.free, 0);
+
+  const lines: string[] = [];
+  lines.push('📊 *Business Metrics*');
+  lines.push('━━━━━━━━━━━━━━━━━━━');
+  lines.push(`Claims \\(24h\\):  ${claims24h}`);
+  lines.push(`Users \\(24h\\):   ${users24h}`);
+  lines.push(`Codes remaining: ${totalFree}`);
+  lines.push('━━━━━━━━━━━━━━━━━━━');
+
+  lines.push('🏆 *Top Claimers \\(overall\\)*');
+  for (const c of topOverall) {
+    lines.push(`  @${c.username}\\: ${c.claims}`);
+  }
+
+  lines.push('');
+  lines.push('🏆 *By Type*');
+  lines.push(`  percentage\\:      ${fmtLeaders(topPercentage)}`);
+  lines.push(`  first\\_wave\\:    ${fmtLeaders(topFirstWave)}`);
+  lines.push(`  minimal\\_price\\: ${fmtLeaders(topMinimal)}`);
+
+  lines.push('');
+  lines.push('━━━━━━━━━━━━━━━━━━━');
+  lines.push('_Use /stat for detailed breakdown_');
+
+  return lines.join('\n');
+}
+
+function fmtLeaders(arr: TopClaimer[]): string {
+  if (arr.length === 0) return '—';
+  return arr.map((c) => `@${c.username} ${c.claims}`).join(', ');
 }

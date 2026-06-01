@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Promocode Bot — Business Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.header h1 { font-size: 24px; font-weight: 600; color: #f0f6fc; }
+.header .subtitle { color: #8b949e; font-size: 14px; }
+.controls { display: flex; gap: 8px; align-items: center; }
+.controls button { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; padding: 6px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.controls button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.controls button:hover { background: #30363d; }
+.controls .error { color: #f85149; font-size: 13px; margin-left: 12px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+.card .label { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.card .value { font-size: 28px; font-weight: 700; }
+.card .value.green { color: #3fb950; }
+.card .value.blue { color: #58a6ff; }
+.card .value.yellow { color: #d29922; }
+.card .value.red { color: #f85149; }
+
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+@media (max-width: 800px) { .charts { grid-template-columns: 1fr; } }
+.chart-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+.chart-box h3 { font-size: 14px; color: #8b949e; margin-bottom: 12px; }
+.chart-box canvas { max-height: 280px; }
+
+.top-users { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 24px; }
+.top-users h3 { font-size: 14px; color: #8b949e; margin-bottom: 12px; }
+.top-users table { width: 100%; border-collapse: collapse; }
+.top-users th, .top-users td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #21262d; font-size: 13px; }
+.top-users th { color: #8b949e; font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
+.top-users .rank { color: #8b949e; width: 32px; }
+.top-users .rank.gold { color: #d29922; }
+.top-users .rank.silver { color: #c9d1d9; }
+.top-users .rank.bronze { color: #a371f7; }
+
+.by-type { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+@media (max-width: 800px) { .by-type { grid-template-columns: 1fr; } }
+.type-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+.type-box h4 { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+.type-box .leader { font-size: 13px; padding: 4px 0; }
+.type-box .leader .name { color: #58a6ff; }
+.type-box .leader .count { color: #8b949e; }
+
+.footer { text-align: center; color: #484f58; font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>📊 Promocode Bot</h1>
+    <div class="subtitle">Business Metrics Dashboard</div>
+  </div>
+  <div class="controls">
+    <button data-period="24h">24h</button>
+    <button data-period="7d" class="active">7d</button>
+    <button data-period="30d">30d</button>
+    <span class="error" id="error"></span>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="label">Total Claims</div><div class="value blue" id="totalClaims">—</div></div>
+  <div class="card"><div class="label">Unique Users</div><div class="value green" id="uniqueUsers">—</div></div>
+  <div class="card"><div class="label">Codes Remaining</div><div class="value yellow" id="codesRemaining">—</div></div>
+  <div class="card"><div class="label">Errors (24h)</div><div class="value red" id="healthErrors">—</div></div>
+</div>
+
+<div class="charts">
+  <div class="chart-box"><h3>📈 Claims Over Time</h3><canvas id="claimsChart"></canvas></div>
+  <div class="chart-box"><h3>📊 Claims by Discount Type</h3><canvas id="typeChart"></canvas></div>
+</div>
+
+<div class="top-users">
+  <h3>🏆 Top Claimers (overall)</h3>
+  <table>
+    <thead><tr><th>#</th><th>Username</th><th>Claims</th><th>Top Type</th></tr></thead>
+    <tbody id="topUsersBody"></tbody>
+  </table>
+</div>
+
+<div class="by-type">
+  <div class="type-box" id="typePercentage"><h4>📦 Percentage</h4></div>
+  <div class="type-box" id="typeFirstWave"><h4>🎫 First Wave Price</h4></div>
+  <div class="type-box" id="typeMinimal"><h4>💎 Minimal Price</h4></div>
+</div>
+
+<div class="footer">
+  Data from Cloudflare Analytics Engine · Auto-refresh every 30s
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

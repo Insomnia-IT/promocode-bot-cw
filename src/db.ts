@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { DiscountRow, SummaryStatRow, UserStatRow } from './types';
+import type { DiscountRow, SummaryStatRow, TopClaimer, UserStatRow } from './types';
 import { DiscountType } from './types';
 
 /**
@@ -232,5 +232,64 @@ export class Database {
       .all<{ username: string; count: number }>();
 
     return result.results ?? [];
+  }
+
+  /**
+   * Топ пользователей по общему количеству полученных промокодов.
+   * Используется для /metrics в Telegram.
+   */
+  async getTopClaimers(limit = 5, type?: DiscountType): Promise<TopClaimer[]> {
+    const typeWhere = type !== undefined ? 'AND lcu.code_type = ?2' : '';
+    const bindings = [limit];
+    if (type !== undefined) bindings.push(type);
+
+    const result = await this.db
+      .prepare(
+        `SELECT u.username, u.user_id, COUNT(*) as claims
+         FROM log_code_usage lcu
+         JOIN "user" u ON u.user_id = lcu.user_id
+         WHERE 1=1 ${typeWhere}
+         GROUP BY u.user_id
+         ORDER BY claims DESC
+         LIMIT ?1`
+      )
+      .bind(...bindings)
+      .all<TopClaimer>();
+
+    return result.results ?? [];
+  }
+
+  /**
+   * Количество уникальных пользователей, получивших промокоды за последние N часов.
+   */
+  async getUniqueUsersLastHours(hours = 24): Promise<number> {
+    const since = new Date(Date.now() - hours * 3600_000).toISOString();
+    const result = await this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT user_id) as cnt
+         FROM log_code_usage
+         WHERE claimed_dt >= ?1`
+      )
+      .bind(since)
+      .first<{ cnt: number }>();
+
+    return result?.cnt ?? 0;
+  }
+
+  /**
+   * Общее количество успешных выдач за последние N часов.
+   */
+  async getClaimsLastHours(hours = 24): Promise<number> {
+    const since = new Date(Date.now() - hours * 3600_000).toISOString();
+    const result = await this.db
+      .prepare(
+        `SELECT COUNT(*) as cnt
+         FROM log_code_usage
+         WHERE claimed_dt >= ?1`
+      )
+      .bind(since)
+      .first<{ cnt: number }>();
+
+    return result?.cnt ?? 0;
   }
 }

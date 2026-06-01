@@ -65,6 +65,8 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     agreemodUrl: 'http://test',
     agreemodLogin: '',
     agreemodPassword: '',
+    cfAccountId: '',
+    cfAnalyticsToken: '',
     hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
@@ -76,6 +78,17 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     hrList: [],
     volunteerList: [],
     ...overrides,
+  };
+}
+
+function makeMetrics() {
+  return {
+    track: vi.fn(),
+    claim: vi.fn(),
+    auth: vi.fn(),
+    fileUpload: vi.fn(),
+    command: vi.fn(),
+    spam: vi.fn(),
   };
 }
 
@@ -125,8 +138,9 @@ function setup(config?: Record<string, unknown>) {
   const cfg = makeConfig(config);
   const db = makeDb();
   const agreemod = { getPerson: vi.fn() };
-  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient);
-  return { bot, cfg, db, agreemod };
+  const metrics = makeMetrics();
+  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient, metrics as never);
+  return { bot, cfg, db, agreemod, metrics };
 }
 
 function setupWithDb(db: ReturnType<typeof makeDb>, config?: Record<string, unknown>) {
@@ -134,8 +148,9 @@ function setupWithDb(db: ReturnType<typeof makeDb>, config?: Record<string, unkn
   const bot = new (BotMock as unknown as new (...args: unknown[]) => Record<string, unknown>)();
   const cfg = makeConfig(config);
   const agreemod = { getPerson: vi.fn() };
-  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient);
-  return { bot, cfg, db, agreemod };
+  const metrics = makeMetrics();
+  registerHandlers(bot as never, cfg, db, agreemod as unknown as AgreemodClient, metrics as never);
+  return { bot, cfg, db, agreemod, metrics };
 }
 
 beforeEach(() => {
@@ -154,8 +169,8 @@ describe('anti-spam middleware', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('блокирует повторный запрос в пределах лимита', async () => {
-    setup();
+  it('блокирует повторный запрос в пределах лимита и логирует метрику', async () => {
+    const { metrics } = setup();
     const next = vi.fn().mockResolvedValue(undefined);
     const ctx = makeCtx({ from: { id: 999 } });
 
@@ -166,6 +181,7 @@ describe('anti-spam middleware', () => {
     await findMw('use')?.fn(ctx, next);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.doNotSpam);
     expect(next).not.toHaveBeenCalled();
+    expect(metrics.spam).toHaveBeenCalledWith(999);
   });
 
   it('пропускает запрос если нет ctx.from', async () => {
@@ -317,7 +333,7 @@ describe('callback query claim', () => {
   it('выдаёт промокод при успешной проверке', async () => {
     const db = makeDb();
     db.claimAndGetCode.mockResolvedValue({ code: 'TESTCODE', id: 1 });
-    setupWithDb(db);
+    const { metrics } = setupWithDb(db);
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
       userId: 1,
@@ -330,12 +346,13 @@ describe('callback query claim', () => {
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.answerCallbackQuery).toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('TESTCODE'));
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'success');
   });
 
   it('отклоняет при превышении лимита', async () => {
     const db = makeDb();
     db.getTotalClaimed.mockResolvedValue(5);
-    setupWithDb(db);
+    const { metrics } = setupWithDb(db);
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
       userId: 1,
@@ -347,10 +364,11 @@ describe('callback query claim', () => {
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.limitExceeded);
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'limit_exceeded');
   });
 
   it('сообщает если коды закончились', async () => {
-    setup();
+    const { metrics } = setup();
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
       userId: 1,
@@ -362,12 +380,13 @@ describe('callback query claim', () => {
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.noCodesLeft);
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'no_codes');
   });
 
   it('админ может получить промокод без лимита', async () => {
     const db = makeDb();
     db.claimAndGetCode.mockResolvedValue({ code: 'ADMINCODE', id: 1 });
-    setupWithDb(db, { admins: ['admin'] });
+    const { metrics } = setupWithDb(db, { admins: ['admin'] });
     const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
     (ctx as unknown as { person: unknown }).person = {
       userId: 1,
@@ -380,6 +399,7 @@ describe('callback query claim', () => {
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(db.getTotalClaimed).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('ADMINCODE'));
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'org', 'percentage', 'success');
   });
 
   it('отвечает unknownDiscountType при ARCHIVED', async () => {

@@ -3,6 +3,7 @@ import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import {
+  type ParseResult,
   TYPE_MAP,
   authenticateUser,
   buildStatText,
@@ -12,8 +13,9 @@ import {
   loadPromocodes,
   parseCsv,
   parseXlsx,
-  type ParseResult,
 } from './logic';
+import { buildMetricsText } from './logic';
+import type { MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { Person } from './types';
 import { DiscountType } from './types';
@@ -45,7 +47,8 @@ export function registerHandlers(
   bot: Bot,
   config: AppConfig,
   db: Database,
-  agreemod: AgreemodClient
+  agreemod: AgreemodClient,
+  metrics?: MetricsService
 ): void {
   // --- Антиспам-обёртка ---
   bot.use(async (ctx, next) => {
@@ -60,6 +63,7 @@ export function registerHandlers(
 
     const last = lastRequestTime.get(userId);
     if (last && now - last < config.requestLimitSeconds * 1000) {
+      metrics?.spam(userId);
       await ctx.reply(TEXTS.doNotSpam);
       return;
     }
@@ -75,7 +79,14 @@ export function registerHandlers(
     const fullName =
       [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || username || '';
 
-    const result = await authenticateUser(username ?? '', fullName, ctx.from.id, config, agreemod);
+    const result = await authenticateUser(
+      username ?? '',
+      fullName,
+      ctx.from.id,
+      config,
+      agreemod,
+      metrics
+    );
 
     if (result.errorText) {
       await ctx.reply(result.errorText);
@@ -92,6 +103,13 @@ export function registerHandlers(
 
     // Прокидываем person в сессию
     (ctx as unknown as { person: Person }).person = person;
+
+    // Метрика: отслеживаем команду
+    const command = ctx.message?.text?.split(' ')[0] ?? ctx.callbackQuery?.data ?? '';
+    if (command) {
+      metrics?.command(person.userId, person.role, command);
+    }
+
     return next();
   });
 
@@ -161,16 +179,19 @@ export function registerHandlers(
     const allowed = isAdmin || (await canClaim(person, discountType, config, db));
 
     if (!allowed) {
+      metrics?.claim(person.userId, person.role, typeKey, 'limit_exceeded');
       await ctx.reply(TEXTS.limitExceeded);
       return;
     }
 
     const code = await issueCode(person, discountType, config, db);
     if (!code) {
+      metrics?.claim(person.userId, person.role, typeKey, 'no_codes');
       await ctx.reply(TEXTS.noCodesLeft);
       return;
     }
 
+    metrics?.claim(person.userId, person.role, typeKey, 'success');
     await ctx.reply(TEXTS.codeIssued(code));
   });
 
@@ -231,8 +252,10 @@ export function registerHandlers(
 
       if (result.success) {
         const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
+        metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'success', result.loaded);
         await ctx.reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
       } else {
+        metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'fail');
         await ctx.reply(TEXTS.fileFail);
       }
     } catch (e) {
@@ -253,6 +276,19 @@ export function registerHandlers(
     for (const text of messages) {
       await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }
+  });
+
+  // --- /metrics — только админы ---
+  bot.command('metrics', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username)) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    const text = await buildMetricsText(db);
+    await ctx.reply(text, { parse_mode: 'MarkdownV2' });
   });
 
   // --- Обработка нераспознанных callback query (устаревшие кнопки) ---

@@ -1,8 +1,10 @@
 import { Bot, webhookCallback } from 'grammy';
 import { AgreemodClient } from './agreemod';
+import { MetricsApi } from './api';
 import { loadConfig } from './config';
 import { Database } from './db';
 import { registerHandlers } from './handlers';
+import { MetricsService } from './metrics';
 
 /**
  * Точка входа Cloudflare Worker.
@@ -10,6 +12,12 @@ import { registerHandlers } from './handlers';
  * Инициализирует бота, базу данных, конфигурацию,
  * загружает hardcoded-списки из .txt файлов (вшиваются в бандл при сборке)
  * и настраивает webhook.
+ *
+ * API-эндпоинты для дашборда:
+ *   GET /api/metrics/summary    — сводка
+ *   GET /api/metrics/timeseries — claims по дням
+ *   GET /api/metrics/users      — топ пользователей
+ *   GET /api/metrics/health     — здоровье бота
  */
 
 import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
@@ -47,6 +55,15 @@ export default {
         }
       );
 
+      const metrics = new MetricsService(env.ANALYTICS);
+
+      // API-эндпоинты для дашборда
+      const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/')) {
+        const api = new MetricsApi(config, metrics);
+        return api.handle(request);
+      }
+
       const dbBinding = env.DB;
       if (!dbBinding) throw new Error('DB binding not configured');
       const db = new Database(dbBinding);
@@ -63,7 +80,7 @@ export default {
 
       const bot = new Bot(config.botToken);
 
-      registerHandlers(bot, config, db, agreemod);
+      registerHandlers(bot, config, db, agreemod, metrics);
 
       // Проверка webhook secret (timing-safe сравнение)
       const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';

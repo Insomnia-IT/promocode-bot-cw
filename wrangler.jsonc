@@ -28,6 +28,12 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-05-24",
   "compatibility_flags": ["nodejs_compat"],
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "promocode_bot_metrics"
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

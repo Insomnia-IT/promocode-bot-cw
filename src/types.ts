@@ -1,3 +1,5 @@
+import type { MetricEvent } from './metrics';
+
 /**
  * Справочник типов скидок.
  */
@@ -78,4 +80,55 @@ export interface AgreemodContact {
   role: string | null;
   volunteer: string[];
   organize: string[];
+}
+
+/**
+ * Событие бизнес-метрики (для записи в Analytics Engine).
+ */
+export interface MetricEventData {
+  event: MetricEvent;
+  userId?: number;
+  role?: string;
+  detail?: string;
+  result?: string;
+  value?: number;
+}
+
+/**
+ * Топ-пользователь (из D1 или Analytics Engine).
+ */
+export interface TopClaimer {
+  username: string;
+  user_id: number;
+  claims: number;
+}
+
+/**
+ * Ответ API метрик (для дашборда).
+ */
+export interface MetricsSummaryResponse {
+  period: string;
+  totalClaims: number;
+  uniqueUsers: number;
+  errors: number;
+}
+
+export interface TimeseriesPoint {
+  date: string;
+  percentage: number;
+  first_wave_price: number;
+  minimal_price: number;
+}
+
+export interface TopClaimersResponse {
+  period: string;
+  total_users: number;
+  top: { user_id: number; username: string; claims: number; rank: number }[];
+  by_type: Record<string, { username: string; claims: number }[]>;
+}
+
+export interface HealthResponse {
+  agreemodErrors: number;
+  spamTriggers: number;
+  authFailures: number;
 }
