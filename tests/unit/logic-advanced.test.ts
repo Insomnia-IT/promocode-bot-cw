@@ -509,8 +509,8 @@ describe('buildMetricsText', () => {
   it('формирует текст со статистикой за 24ч и топом', async () => {
     const { buildMetricsText } = await import('../../src/logic');
     const db = mockDb({
-      getClaimsLastHours: vi.fn().mockResolvedValue(10),
-      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
+      getTotalClaims: vi.fn().mockResolvedValue(10),
+      getTotalUniqueUsers: vi.fn().mockResolvedValue(5),
       getTopClaimers: vi
         .fn()
         .mockResolvedValueOnce([
@@ -547,8 +547,8 @@ describe('buildMetricsText', () => {
   it('экранирует underscore в username лидеров', async () => {
     const { buildMetricsText } = await import('../../src/logic');
     const db = mockDb({
-      getClaimsLastHours: vi.fn().mockResolvedValue(10),
-      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
+      getTotalClaims: vi.fn().mockResolvedValue(10),
+      getTotalUniqueUsers: vi.fn().mockResolvedValue(5),
       getTopClaimers: vi
         .fn()
         .mockResolvedValueOnce([
@@ -569,8 +569,8 @@ describe('buildMetricsText', () => {
   it('показывает прочерк для типа без лидеров', async () => {
     const { buildMetricsText } = await import('../../src/logic');
     const db = mockDb({
-      getClaimsLastHours: vi.fn().mockResolvedValue(0),
-      getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
+      getTotalClaims: vi.fn().mockResolvedValue(0),
+      getTotalUniqueUsers: vi.fn().mockResolvedValue(0),
       getTopClaimers: vi.fn().mockResolvedValue([]),
       getSummaryStats: vi.fn().mockResolvedValue([]),
     });

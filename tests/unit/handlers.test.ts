@@ -106,6 +106,8 @@ function makeDb() {
     getTopClaimers: vi.fn().mockResolvedValue([]),
     getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
     getClaimsLastHours: vi.fn().mockResolvedValue(0),
+    getTotalClaims: vi.fn().mockResolvedValue(0),
+    getTotalUniqueUsers: vi.fn().mockResolvedValue(0),
     getArchivedCount: vi.fn().mockResolvedValue(0),
   };
 }
@@ -165,8 +167,8 @@ beforeEach(() => {
 describe('/metrics', () => {
   it('админ получает бизнес-метрики', async () => {
     const db = makeDb();
-    db.getClaimsLastHours.mockResolvedValue(10);
-    db.getUniqueUsersLastHours.mockResolvedValue(5);
+    db.getTotalClaims.mockResolvedValue(10);
+    db.getTotalUniqueUsers.mockResolvedValue(5);
     db.getTopClaimers.mockResolvedValue([{ username: 'alice', user_id: 1, claims: 3 }]);
     db.getClaimStats = vi
       .fn()
@@ -191,7 +193,7 @@ describe('/metrics', () => {
       expect.stringContaining('Business Metrics'),
       expect.objectContaining({ parse_mode: 'MarkdownV2' })
     );
-    expect(db.getClaimsLastHours).toHaveBeenCalledWith(24);
+    expect(db.getTotalClaims).toHaveBeenCalledWith();
     expect(db.getTopClaimers).toHaveBeenCalledWith(5);
   });
 

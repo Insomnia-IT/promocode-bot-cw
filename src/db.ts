@@ -301,6 +301,26 @@ export class Database {
   }
 
   /**
+   * Общее количество успешных выдач за всё время.
+   */
+  async getTotalClaims(): Promise<number> {
+    const result = await this.db
+      .prepare('SELECT COUNT(*) as cnt FROM log_code_usage')
+      .first<{ cnt: number }>();
+    return result?.cnt ?? 0;
+  }
+
+  /**
+   * Количество уникальных пользователей, получавших промокоды за всё время.
+   */
+  async getTotalUniqueUsers(): Promise<number> {
+    const result = await this.db
+      .prepare('SELECT COUNT(DISTINCT user_id) as cnt FROM log_code_usage')
+      .first<{ cnt: number }>();
+    return result?.cnt ?? 0;
+  }
+
+  /**
    * Общее количество успешных выдач за последние N часов.
    */
   async getClaimsLastHours(hours = 24): Promise<number> {

@@ -220,11 +220,7 @@ export default {
                   await sendTelegramMessage(chatId, replyText, config.botToken);
                 } else {
                   metrics?.fileUpload(auth.person.userId, 'xlsx', 'fail');
-                  await sendTelegramMessage(
-                    chatId,
-                    '❌ Ошибка! Данные не загружены!',
-                    config.botToken
-                  );
+                  await sendTelegramMessage(chatId, TEXTS.fileFail, config.botToken);
                 }
               } catch (e) {
                 const errorMsg = e instanceof Error ? e.message : String(e);

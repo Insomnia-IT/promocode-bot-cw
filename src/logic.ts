@@ -609,19 +609,26 @@ export async function buildStatText(db: Database): Promise<string[]> {
 
 /**
  * Формирует текст для команды /metrics (текстовая сводка).
- * Использует точные данные из D1 (log_code_usage).
+ * Использует точные данные из D1 (log_code_usage) за всё время.
  */
 export async function buildMetricsText(db: Database): Promise<string> {
-  const [claims24h, users24h, topOverall, topPercentage, topFirstWave, topMinimal, archivedCount] =
-    await Promise.all([
-      db.getClaimsLastHours(24),
-      db.getUniqueUsersLastHours(24),
-      db.getTopClaimers(5),
-      db.getTopClaimers(3, DiscountType.PERCENTAGE),
-      db.getTopClaimers(3, DiscountType.FIRST_WAVE_PRICE),
-      db.getTopClaimers(3, DiscountType.MINIMAL_PRICE),
-      db.getArchivedCount(),
-    ]);
+  const [
+    totalClaims,
+    totalUsers,
+    topOverall,
+    topPercentage,
+    topFirstWave,
+    topMinimal,
+    archivedCount,
+  ] = await Promise.all([
+    db.getTotalClaims(),
+    db.getTotalUniqueUsers(),
+    db.getTopClaimers(5),
+    db.getTopClaimers(3, DiscountType.PERCENTAGE),
+    db.getTopClaimers(3, DiscountType.FIRST_WAVE_PRICE),
+    db.getTopClaimers(3, DiscountType.MINIMAL_PRICE),
+    db.getArchivedCount(),
+  ]);
 
   const summaryStats = await db.getSummaryStats();
   const totalFree = summaryStats.reduce((acc, r) => acc + r.free, 0);
@@ -629,8 +636,8 @@ export async function buildMetricsText(db: Database): Promise<string> {
   const lines: string[] = [];
   lines.push('📊 *Business Metrics*');
   lines.push('━━━━━━━━━━━━━━━━━━━');
-  lines.push(`Claims \\(24h\\):  ${claims24h}`);
-  lines.push(`Users \\(24h\\):   ${users24h}`);
+  lines.push(`Claims:  ${totalClaims}`);
+  lines.push(`Users:   ${totalUsers}`);
   lines.push(`Codes remaining: ${totalFree}`);
   if (archivedCount > 0) {
     lines.push(`Archived codes:  ${archivedCount}`);
