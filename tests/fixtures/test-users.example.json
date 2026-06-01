@@ -1,0 +1,27 @@
+[
+  {
+    "username": "user1",
+    "expectedRole": "org",
+    "hardcodedGroups": []
+  },
+  {
+    "username": "user2",
+    "expectedRole": "volunteer",
+    "hardcodedGroups": []
+  },
+  {
+    "username": "user3",
+    "expectedRole": "hr",
+    "hardcodedGroups": []
+  },
+  {
+    "username": "user4",
+    "expectedRole": "hr",
+    "hardcodedGroups": ["hr"]
+  },
+  {
+    "username": "user5",
+    "expectedRole": null,
+    "hardcodedGroups": []
+  }
+]

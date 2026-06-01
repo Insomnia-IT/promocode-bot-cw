@@ -6,8 +6,10 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, `database_id`, observability). Значения секретов загружаются
-  из `.vars` файлов через `--secrets-file` при деплое.
+  (D1 binding, secrets declaration, observability). `database_id` — плейсхолдер,
+  подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
+  Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
+  Типы биндингов генерируются автоматически (`npm run gen:types`).
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, кнопки, настройки). Редактируется как обычный JSON-файл.
 
@@ -34,13 +36,20 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Вставить полученные `database_id` в `wrangler.jsonc`:
-- `"env" → "staging" → "d1_databases" → "database_id"`
-- `"env" → "production" → "d1_databases" → "database_id"`
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
 
 > **Важно:** `wrangler d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
+
+`database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используется
+плейсхолдер (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальный ID из `.vars` файла,
+post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдер обратно.
+
+> Для локальной разработки (`npm run dev`) используется `wrangler dev --env staging`,
+> который берёт конфигурацию D1 из `env.staging`. Локально D1 эмулируется miniflare,
+> поэтому реальный database_id не требуется.
 
 ### 3. Настроить секреты
 
@@ -59,13 +68,15 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
+| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — fallback на hardcoded-списки |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
 
-> **Интеграционные тесты с Agreemod:** для запуска нужна переменная
-> `AGREEMOD_TEST_USER` (реальный никнейм в базе Agreemod).
+> **Интеграционные тесты с Agreemod:** для запуска нужны креды
+> `AGREEMOD_LOGIN` / `AGREEMOD_PASSWORD` и подготовленная фикстура
+> `tests/fixtures/test-users.json`.
 > См. раздел «Интеграционные тесты» в `README.md`.
 
 ### 4. Создать hardcoded-списки
@@ -87,11 +98,20 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 Файл `app.config.ts` содержит бизнес-логику доступов (коммитится в git,
 общий для всех окружений):
 
+<<<<<<< HEAD
 - **`discountTypes`** — виды скидок: id, buttonText (кнопки в `/claim`), category (percentage/fixed)
 - **`hrDirectionUuid`** — UUID направления HR_SERVICE (заработает когда API начнёт возвращать направления)
 - **`limits`** — какие типы скидок и в каком количестве доступны каждой роли
 - **`maxUploadCodes`** — максимальное количество кодов в одном файле (защита от мусорных файлов)
 - **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5)
+=======
+- **`limits`** — какие типы скидок и в каком количестве доступны каждой роли.
+  `-1` = безлимит, `0` = нет доступа (кнопка не показывается),
+  положительное число = лимит. Проверка: сначала общий лимит (`total`), потом на тип.
+- **`discountButtons`** — тексты кнопок в `/claim`.
+- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Используется для direction-based HR-детекции. Пока API возвращает названия ролей вместо UUID (баг agreemod_v2) — не работает, используется fallback на hardcoded-списки.
+- **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5).
+>>>>>>> main
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
 
@@ -195,10 +215,14 @@ npm run deploy:staging   # задеплоить с обновлёнными се
 ## Настройка HR-волонтёров в Agreemod API
 
 Настраивается в `app.config.ts`:
+<<<<<<< HEAD
 - `hrDirectionUuid` — UUID направления HR_SERVICE (заработает когда API начнёт возвращать направления)
 - `hrDirectionUuid` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
+=======
+- **`hrDirectionUuid`** — UUID HR-направления (`5597c445-8212-4852-a73a-237fe0afb812`).
+>>>>>>> main
 
-Достаточно заполнить одно из полей. Оба опциональны — без них HR-волонтёры не распознаются через API.
+Direction-based HR-детекция: проверяется наличие этого UUID в массивах `volunteer`/`organize` ответа API. На текущий момент API возвращает названия ролей вместо UUID (баг agreemod_v2), поэтому HR-волонтёры определяются через hardcoded-список (`hardcoded_hr.txt`) как fallback.
 
 ## Переключение между staging и production ботами
 

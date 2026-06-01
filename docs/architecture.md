@@ -54,7 +54,15 @@ src/
 ├── agreemod.ts       # HTTP-клиент Agreemod API
 ├── config.ts         # Загрузка и валидация wrangler vars
 ├── texts.ts          # Каталог всех пользовательских текстов
-└── types.ts          # Типы и интерфейсы
+├── types.ts          # Типы и интерфейсы
+└── global.d.ts       # Декларация типов для импорта .txt
+
+app.config.ts         # Публичная конфигурация (лимиты, кнопки)
+
+scripts/
+├── ensure-txt.mjs    # Проверка hardcoded-списков
+├── inject-db-id.mjs  # Подстановка database_id при деплое
+└── restore-db-id.mjs # Восстановление wrangler.jsonc
 ```
 
 ### Поток запроса (пример: /claim)
@@ -63,9 +71,16 @@ src/
 1. Telegram → webhook → index.ts
 2. grammY middleware: антиспам (in-memory Map)
 3. grammY middleware: аутентификация
+   ├── admin → always pass
    ├── agreemod.ts.getPerson(username)
    │   ├── успех → logic.roleFromAgreemod()
-   │   ├── not found / неизвестная роль → отказ (Agreemod авторитетен)
+   │   │   ├── 'организатор' → org
+   │   │   ├── 'волонтёр':
+   │   │   │   ├── hrDirectionUuid в vol/org → hr
+   │   │   │   ├── hardcoded HR → hr (fallback на время бага API)
+   │   │   │   └── иначе → volunteer
+   │   │   └── role null → отказ (Agreemod авторитетен)
+   │   ├── not found → отказ
    │   └── ошибка сети / 500 → logic.roleFromHardcoded()
    └── Результат → Person { userId, username, name, role }
 4. db.upsertUser() + db.logActivity()
@@ -151,4 +166,4 @@ upload_state ─────────┘
 - Agreemod API — HTTP Basic Auth
 - Админские команды (/stat, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
-- Типы биндингов генерируются через `wrangler types` → `worker-configuration.d.ts`
+- Типы биндингов генерируются автоматически через `npm run gen:types` перед typecheck

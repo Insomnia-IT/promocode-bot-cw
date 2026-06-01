@@ -20,6 +20,7 @@ npm install
 ### Конфигурация
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
+   D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
 
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
@@ -30,10 +31,14 @@ npm install
 4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
-5. Типы биндингов генерируются через `npx wrangler types` → `worker-configuration.d.ts`.
-   Запускать после изменения `wrangler.jsonc`.
+5. **database_id** не хранится напрямую в `wrangler.jsonc` — используется плейсхолдер
+   (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`), который заменяется
+   pre-deploy скриптом `scripts/inject-db-id.mjs`.
 
-6. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
+6. Типы биндингов генерируются автоматически через `npm run gen:types`.
+   Отдельный ручной запуск `wrangler types` не требуется.
+
+7. Флаг `nodejs_compat` включен в `wrangler.jsonc` — обязателен для совместимости с `xlsx`.
 
 ### Локальный запуск
 
@@ -41,7 +46,11 @@ npm install
 npm run dev
 ```
 
-Для тестирования webhook локально — использовать ngrok или `wrangler dev --remote`.
+Для тестирования webhook локально — использовать ngrok или `wrangler dev --env staging --remote`.
+
+> **Примечание:** `npm run dev` запускает `wrangler dev --env staging`. Конфигурация D1
+> берётся из `env.staging` в `wrangler.jsonc`. Для локальной разработки D1 эмулируется
+> встроенным miniflare, поэтому реальный database_id не требуется.
 
 ---
 
@@ -57,6 +66,14 @@ src/
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и enum'ы
+  global.d.ts     # Декларация типов для импорта .txt-файлов
+
+app.config.ts     # Публичная конфигурация (лимиты, кнопки)
+
+scripts/
+  ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
+  inject-db-id.mjs # Подстановка database_id из .vars в wrangler.jsonc
+  restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 
 tests/
   unit/           # Юнит-тесты (мок agreemod)
@@ -83,7 +100,69 @@ npm run test:watch
 npm run test:coverage
 
 # Проверка типов
-npm run typecheck
+npm run typecheck   # gen:types + tsc --noEmit
+
+# Линтинг + форматирование
+npm run lint
+```
+
+### Интеграционные тесты (Agreemod API)
+
+Интеграционные тесты в `tests/integration/agreemod.test.ts` проверяют живой Agreemod API:
+структуру ответа, маппинг ролей, формат полей volunteer/organize.
+
+Для запуска нужно:
+
+1. **Подготовить фикстуру.** Скопировать шаблон:
+   ```bash
+   cp tests/fixtures/test-users.example.json tests/fixtures/test-users.json
+   ```
+   Заполнить массив объектов:
+   ```json
+   [
+     {"username": "dmitriisamsonov", "expectedRole": "org", "hardcodedGroups": []},
+     {"username": "artopiums", "expectedRole": "volunteer", "hardcodedGroups": []}
+   ]
+   ```
+   Каждый объект содержит:
+   - `username` — Telegram-никнейм без @
+   - `expectedRole` — ожидаемая роль после прохождения всего pipeline (`org`, `hr`, `volunteer`, или `null` если пользователь не должен пройти аутентификацию)
+   - `hardcodedGroups` — массив ролей (`"org"`, `"hr"`, `"volunteer"`), в hardcoded-списках которых числится пользователь. Пустой массив если пользователь есть в API и не нуждается в hardcoded fallback.
+
+   Для тестирования HR через hardcoded fallback (пока API не возвращает UUID направлений):
+   ```json
+   {"username": "darthgud", "expectedRole": "hr", "hardcodedGroups": ["hr"]}
+   ```
+   Это проверит, что пользователь, которого API вернул как волонтёра, правильно определяется как HR через hardcoded-список.
+   
+   Файл в `.gitignore` — имена не публикуются.
+
+2. **Установить переменные окружения** — логин и пароль для Agreemod API
+   (из `.stage.vars`):
+   ```bash
+   export $(grep -v '^#' .stage.vars | xargs) && npm test
+   ```
+   Или выборочно через `.stage.vars`:
+   ```bash
+   export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
+   ```
+
+3. **Результат.** Если фикстура или креды отсутствуют — тесты пропускаются
+   (7 файлов passed, 1 skipped). Если всё настроено — тесты бегут для всех
+   пользователей из фикстуры: структурные проверки (7 тестов),
+   authenticateUser pipeline для каждого пользователя (1 тест на пользователя),
+   формат volunteer/organize (3 теста).
+
+### Запуск только интеграционных
+
+```bash
+npm test -- tests/integration/agreemod.test.ts
+```
+
+### Запуск только юнит-тестов
+
+```bash
+npm test -- tests/unit/
 ```
 
 ## Мутационное тестирование (не настроено)
@@ -92,11 +171,7 @@ StrykerJS в проекте не установлен. Тесты должны �
 тестирования (см. AGENTS.md, раздел 8.2).
 
 Целевые пороги покрытия заданы в `vitest.config.ts` (statements: 65%, branches: 80%,
-functions: 75%, lines: 65%).
-- **Branches:** ≥ 80%
-- **Functions:** ≥ 80%
-- **Lines:** ≥ 80%
-- **Mutation score (Stryker):** ≥ 60%
+functions: 75%, lines: 65%). Не блокируют CI, используются как ориентир.
 
 ---
 
@@ -109,10 +184,13 @@ functions: 75%, lines: 65%).
 ```typescript
 /**
  * Определяет роль пользователя из данных Agreemod API.
- * @param contact — контакт из Agreemod
- * @returns роль ('org', 'hr', 'volunteer') или null если роль не определена
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ * @param contact — контакт из Agreemod API
+ * @param config — конфигурация (hrDirectionUuid)
+ * @returns роль ('org', 'hr', 'volunteer') или null если не определена
  */
-export function roleFromAgreemod(contact: AgreemodContact): Role | null {
+export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
 ```
 
 ### Тексты
@@ -128,7 +206,7 @@ export function roleFromAgreemod(contact: AgreemodContact): Role | null {
 
 Код должен быть простым для чтения человеком.
 Избегать избыточных абстракций (никаких DI-контейнеров, фабрик фабрик).
-Проект небольшой — 8 файлов в `src/`, каждый с одной чёткой ответственностью.
+Проект небольшой — 9 файлов в `src/` (включая `global.d.ts` для декларации типов импортов `.txt`), каждый с одной чёткой ответственностью.
 
 ---
 

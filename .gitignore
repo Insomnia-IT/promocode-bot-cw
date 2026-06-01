@@ -17,4 +17,7 @@ hardcoded/*.txt
 .prod.vars
 # Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml
-wrangler.jsonc
+# Фикстуры с реальными тестовыми данными (шаблоны *.example.* публикуются в git)
+tests/fixtures/test-users.json
+# Генерируется через npm run gen:types из wrangler.jsonc
+worker-configuration.d.ts

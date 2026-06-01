@@ -1,7 +1,7 @@
 import type { Person, AgreemodContact, Role, DiscountRow } from './types';
 import type { AppConfig, DiscountTypeConfig } from './config';
-import type { Database } from './db';
 import type { AgreemodClient } from './agreemod';
+import type { Database } from './db';
 import { TEXTS } from './texts';
 
 /**
@@ -24,6 +24,12 @@ import { TEXTS } from './texts';
 /**
  * Определяет роль пользователя из данных Agreemod API.
  *
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ *
+ * На текущий момент API возвращает названия ролей вместо UUID направлений
+ * (баг agreemod_v2). После фикса API UUID-проверка заработает автоматически.
+ *
  * @param contact — контакт из Agreemod API
  * @param config — конфигурация приложения (hrDirectionUuid)
  * @returns роль или null если не определена
@@ -37,7 +43,6 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
       ...contact.organize.map((s) => s.toLowerCase()),
     ];
 
-    // v1: проверка по UUID направления (заработает когда API начнёт возвращать directions)
     if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
       return 'hr';
     }
@@ -46,6 +51,20 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
   }
 
   return null;
+}
+
+/**
+ * Возвращает отображаемую метку роли для имени пользователя.
+ */
+export function roleLabel(role: Role): string {
+  switch (role) {
+    case 'org':
+      return '[организатор]';
+    case 'hr':
+      return '[HR]';
+    case 'volunteer':
+      return '[волонтёр]';
+  }
 }
 
 /**
@@ -67,6 +86,10 @@ export function roleFromHardcoded(
 
 /**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
+ *
+ * После Agreemod API для роли 'volunteer' дополнительно проверяет
+ * hardcoded-список HR (fallback на время бага API, когда UUID направлений
+ * не возвращаются).
  *
  * @param username — Telegram @username (без @)
  * @param fullName — имя из Telegram (first_name + last_name)
@@ -92,7 +115,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: '[admin] ' + (fullName || username),
+        name: `[admin] ${fullName || username}`,
         role: 'org',
       },
     };
@@ -105,12 +128,17 @@ export async function authenticateUser(
       if (contact) {
         const role = roleFromAgreemod(contact, config);
         if (role) {
+          // Если Agreemod вернул волонтёра — проверяем hardcoded HR (fallback на время бага API)
+          let finalRole = role;
+          if (finalRole === 'volunteer' && config.hrList.includes(username.toLowerCase())) {
+            finalRole = 'hr';
+          }
           return {
             person: {
               userId,
               username,
-              name: contact.name || fullName || username,
-              role,
+              name: `${roleLabel(finalRole)} ${contact.name || fullName || username}`,
+              role: finalRole,
             },
           };
         }
@@ -142,7 +170,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: fullName || username,
+        name: `${roleLabel(hardcodedRole)} ${fullName || username}`,
         role: hardcodedRole,
       },
     };
@@ -276,7 +304,9 @@ export async function parseTicketscloud(
 ): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: mime === 'csv' ? 'string' : 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) return { rows: [], skipped: [] };
+  const sheet = wb.Sheets[sheetName];
   if (!sheet) return { rows: [], skipped: [] };
 
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null }) as unknown[][];
@@ -328,15 +358,15 @@ export async function parseTicketscloud(
  */
 export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
-  const number = parseFloat(normalized);
+  const number = Number.parseFloat(normalized);
 
-  if (isNaN(number)) {
+  if (Number.isNaN(number)) {
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
     console.warn(
       JSON.stringify({ event: 'parse_amount_digits_extracted', value, digits })
     );
-    return parseInt(digits, 10);
+    return Number.parseInt(digits, 10);
   }
 
   if (number <= 1) {
@@ -413,7 +443,7 @@ export async function buildStatText(
   let chunk: string[] = [];
 
   for (let i = 0; i < stats.length; i++) {
-    const row = stats[i]!;
+    const row = stats[i] as NonNullable<typeof stats[number]>;
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
     const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);
@@ -452,7 +482,7 @@ export async function buildStatText(
   }
 
   // Добавляем сводку к последнему сообщению
-  messages[messages.length - 1] += '\n' + footer.join('\n');
+  messages[messages.length - 1] += `\n${footer.join('\n')}`;
 
   return messages;
 }

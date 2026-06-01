@@ -13,13 +13,16 @@ const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.5,
 
   /**
-   * UUID направления HR_SERVICE для идентификации HR-волонтёров.
-   * Заработает когда Agreemod API начнёт возвращать направления (direction)
-   * в ответе /contacts/search.
+   * UUID HR-направления в базе Agreemod для идентификации HR-волонтёров.
    *
-   * Значение из оригинального бота (с текущим API v2 не работает):
+   * Используется direction-based HR-детекция: проверяем наличие этого UUID
+   * в массивах volunteer/organize ответа /contacts/search.
+   *
+   * На текущий момент Agreemod API возвращает названия ролей вместо UUID направлений
+   * (баг agreemod_v2). Пока баг не исправлен — используется fallback на hardcoded-списки.
+   * После фикса API этот UUID начнёт работать автоматически.
    */
-  hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923',
+  hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812',
 
   /**
    * Виды скидок (подтипы билетов).

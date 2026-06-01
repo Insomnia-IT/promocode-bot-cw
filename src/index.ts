@@ -1,7 +1,7 @@
 import { Bot, GrammyError, HttpError, webhookCallback } from 'grammy';
+import { AgreemodClient } from './agreemod';
 import { loadConfig } from './config';
 import { Database } from './db';
-import { AgreemodClient } from './agreemod';
 import { registerHandlers } from './handlers';
 
 /**
@@ -12,11 +12,11 @@ import { registerHandlers } from './handlers';
  * и настраивает webhook.
  */
 
+import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
 // Hardcoded-списки никнеймов — вшиваются в JS-бандл wrangler/esbuild при сборке.
 // Файлы .txt находятся в .gitignore (чувствительные данные).
 // Перед деплоем скопируйте .txt.template → .txt и заполните никнеймами.
 import orgListRaw from '../hardcoded/hardcoded_org.txt' with { type: 'text' };
-import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
 import volunteerListRaw from '../hardcoded/hardcoded_volunteer.txt' with { type: 'text' };
 
 // Публичная конфигурация приложения (лимиты, кнопки, настройки)
@@ -35,7 +35,7 @@ function parseHardcodedList(raw: string): string[] {
 let dbInitialized = false;
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     try {
       const config = loadConfig(
         env as unknown as Record<string, string | undefined>,
@@ -47,7 +47,9 @@ export default {
         }
       );
 
-      const db = new Database(env.DB!);
+      const dbBinding = env.DB;
+      if (!dbBinding) throw new Error('DB binding not configured');
+      const db = new Database(dbBinding);
       if (!dbInitialized) {
         await db.init();
         dbInitialized = true;

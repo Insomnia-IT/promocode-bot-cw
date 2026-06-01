@@ -51,7 +51,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Роль | Источник аутентификации | Лимиты |
 |---|---|---|
 | `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
-| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
+| `hr` (HR-волонтёр) | Agreemod волонтёр с направлением HR / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
 | `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
 | `admin` (админ) | Указан в секрете `ADMINS` | Всегда безлимит (не зависит от конфига) |
 
@@ -151,7 +151,8 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Вставить полученные `database_id` в `wrangler.jsonc` → `"d1_databases" → "database_id"`.
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставит его в `wrangler.jsonc` при деплое.
 **Поле `"binding": "DB"` не менять** (код обращается через `env.DB`).
 
 ### 3. Настроить секреты
@@ -165,6 +166,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 |---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
+| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 (создаётся через `npx wrangler d1 create`) |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
@@ -212,16 +214,29 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ## Интеграционные тесты с Agreemod API
 
 Проект содержит интеграционные тесты (`tests/integration/agreemod.test.ts`),
-которые проверяют контракт Agreemod API. Тесты по умолчанию пропущены.
+которые проверяют контракт Agreemod API и полный pipeline `authenticateUser`.
+Тесты по умолчанию пропущены.
+
+### Требования для запуска
+
+1. **Фикстура** `tests/fixtures/test-users.json` — скопировать и заполнить из `test-users.example.json`.
+2. **Креды Agreemod API** — из `.stage.vars` или напрямую.
 
 ### Запуск
 
 ```bash
-AGREEMOD_TEST_USER=telegram_username AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
 ```
 
-Если Agreemod API сломан — тесты красные (это мониторинг).
-Когда API починят — тесты станут зелёными.
+Или напрямую:
 
-`AGREEMOD_TEST_USER` — любой Telegram-никнейм пользователя, существующего в базе Agreemod.
-Без этой переменной тесты пропускаются.
+```bash
+AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+```
+
+Три группы тестов:
+- **Структура ответа (7)** — проверяют контракт ответа API (всегда pass)
+- **authenticateUser pipeline** — для каждого пользователя из фикстуры тестируется полный цикл аутентификации (Agreemod → roleFromAgreemod → hardcoded HR fallback)
+- **volunteer/organize entries (3)** — проверяют формат полей, canary-тест на UUID
+
+Без кредов или фикстуры тесты пропускаются.

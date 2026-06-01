@@ -1,19 +1,18 @@
-import { Bot, InlineKeyboard, type Context } from 'grammy';
+import { type Bot, type Context, InlineKeyboard } from 'grammy';
+import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
-import type { Person } from './types';
-import { TEXTS } from './texts';
 import {
   authenticateUser,
+  buildStatText,
   canClaim,
   getAvailableDiscountTypes,
   issueCode,
   parseTicketscloud,
-  loadPromocodes,
-  buildStatText,
   formatStatsTable,
 } from './logic';
-import type { AgreemodClient } from './agreemod';
+import { TEXTS } from './texts';
+import type { Person } from './types';
 
 /** Извлекает Person из grammY-контекста (установлен в auth middleware) */
 function getPerson(ctx: Context): Person | undefined {
@@ -97,7 +96,7 @@ export function registerHandlers(
       return;
     }
 
-    const person = result.person!;
+    const person = result.person as Person;
 
     if (!knownUsers.has(person.userId)) {
       await db.upsertUser(person.userId, person.username, person.name);
@@ -221,7 +220,7 @@ export function registerHandlers(
       const buffer =
         mime === 'csv' ? await response.text().then((t) => new TextEncoder().encode(t).buffer) : await response.arrayBuffer();
 
-      const parseResult = await parseTicketscloud(buffer, mime, config.maxUploadCodes);
+      const parseResult = await parseTicketscloud(buffer as ArrayBuffer, mime, config.maxUploadCodes);
 
       // Сохранить в upload_state
       await db.setUploadState(person.userId, {
@@ -281,7 +280,7 @@ export function registerHandlers(
     if (!person) return;
     await ctx.answerCallbackQuery();
 
-    const typeId = ctx.match[1]!;
+    const typeId = ctx.match[1] as string;
     const state = await db.getUploadState(person.userId);
     if (!state || state.step !== 'choose_type') {
       await ctx.editMessageText(TEXTS.staleCallback);
@@ -425,13 +424,13 @@ export function registerHandlers(
     if (!person) return;
     await ctx.answerCallbackQuery();
 
-    const typeId = ctx.match[1]!;
+    const typeId = ctx.match[1] as string;
     const typeConfig = config.discountTypes.find((t) => t.id === typeId);
     if (!typeConfig) {
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;
     }
-
+    
     const typeIds = config.discountTypes.map((t) => t.id);
     const stats = await db.getTypeStats(typeIds);
     const selected = stats.find((s) => s.type_id === typeId);
@@ -464,7 +463,7 @@ export function registerHandlers(
     if (!person) return;
     await ctx.answerCallbackQuery();
 
-    const typeId = ctx.match[1]!;
+    const typeId = ctx.match[1] as string;
     const typeConfig = config.discountTypes.find((t) => t.id === typeId);
 
     const typeIds = config.discountTypes.map((t) => t.id);
@@ -495,7 +494,7 @@ export function registerHandlers(
 
     const messages = await buildStatText(db, config);
     for (const text of messages) {
-      await ctx.reply('```\n' + text + '\n```', { parse_mode: 'MarkdownV2' });
+      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }
   });
 

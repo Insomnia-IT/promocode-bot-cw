@@ -41,11 +41,11 @@ https://github.com/Insomnia-IT/promocode_bot/tree/dev
 | Тесты | Vitest + @vitest/coverage-v8 |
 | Линтер + форматтер | Biome |
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
-| Типы биндингов | `wrangler types` → `worker-configuration.d.ts` |
+| Типы биндингов | `npm run gen:types` (wrangler types → worker-configuration.d.ts) |
 | Секреты | `.vars` файлы (`--secrets-file` при деплое) |
 | Публичная конфигурация | `app.config.ts` (вшивается в бандл) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
-| Деплой | Cloudflare Dashboard (без GitHub Actions) |
+| Деплой | Cloudflare Workers (wrangler deploy) |
 
 ---
 
@@ -60,7 +60,15 @@ src/
 ├── db.ts           # Database (D1) — все CRUD-запросы, схема, upload_state
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг ticketscloud, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
-└── handlers.ts     # grammY-обработчики команд и сообщений
+├── handlers.ts     # grammY-обработчики команд и сообщений
+└── global.d.ts     # Декларация типов для импорта .txt-файлов
+
+app.config.ts       # Публичная конфигурация (лимиты, кнопки)
+
+scripts/
+├── ensure-txt.mjs   # Проверка hardcoded-списков перед деплоем
+├── inject-db-id.mjs # Подстановка database_id из .vars в wrangler.jsonc
+└── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
 
 tests/
 ├── unit/           # Юнит-тесты (мок agreemod.ts)
@@ -76,9 +84,9 @@ hardcoded/          # Шаблоны hardcoded-списков
 AGENTS.md           # Этот файл
 README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
+app.config.ts       # Публичная конфигурация (лимиты, кнопки)
 vitest.config.ts    # Конфигурация Vitest
-worker-configuration.d.ts  # Типы биндингов (генерируется wrangler types)
-wrangler.jsonc              # Инфраструктура Worker (коммитится, database_id в git)
+wrangler.jsonc      # Инфраструктура Worker (коммитится, placeholder database_id)
 ```
 
 ---
@@ -122,7 +130,7 @@ export async function canClaim(person: Person, typeId: string, ...): Promise<boo
 
 Код должен быть простым для чтения человеком. Никаких DI-контейнеров,
 абстрактных фабрик, избыточных слоёв. Прямой импорт, плоская структура.
-Проект небольшой — 8 файлов в `src/`, каждый с одной чёткой ответственностью.
+Проект небольшой — 9 файлов в `src/` (включая `global.d.ts`), каждый с одной чёткой ответственностью.
 
 ### 4.4 Типы явные
 
@@ -150,6 +158,9 @@ export async function canClaim(person: Person, typeId: string, ...): Promise<boo
 ```
 npm run typecheck && npm run lint
 ```
+
+`typecheck` автоматически запускает `gen:types` перед `tsc`, поэтому отдельный
+ручной запуск `wrangler types` не требуется.
 
 Исправляй все ошибки до коммита. Если ошибка неясна — спроси пользователя.
 
@@ -261,8 +272,8 @@ type Role = 'org' | 'hr' | 'volunteer';
 | Роль | Признак | Источник |
 |------|---------|----------|
 | `org` | Организатор | Agreemod: `role === 'организатор'`. Hardcoded: `hardcoded_org.txt` |
-| `hr` | HR-волонтёр | Agreemod: волонтёр с `HR_SERVICE` в направлениях. Hardcoded: `hardcoded_hr.txt` |
-| `volunteer` | Волонтёр | Agreemod: `role === 'волонтёр'` без HR_SERVICE. Hardcoded: `hardcoded_volunteer.txt` |
+| `hr` | HR-волонтёр | Agreemod: волонтёр с `hrDirectionUuid` в направлениях (direction-based). Hardcoded: `hardcoded_hr.txt`. Fallback: при API-ответе 'волонтёр' дополнительно проверяется hardcoded HR. |
+| `volunteer` | Волонтёр | Agreemod: `role === 'волонтёр'` без UUID HR. Hardcoded: `hardcoded_volunteer.txt` |
 | `admin` | Администратор | username в массиве `ADMINS` из конфига |
 
 **Приоритет при дублировании в hardcoded-списках:** org > hr > volunteer.
@@ -273,14 +284,19 @@ type Role = 'org' | 'hr' | 'volunteer';
 ```
 1. Получить username из ctx.from
 2. Если нет username → TEXTS.noUsername
-3. Попытка Agreemod API (только если AGREEMOD_URL задан):
-   - Успех + role определена → Person
-   - Успех + role не определена → отказ (Agreemod авторитетен)
-   - Успех + пользователь не найден (null) → отказ
-   - Ошибка сети / 500 → fallback на hardcoded
-4. Если Agreemod не настроен (пустой URL) — сразу hardcoded
-5. Не найден нигде → TEXTS.userNotFound
-6. Сохранение: db.upsertUser() + db.logActivity()
+3. admin → всегда org (проверяется ДО всех остальных)
+4. Попытка Agreemod API (только если AGREEMOD_URL задан):
+   a. Успех, пользователь найден:
+      - role='организатор' → org
+      - role='волонтёр':
+           hrDirectionUuid в volunteer+organize? → hr (direction-based; работает если API возвращает UUID)
+          иначе → проверить hardcoded HR → hr | volunteer
+      - role не определён (null/unknown) → отказ (Agreemod авторитетен)
+   b. Пользователь не найден → отказ
+   c. Ошибка сети / 500 → fallback на все hardcoded списки
+5. Hardcoded (API не настроен ИЛИ упал): org → hr → volunteer
+6. Не найден нигде → TEXTS.userNotFound
+7. Сохранение: db.upsertUser() + db.logActivity()
 ```
 
 ### 9.3 Лимиты — полностью из конфига
@@ -420,11 +436,19 @@ upload_state (user_id BIGINT PK, step TEXT, codes TEXT, mime TEXT, type_id TEXT,
 
 ### Agreemod API
 
-**Текущее состояние:** API сломан (баг `person.notion_id` в agreemod_v2).
-Orphaned-коммит `5858cdc` содержит исправление, но не вмёрджен.
-Пока API не починен — бот работает через hardcoded-списки (fallback).
-
 **Контракт:** GET `/api/v1/contacts/search?telegram={username}`, HTTP Basic Auth, JSON-ответ.
+
+**Текущее состояние:** API может возвращать как названия ролей (баг agreemod_v2), так и UUID направлений в полях `volunteer`/`organize` — зависит от пользователя. Direction-based HR-детекция (по UUID) работает автоматически если API возвращает UUID. Для пользователей без UUID — hardcoded-списки как fallback.
+
+**Ответ:**
+```json
+{
+  "uuid": "abc93518-...",
+  "role": "организатор | волонтёр | null",
+  "volunteer": ["названия ролей (сейчас)", "UUID направлений (после фикса)"],
+  "organize": ["названия ролей (сейчас)", "UUID направлений (после фикса)"]
+}
+```
 
 ---
 
@@ -435,6 +459,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 После изменения кода, которое влияет на пользователя или архитектуру, **обнови**:
 - `README.md` — если изменились команды, переменные окружения, примеры
 - `docs/architecture.md` — если изменились модули, потоки данных, интеграции
+- `docs/developer.md` — если изменилась настройка тестов, команды, стиль кода
 - `docs/deployment.md` — если изменился процесс деплоя или настройки
 
 ### 12.2 Автоматическая запись ADR
@@ -463,7 +488,7 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.jsonc` (`database_id`), `.stage.vars`, `npx wrangler types`
+1. `npm install`, настройка `wrangler.jsonc` (placeholder database_id), `.stage.vars`, `npm run gen:types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов
@@ -477,3 +502,63 @@ Orphaned-коммит `5858cdc` содержит исправление, но н
 12. `tests/integration/*` — интеграционные тесты
 13. `docs/*` — документация
 14. `README.md` — общая документация
+
+---
+
+## 14. Типы, секреты и git-гигиена
+
+### 14.1 Типы биндингов — только wrangler types
+
+Интерфейс `Env` генерируется из `wrangler.jsonc` командой:
+```
+npm run gen:types   # npx wrangler types → worker-configuration.d.ts
+```
+
+**Правила:**
+- Никогда не редактировать `worker-configuration.d.ts` вручную
+- Никогда не создавать `interface Env { ... }` в исходном коде
+- После добавления или переименования любого binding в `wrangler.jsonc` —
+  запустить `npm run gen:types`
+
+`worker-configuration.d.ts` находится в `.gitignore` — это build artifact.
+Перед `npm run typecheck` он генерируется автоматически.
+
+### 14.2 secrets.required в wrangler.jsonc
+
+Все имена обязательных секретов объявлены в `wrangler.jsonc` через
+`"secrets": { "required": ["BOT_TOKEN", "ADMINS"] }`.
+Wrangler проверяет их наличие при деплое — если секрет не задан, deploy упадёт с ошибкой.
+
+Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET) не включаются в required —
+их отсутствие обрабатывается в рантайме (fallback на hardcoded).
+
+**Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
+При наличии environment-конфигов нужно дублировать `secrets` в каждый
+`env.*` блок, иначе валидация не сработает для деплоя с `--env`.
+
+### 14.3 Секреты — вне git
+
+| Файл | Назначение | В git? |
+|------|-----------|--------|
+| `.dev.vars` | Локальная разработка | `.gitignore` (шаблон: `.dev.vars.example`) |
+| `.stage.vars` | Staging-деплой | `.gitignore` (шаблон: `.stage.vars.example`) |
+| `.prod.vars` | Production-деплой | `.gitignore` (шаблон: `.prod.vars.example`) |
+
+Перед первым деплоем: скопировать `.example` → без `.example`, заполнить
+реальными значениями.
+
+### 14.4 Build artifacts — вне git
+
+| Файл | Почему | Команда генерации |
+|------|--------|-------------------|
+| `worker-configuration.d.ts` | Содержит все Cloudflare runtime-типы (14000+ строк) | `npm run gen:types` |
+
+### 14.5 Чек-лист безопасности перед коммитом
+
+Перед каждым коммитом автоматически выполняется:
+
+1. `npm run typecheck && npm run lint` — статический анализ
+2. Проверка, что ни один `.vars` файл не попал в staging area
+   (должны быть в `.gitignore`)
+3. Проверка, что `worker-configuration.d.ts` не попал в staging area
+   (должен быть в `.gitignore`)

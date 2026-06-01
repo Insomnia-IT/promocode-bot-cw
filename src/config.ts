@@ -19,6 +19,16 @@ export interface DiscountTypeConfig {
 }
 
 /**
+ * Лимиты для одной роли. Индексная сигнатура для доступа по строковому typeId.
+ */
+export type RoleLimits = {
+  total: number;
+  percentage: number;
+  first_wave_price: number;
+  minimal_price: number;
+} & Record<string, number>;
+
+/**
  * Публичная конфигурация приложения (из app.config.ts).
  */
 export interface AppPublicConfig {
@@ -26,9 +36,9 @@ export interface AppPublicConfig {
   hrDirectionUuid: string;
   discountTypes: DiscountTypeConfig[];
   limits: {
-    org: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    hr: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
-    volunteer: { total: number; percentage: number; first_wave_price: number; minimal_price: number };
+    org: RoleLimits;
+    hr: RoleLimits;
+    volunteer: RoleLimits;
   };
   maxUploadCodes: number;
 }
@@ -74,14 +84,15 @@ export function loadConfig(
   }
 
   // ADMINS: запятая-список никнеймов (с @ или без)
-  const admins = env.ADMINS!
+  const adminsStr = env.ADMINS ?? '';
+  const admins = adminsStr
     .split(',')
     .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 
   return {
     ...appConfig,
-    botToken: env.BOT_TOKEN!,
+    botToken: env.BOT_TOKEN ?? '',
     webhookSecret: env.WEBHOOK_SECRET ?? '',
     admins,
     agreemodUrl: env.AGREEMOD_URL ?? '',

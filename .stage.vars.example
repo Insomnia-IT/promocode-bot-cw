@@ -23,9 +23,15 @@ ADMINS=@admin1,@admin2
 # Защита webhook (рекомендуется: openssl rand -hex 32)
 WEBHOOK_SECRET=
 
-# URL Agreemod API (без него работает через hardcoded-списки)
-AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1/contacts/search
+# URL Agreemod API — базовый URL сервера (без эндпоинта, /contacts/search добавит код)
+# Полный URL запроса: {AGREEMOD_URL}/contacts/search?telegram={username}
+AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1
 
 # Креды Agreemod API (без них работает через hardcoded-списки)
 AGREEMOD_LOGIN=
 AGREEMOD_PASSWORD=
+
+# ─── D1 база данных ───
+
+# ID базы D1 (создаётся через npx wrangler d1 create)
+D1_DATABASE_ID=

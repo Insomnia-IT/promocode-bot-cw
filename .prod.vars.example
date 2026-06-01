@@ -29,3 +29,8 @@ AGREEMOD_URL=https://agreemod.insomniafest.ru/api/v1/contacts/search
 # Креды Agreemod API (production)
 AGREEMOD_LOGIN=
 AGREEMOD_PASSWORD=
+
+# ─── D1 база данных ───
+
+# ID базы D1 (создаётся через npx wrangler d1 create)
+D1_DATABASE_ID=

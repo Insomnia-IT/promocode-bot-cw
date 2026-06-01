@@ -2,7 +2,7 @@
  * @vitest-environment node
  * @see src/agreemod.ts
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgreemodClient, AgreemodError } from '../../src/agreemod';
 
 // Мок глобального fetch
@@ -59,9 +59,9 @@ describe('AgreemodClient', () => {
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
     const result = await client.getPerson('user');
     expect(result).not.toBeNull();
-    expect(result!.uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
-    expect(result!.role).toBe('волонтёр');
-    expect(result!.volunteer).toEqual(['HR_SERVICE']);
+    expect(result?.uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
+    expect(result?.role).toBe('волонтёр');
+    expect(result?.volunteer).toEqual(['HR_SERVICE']);
   });
 
   it('выбрасывает AgreemodError при ошибке сети', async () => {
@@ -74,6 +74,16 @@ describe('AgreemodClient', () => {
       ok: true,
       json: () => Promise.reject(new Error('Invalid JSON')),
     });
+    await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
+  });
+
+  it('выбрасывает AgreemodError при ответе-массиве', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
+    await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
+  });
+
+  it('выбрасывает AgreemodError при ответе-строке', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve('not an object') });
     await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
   });
 
@@ -95,7 +105,7 @@ describe('AgreemodClient', () => {
     await client.getPerson('test_user');
     const fetchCall = mockFetch.mock.calls[0];
     expect(fetchCall[0]).toContain('test_user');
-    expect(fetchCall[1]!.headers.Authorization).toBeDefined();
-    expect(fetchCall[1]!.headers.Authorization).toContain('Basic');
+    expect(fetchCall[1]?.headers.Authorization).toBeDefined();
+    expect(fetchCall[1]?.headers.Authorization).toContain('Basic');
   });
 });
