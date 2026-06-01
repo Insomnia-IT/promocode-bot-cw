@@ -10,6 +10,7 @@
  *   blob2:  role        — роль пользователя
  *   blob3:  detail      — специфика события (discount_type / auth_source / command / file_type)
  *   blob4:  result      — исход (success / fail / denied / not_found / error / limit_exceeded / no_codes)
+ *   blob5:  username    — Telegram username (для отображения в дашборде)
  *   double1: count      — всегда 1
  *   double2: value      — дополнительное числовое значение (loaded_count, skipped_count, processing_ms)
  */
@@ -27,6 +28,7 @@ export interface MetricData {
   role?: string;
   detail?: string;
   result?: string;
+  username?: string;
   value?: number;
 }
 
@@ -44,13 +46,19 @@ export class MetricsService {
 
     this.binding.writeDataPoint({
       indexes: [String(data.userId ?? 0)],
-      blobs: [event, data.role ?? '', data.detail ?? '', data.result ?? ''],
+      blobs: [event, data.role ?? '', data.detail ?? '', data.result ?? '', data.username ?? ''],
       doubles: [1, data.value ?? 0],
     });
   }
 
-  claim(userId: number, role: string, discountType: string, result: string): void {
-    this.track(MetricEvent.CLAIM, { userId, role, detail: discountType, result });
+  claim(
+    userId: number,
+    role: string,
+    discountType: string,
+    result: string,
+    username?: string
+  ): void {
+    this.track(MetricEvent.CLAIM, { userId, role, detail: discountType, result, username });
   }
 
   auth(userId: number, authSource: string, result: string, role?: string): void {

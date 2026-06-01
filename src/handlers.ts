@@ -179,19 +179,19 @@ export function registerHandlers(
     const allowed = isAdmin || (await canClaim(person, discountType, config, db));
 
     if (!allowed) {
-      metrics?.claim(person.userId, person.role, typeKey, 'limit_exceeded');
+      metrics?.claim(person.userId, person.role, typeKey, 'limit_exceeded', person.username);
       await ctx.reply(TEXTS.limitExceeded);
       return;
     }
 
     const code = await issueCode(person, discountType, config, db);
     if (!code) {
-      metrics?.claim(person.userId, person.role, typeKey, 'no_codes');
+      metrics?.claim(person.userId, person.role, typeKey, 'no_codes', person.username);
       await ctx.reply(TEXTS.noCodesLeft);
       return;
     }
 
-    metrics?.claim(person.userId, person.role, typeKey, 'success');
+    metrics?.claim(person.userId, person.role, typeKey, 'success', person.username);
     await ctx.reply(TEXTS.codeIssued(code));
   });
 

@@ -184,6 +184,7 @@ export class MetricsApi {
     const topRows = await this.queryAnalytics(`
       SELECT
         index1 AS uid,
+        blob5 AS username,
         SUM(_sample_interval * double1) AS cnt
       FROM promocode_bot_metrics
       WHERE blob1 = 'claim'
@@ -202,6 +203,7 @@ export class MetricsApi {
         this.queryAnalytics(`
           SELECT
             index1 AS uid,
+            blob5 AS username,
             SUM(_sample_interval * double1) AS cnt
           FROM promocode_bot_metrics
           WHERE blob1 = 'claim'
@@ -220,7 +222,7 @@ export class MetricsApi {
       const tn = typeNames[i] as string;
       byType[tn] = (byTypeResults[i] as Record<string, unknown>[]).map(
         (r: Record<string, unknown>) => ({
-          username: String(r.uid ?? ''),
+          username: String(r.username ?? r.uid ?? ''),
           claims: Math.round(Number(r.cnt ?? 0)),
         })
       );
@@ -229,7 +231,7 @@ export class MetricsApi {
     const top = (topRows as Record<string, unknown>[]).map(
       (r: Record<string, unknown>, idx: number) => ({
         user_id: Number(r.uid ?? 0),
-        username: String(r.uid ?? ''),
+        username: String(r.username ?? r.uid ?? ''),
         claims: Math.round(Number(r.cnt ?? 0)),
         rank: idx + 1,
       })

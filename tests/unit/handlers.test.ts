@@ -401,7 +401,7 @@ describe('callback query claim', () => {
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.answerCallbackQuery).toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('TESTCODE'));
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'success');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'success', 'test');
   });
 
   it('отклоняет при превышении лимита', async () => {
@@ -419,7 +419,13 @@ describe('callback query claim', () => {
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.limitExceeded);
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'limit_exceeded');
+    expect(metrics.claim).toHaveBeenCalledWith(
+      1,
+      'volunteer',
+      'percentage',
+      'limit_exceeded',
+      'test'
+    );
   });
 
   it('сообщает если коды закончились', async () => {
@@ -435,7 +441,7 @@ describe('callback query claim', () => {
 
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.noCodesLeft);
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'no_codes');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'volunteer', 'percentage', 'no_codes', 'test');
   });
 
   it('админ может получить промокод без лимита', async () => {
@@ -454,7 +460,7 @@ describe('callback query claim', () => {
     await findMw('callbackQuery', /^claim:(.+)$/)?.fn(ctx);
     expect(db.getTotalClaimed).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.codeIssued('ADMINCODE'));
-    expect(metrics.claim).toHaveBeenCalledWith(1, 'org', 'percentage', 'success');
+    expect(metrics.claim).toHaveBeenCalledWith(1, 'org', 'percentage', 'success', 'admin');
   });
 
   it('отвечает unknownDiscountType при ARCHIVED', async () => {
