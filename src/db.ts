@@ -1,4 +1,3 @@
-import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import type { DiscountRow, SummaryStatRow, TopClaimer, UserStatRow } from './types';
 import { DiscountType } from './types';
 
