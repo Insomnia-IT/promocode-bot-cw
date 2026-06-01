@@ -272,8 +272,8 @@ type Role = 'org' | 'hr' | 'volunteer';
 | Роль | Признак | Источник |
 |------|---------|----------|
 | `org` | Организатор | Agreemod: `role === 'организатор'`. Hardcoded: `hardcoded_org.txt` |
-| `hr` | HR-волонтёр | Agreemod: волонтёр с `HR_SERVICE` в направлениях. Hardcoded: `hardcoded_hr.txt` |
-| `volunteer` | Волонтёр | Agreemod: `role === 'волонтёр'` без HR_SERVICE. Hardcoded: `hardcoded_volunteer.txt` |
+| `hr` | HR-волонтёр | Agreemod: волонтёр с `hrDirectionUuid` в направлениях (direction-based). Hardcoded: `hardcoded_hr.txt`. Fallback: при API-ответе 'волонтёр' дополнительно проверяется hardcoded HR. |
+| `volunteer` | Волонтёр | Agreemod: `role === 'волонтёр'` без UUID HR. Hardcoded: `hardcoded_volunteer.txt` |
 | `admin` | Администратор | username в массиве `ADMINS` из конфига |
 
 **Приоритет при дублировании в hardcoded-списках:** org > hr > volunteer.
@@ -284,14 +284,19 @@ type Role = 'org' | 'hr' | 'volunteer';
 ```
 1. Получить username из ctx.from
 2. Если нет username → TEXTS.noUsername
-3. Попытка Agreemod API (только если AGREEMOD_URL задан):
-   - Успех + role определена → Person
-   - Успех + role не определена → отказ (Agreemod авторитетен)
-   - Успех + пользователь не найден (null) → отказ
-   - Ошибка сети / 500 → fallback на hardcoded
-4. Если Agreemod не настроен (пустой URL) — сразу hardcoded
-5. Не найден нигде → TEXTS.userNotFound
-6. Сохранение: db.upsertUser() + db.logActivity()
+3. admin → всегда org (проверяется ДО всех остальных)
+4. Попытка Agreemod API (только если AGREEMOD_URL задан):
+   a. Успех, пользователь найден:
+      - role='организатор' → org
+      - role='волонтёр':
+          hrDirectionUuid в volunteer+organize? → hr (когда API починят)
+          иначе → проверить hardcoded HR → hr | volunteer
+      - role не определён (null/unknown) → отказ (Agreemod авторитетен)
+   b. Пользователь не найден → отказ
+   c. Ошибка сети / 500 → fallback на все hardcoded списки
+5. Hardcoded (API не настроен ИЛИ упал): org → hr → volunteer
+6. Не найден нигде → TEXTS.userNotFound
+7. Сохранение: db.upsertUser() + db.logActivity()
 ```
 
 ### 9.3 Лимиты — полностью из конфига
@@ -434,11 +439,19 @@ log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt
 
 ### Agreemod API
 
-**Текущее состояние:** API сломан (баг `person.notion_id` в agreemod_v2).
-Orphaned-коммит `5858cdc` содержит исправление, но не вмёрджен.
-Пока API не починен — бот работает через hardcoded-списки (fallback).
-
 **Контракт:** GET `/api/v1/contacts/search?telegram={username}`, HTTP Basic Auth, JSON-ответ.
+
+**Текущее состояние:** API возвращает названия ролей в полях `volunteer`/`organize` вместо UUID направлений (баг agreemod_v2). После фикса API поля начнут содержать UUID — тогда `hrDirectionUuid` заработает автоматически. Пока — hardcoded-списки как fallback для HR.
+
+**Ответ:**
+```json
+{
+  "uuid": "abc93518-...",
+  "role": "организатор | волонтёр | null",
+  "volunteer": ["названия ролей (сейчас)", "UUID направлений (после фикса)"],
+  "organize": ["названия ролей (сейчас)", "UUID направлений (после фикса)"]
+}
+```
 
 ---
 

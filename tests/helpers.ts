@@ -14,7 +14,6 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     agreemodUrl: 'http://test',
     agreemodLogin: '',
     agreemodPassword: '',
-    hrRoleNames: [],
     hrDirectionUuid: '',
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },

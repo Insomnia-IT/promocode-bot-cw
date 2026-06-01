@@ -106,6 +106,51 @@ npm run typecheck   # gen:types + tsc --noEmit
 npm run lint
 ```
 
+### Интеграционные тесты (Agreemod API)
+
+Интеграционные тесты в `tests/integration/agreemod.test.ts` проверяют живой Agreemod API:
+структуру ответа, маппинг ролей, формат полей volunteer/organize.
+
+Для запуска нужно:
+
+1. **Подготовить фикстуру.** Скопировать шаблон:
+   ```bash
+   cp tests/fixtures/test-users.example.json tests/fixtures/test-users.json
+   ```
+   Заполнить массив реальными username'ами (не @, без @):
+   ```json
+   ["dmitriisamsonov", "artopiums", "darthgud"]
+   ```
+   Файл в `.gitignore` — имена не публикуются.
+
+2. **Установить переменные окружения** — логин и пароль для Agreemod API
+   (из `.stage.vars`):
+   ```bash
+   export $(grep -v '^#' .stage.vars | xargs) && npm test
+   ```
+   Или в одну строку:
+   ```bash
+   AGREEMOD_LOGIN=insomnia AGREEMOD_PASSWORD='...' npm test
+   ```
+
+3. **Результат.** Если фикстура или креды отсутствуют — тесты пропускаются
+   (7 файлов passed, 1 skipped). Если всё настроено — тесты бегут для всех
+   пользователей из фикстуры: структурные проверки (7 тестов),
+   roleFromAgreemod для каждого пользователя (1 тест на пользователя),
+   формат volunteer/organize (3 теста).
+
+### Запуск только интеграционных
+
+```bash
+npm test -- tests/integration/agreemod.test.ts
+```
+
+### Запуск только юнит-тестов
+
+```bash
+npm test -- tests/unit/
+```
+
 ## Мутационное тестирование (не настроено)
 
 StrykerJS в проекте не установлен. Тесты должны писаться с учётом будущего мутационного
@@ -125,10 +170,13 @@ functions: 75%, lines: 65%). Не блокируют CI, используютс�
 ```typescript
 /**
  * Определяет роль пользователя из данных Agreemod API.
- * @param contact — контакт из Agreemod
- * @returns роль ('org', 'hr', 'volunteer') или null если роль не определена
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ * @param contact — контакт из Agreemod API
+ * @param config — конфигурация (hrDirectionUuid)
+ * @returns роль ('org', 'hr', 'volunteer') или null если не определена
  */
-export function roleFromAgreemod(contact: AgreemodContact): Role | null {
+export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
 ```
 
 ### Тексты

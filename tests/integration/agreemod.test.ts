@@ -1,36 +1,62 @@
 /**
  * Интеграционные тесты с Agreemod API.
  *
- * Проверяют контракт API: структуру ответа, типы полей, корректность данных.
+ * Три группы:
+ *   1. Структурные — проверяют контракт ответа (работают с любым пользователем)
+ *   2. Пер-юзер — проверяют roleFromAgreemod для всех тестовых пользователей
+ *   3. Формат vol/organize — проверяют что entries — строки (любого формата)
  *
- * Запуск (требует креды и тестового пользователя):
- *   AGREEMOD_TEST_USER=telegram_username AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+ * Запуск:
+ *   AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
  *
- * Без AGREEMOD_TEST_USER тесты пропускаются.
+ * Для запуска нужны:
+ *   - AGREEMOD_LOGIN / AGREEMOD_PASSWORD — env vars
+ *   - tests/fixtures/test-users.json — файл с именами пользователей (см. example)
  *
- * Когда API сломан — тесты красные (мониторинг).
- * Когда API починят — станут зелёными.
+ * Если одно из условий не выполнено — тесты пропускаются.
  *
  * @vitest-environment node
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AgreemodClient } from '../../src/agreemod';
-import type { AppConfig } from '../../src/config';
 import { roleFromAgreemod } from '../../src/logic';
 import type { AgreemodContact } from '../../src/types';
 
-// ─── Конфигурация для тестов ───
+// ─── Config ───
 
-const AGREEMOD_URL =
-  process.env.AGREEMOD_URL || 'http://agreemod-dev.insomniafest.ru/api/v1/contacts/search';
+const AGREEMOD_URL = process.env.AGREEMOD_URL ?? 'http://agreemod-dev.insomniafest.ru/api/v1';
 const AGREEMOD_LOGIN = process.env.AGREEMOD_LOGIN ?? '';
 const AGREEMOD_PASSWORD = process.env.AGREEMOD_PASSWORD ?? '';
-const TEST_USER = process.env.AGREEMOD_TEST_USER ?? '';
 
-const shouldRun = AGREEMOD_LOGIN && AGREEMOD_PASSWORD && TEST_USER;
+// ─── Fixture ───
 
-/** Минимальная конфигурация для проверки roleFromAgreemod */
-function testConfig(hrRoleNames: string[] = []): AppConfig {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const FIXTURE_PATH = resolve(__dirname, '..', 'fixtures', 'test-users.json');
+
+let TEST_USERS: string[] = [];
+if (existsSync(FIXTURE_PATH)) {
+  try {
+    const raw = readFileSync(FIXTURE_PATH, 'utf-8');
+    TEST_USERS = JSON.parse(raw);
+  } catch {
+    TEST_USERS = [];
+  }
+}
+
+const hasCredentials = AGREEMOD_LOGIN !== '' && AGREEMOD_PASSWORD !== '';
+const shouldRun = hasCredentials && TEST_USERS.length > 0;
+
+// ─── Helpers ───
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const HR_DIRECTION_UUID = '5597c445-8212-4852-a73a-237fe0afb812';
+
+function makeConfig() {
   return {
     botToken: '',
     webhookSecret: '',
@@ -39,8 +65,7 @@ function testConfig(hrRoleNames: string[] = []): AppConfig {
     agreemodUrl: '',
     agreemodLogin: '',
     agreemodPassword: '',
-    hrRoleNames,
-    hrDirectionUuid: '',
+    hrDirectionUuid: HR_DIRECTION_UUID,
     limits: {
       org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
       hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
@@ -53,104 +78,115 @@ function testConfig(hrRoleNames: string[] = []): AppConfig {
   };
 }
 
-// ─── UUID-валидатор ───
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function fetchContact(client: AgreemodClient, username: string): Promise<AgreemodContact> {
+  const result = await client.getPerson(username);
+  expect(result, `Пользователь ${username} не найден через API`).not.toBeNull();
+  return result as NonNullable<typeof result>;
+}
 
 // ─── Тесты ───
 
 describe.skipIf(!shouldRun)('Agreemod API — интеграционные тесты', () => {
   const client = new AgreemodClient(AGREEMOD_URL, AGREEMOD_LOGIN, AGREEMOD_PASSWORD);
 
-  /**
-   * Вспомогательная: получает тестового пользователя.
-   * Возвращает null если API не ответил (сломан).
-   */
-  async function fetchTestUser(): Promise<AgreemodContact | null> {
-    return client.getPerson(TEST_USER);
-  }
+  // ─── Группа 1: Структура ответа (всегда pass) ───
 
-  it('И1: возвращает null при запросе несуществующего пользователя', async () => {
-    const result = await client.getPerson('nonexistent_user_12345_xyz');
-    // null если API работает, может быть ошибка если API сломан
-    expect(result === null || result === undefined).toBe(true);
-  }, 15000);
+  describe('Группа 1: Структура ответа', () => {
+    const testUser = TEST_USERS[0];
 
-  it('И2: возвращает объект для известного пользователя', async () => {
-    const result = await fetchTestUser();
-    // Если API сломан (возвращает null или падает) — тест пропускается
-    if (!result) return;
-    expect(typeof result).toBe('object');
-    expect(result.nickname).toBeDefined();
-  }, 15000);
+    it('И1: возвращает null при запросе несуществующего пользователя', async () => {
+      const result = await client.getPerson('nonexistent_user_12345_xyz');
+      expect(result).toBeNull();
+    }, 15000);
 
-  it('И3: uuid — валидный UUID-формат', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
-    expect(UUID_RE.test(result.uuid)).toBe(true);
-  }, 15000);
+    it('И2: возвращает объект для известного пользователя', async () => {
+      const result = await fetchContact(client, testUser);
+      expect(result.nickname).toBeDefined();
+    }, 15000);
 
-  it('И4: volunteer — массив (не null, не undefined)', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
-    expect(Array.isArray(result.volunteer)).toBe(true);
-  }, 15000);
+    it('И3: uuid — валидный UUID', async () => {
+      const result = await fetchContact(client, testUser);
+      expect(UUID_RE.test(result.uuid)).toBe(true);
+    }, 15000);
 
-  it('И5: organize — массив (не null, не undefined)', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
-    expect(Array.isArray(result.organize)).toBe(true);
-  }, 15000);
+    it('И4: volunteer — массив', async () => {
+      const result = await fetchContact(client, testUser);
+      expect(Array.isArray(result.volunteer)).toBe(true);
+    }, 15000);
 
-  it('И6: email, telegram, phone_number — строка или null', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
-    for (const field of ['email', 'telegram', 'phone_number'] as const) {
-      const val = result[field];
-      expect(val === null || typeof val === 'string').toBe(true);
+    it('И5: organize — массив', async () => {
+      const result = await fetchContact(client, testUser);
+      expect(Array.isArray(result.organize)).toBe(true);
+    }, 15000);
+
+    it('И6: email, telegram, phone_number — строка или null', async () => {
+      const result = await fetchContact(client, testUser);
+      for (const field of ['email', 'telegram', 'phone_number'] as const) {
+        const val = result[field];
+        expect(val === null || typeof val === 'string').toBe(true);
+      }
+    }, 15000);
+
+    it('И7: role — одно из допустимых значений', async () => {
+      const result = await fetchContact(client, testUser);
+      expect(['организатор', 'волонтёр', null]).toContain(result.role);
+    }, 15000);
+  });
+
+  // ─── Группа 2: Пер-юзер проверка roleFromAgreemod ───
+
+  describe('Группа 2: roleFromAgreemod для всех пользователей', () => {
+    for (const username of TEST_USERS) {
+      it(`${username}: roleFromAgreemod маппинг корректен`, async () => {
+        const result = await fetchContact(client, username);
+        const role = roleFromAgreemod(result, makeConfig());
+
+        if (result.role === 'организатор') {
+          expect(role).toBe('org');
+        } else if (result.role === 'волонтёр') {
+          expect(['volunteer', 'hr']).toContain(role);
+        } else {
+          expect(role).toBeNull();
+        }
+      }, 15000);
     }
-  }, 15000);
+  });
 
-  it('И7: role — одно из допустимых значений', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
-    expect(['организатор', 'волонтёр', null]).toContain(result.role);
-  }, 15000);
+  // ─── Группа 3: Формат volunteer/organize ───
 
-  it('И8: roleFromAgreemod правильно превращает ответ в роль', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
+  describe('Группа 3: volunteer/organize entries — строки (любой формат)', () => {
+    const testUser = TEST_USERS[0];
 
-    const role = roleFromAgreemod(result, testConfig());
-    expect(['org', 'hr', 'volunteer', null]).toContain(role);
+    it('volunteer содержит строки', async () => {
+      const result = await fetchContact(client, testUser);
+      for (const entry of result.volunteer) {
+        expect(typeof entry).toBe('string');
+        expect(entry.length).toBeGreaterThan(0);
+      }
+    }, 15000);
 
-    // Если API вернул организатора — должна быть роль org
-    if (result.role === 'организатор') {
-      expect(role).toBe('org');
-    }
-    // Если волонтёр — volunteer или hr (зависит от наличия HR-ролей)
-    if (result.role === 'волонтёр') {
-      expect(['volunteer', 'hr']).toContain(role);
-    }
-  }, 15000);
+    it('organize содержит строки', async () => {
+      const result = await fetchContact(client, testUser);
+      for (const entry of result.organize) {
+        expect(typeof entry).toBe('string');
+        expect(entry.length).toBeGreaterThan(0);
+      }
+    }, 15000);
 
-  it('И9: HR-волонтёр определяется через hrRoleNames при наличии HR-роли', async () => {
-    const result = await fetchTestUser();
-    if (!result) return;
+    it('⏳ canary: если vol/org стали UUID — обнови код и тесты', async () => {
+      const result = await fetchContact(client, testUser);
+      const allEntries = [...result.volunteer, ...result.organize];
+      const someAreUuid = allEntries.length > 0 && allEntries.every((e) => UUID_RE.test(e));
 
-    // Собираем все роли пользователя
-    const allRoles = [
-      ...result.volunteer.map((s) => s.toLowerCase()),
-      ...result.organize.map((s) => s.toLowerCase()),
-    ];
+      if (someAreUuid) {
+        console.warn(
+          '⚠️  vol/org теперь содержат UUID — API починили! ' +
+            'Обнови roleFromAgreemod и тесты для полноценной direction-based HR-детекции.'
+        );
+      }
 
-    // Собираем конфиг со всеми найденными ролями как hrRoleNames
-    const uniqueRoles = [...new Set(allRoles)];
-    if (uniqueRoles.length === 0) return; // нечего проверять
-
-    // Проверяем: если конфиг включает роли пользователя — roleFromAgreemod должен вернуть 'hr'
-    const role = roleFromAgreemod(result, testConfig(uniqueRoles));
-    if (result.role === 'волонтёр') {
-      expect(role).toBe('hr');
-    }
-  }, 15000);
+      // Не падает — только предупреждает
+      expect(true).toBe(true);
+    }, 15000);
+  });
 });

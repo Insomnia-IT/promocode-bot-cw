@@ -13,12 +13,16 @@ const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.5,
 
   /**
-   * Идентификация HR-волонтёра в Agreemod API.
-   * - v2: массив названий ролей (из participation_role.name в базе Agreemod)
-   * - v1: UUID направления HR_SERVICE (опционально, для обратной совместимости)
+   * UUID HR-направления в базе Agreemod для идентификации HR-волонтёров.
+   *
+   * Используется direction-based HR-детекция: проверяем наличие этого UUID
+   * в массивах volunteer/organize ответа /contacts/search.
+   *
+   * На текущий момент Agreemod API возвращает названия ролей вместо UUID направлений
+   * (баг agreemod_v2). Пока баг не исправлен — используется fallback на hardcoded-списки.
+   * После фикса API этот UUID начнёт работать автоматически.
    */
-  hrRoleNames: [],
-  hrDirectionUuid: '25cbe86e-2a0f-4685-b0b1-b8d496d96923',
+  hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812',
 
   /** Лимиты (-1 = безлимит, 0 = нет доступа, N = лимит) */
   limits: {

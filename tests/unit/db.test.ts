@@ -104,7 +104,7 @@ describe('Database', () => {
       const db = createDb(d1);
       const result = await db.claimAndGetCode(DiscountType.PERCENTAGE, 123);
       expect(result).not.toBeNull();
-      expect(result!.code).toBe('TEST');
+      expect(result?.code).toBe('TEST');
     });
 
     it('возвращает null если нет свободных кодов', async () => {

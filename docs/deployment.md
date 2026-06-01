@@ -101,8 +101,7 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
   `-1` = безлимит, `0` = нет доступа (кнопка не показывается),
   положительное число = лимит. Проверка: сначала общий лимит (`total`), потом на тип.
 - **`discountButtons`** — тексты кнопок в `/claim`.
-- **`hrRoleNames`** — массив названий ролей HR-волонтёров (для Agreemod API v2).
-- **`hrDirectionUuid`** — UUID направления HR_SERVICE (для Agreemod v1, опционально).
+- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Используется для direction-based HR-детекции. Пока API возвращает названия ролей вместо UUID (баг agreemod_v2) — не работает, используется fallback на hardcoded-списки.
 - **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5).
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
@@ -194,10 +193,9 @@ npm run deploy:staging   # задеплоить с обновлёнными се
 ## Настройка HR-волонтёров в Agreemod API
 
 Настраивается в `app.config.ts`:
-- `hrRoleNames` — массив названий ролей (для Agreemod v2)
-- `hrDirectionUuid` — UUID направления (для Agreemod v1, значение из оригинального бота: `25cbe86e-2a0f-4685-b0b1-b8d496d96923`)
+- **`hrDirectionUuid`** — UUID HR-направления (`5597c445-8212-4852-a73a-237fe0afb812`).
 
-Достаточно заполнить одно из полей. Оба опциональны — без них HR-волонтёры не распознаются через API.
+Direction-based HR-детекция: проверяется наличие этого UUID в массивах `volunteer`/`organize` ответа API. На текущий момент API возвращает названия ролей вместо UUID (баг agreemod_v2), поэтому HR-волонтёры определяются через hardcoded-список (`hardcoded_hr.txt`) как fallback.
 
 ## Переключение между staging и production ботами
 

@@ -61,6 +61,10 @@ export interface SummaryStatRow {
 
 /**
  * Ответ Agreemod API (контракт /contacts/search).
+ *
+ * Поля volunteer и organize — массивы строк.
+ * На текущий момент API возвращает названия ролей (баг agreemod_v2).
+ * После фикса API эти поля будут содержать UUID направлений из participation_direction.
  */
 export interface AgreemodContact {
   uuid: string;

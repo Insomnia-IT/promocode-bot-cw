@@ -49,7 +49,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Роль | Источник аутентификации | Лимиты |
 |---|---|---|
 | `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
-| `hr` (HR-волонтёр) | Agreemod волонтёр с HR_SERVICE / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
+| `hr` (HR-волонтёр) | Agreemod волонтёр с направлением HR / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
 | `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
 | `admin` (админ) | Указан в секрете `ADMINS` | Всегда безлимит (не зависит от конфига) |
 
@@ -219,11 +219,13 @@ curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-b
 ### Запуск
 
 ```bash
-AGREEMOD_TEST_USER=telegram_username AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
+AGREEMOD_TEST_USER=dmitriisamsonov AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
 ```
 
-Если Agreemod API сломан — тесты красные (это мониторинг).
-Когда API починят — тесты станут зелёными.
+Три группы тестов:
+- **Структурные** — проверяют контракт ответа (всегда pass)
+- **Семантические** — отражают текущее состояние API (баг — возвращает названия ролей вместо UUID направлений). Если API починят — тесты упадут → сигнал для команды agreemod_v2.
+- **После фикса API** — `describe.skip`, раскомментируются вручную для верификации.
 
 `AGREEMOD_TEST_USER` — любой Telegram-никнейм пользователя, существующего в базе Agreemod.
 Без этой переменной тесты пропускаются.

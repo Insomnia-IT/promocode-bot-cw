@@ -7,7 +7,6 @@ import { type AppPublicConfig, loadConfig } from '../../src/config';
 
 const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.1,
-  hrRoleNames: [],
   hrDirectionUuid: '',
   limits: {
     org: { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
@@ -42,7 +41,7 @@ describe('loadConfig', () => {
 
   it('выбрасывает ошибку при отсутствии обязательного секрета', () => {
     const env = { ...baseEnv };
-    delete env.BOT_TOKEN;
+    env.BOT_TOKEN = undefined;
     expect(() => loadConfig(env, appConfig, hardcodedLists)).toThrow('BOT_TOKEN');
   });
 

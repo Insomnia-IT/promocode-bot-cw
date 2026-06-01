@@ -23,12 +23,14 @@ import { DiscountType } from './types';
 /**
  * Определяет роль пользователя из данных Agreemod API.
  *
- * Поддерживает две версии API:
- * - v2: ищет названия ролей из config.hrRoleNames в массивах volunteer/organize
- * - v1: ищет UUID из config.hrDirectionUuid в массивах volunteer/organize
+ * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
+ * в массивах volunteer/organize ответа API.
+ *
+ * На текущий момент API возвращает названия ролей вместо UUID направлений
+ * (баг agreemod_v2). После фикса API UUID-проверка заработает автоматически.
  *
  * @param contact — контакт из Agreemod API
- * @param config — конфигурация приложения (hrRoleNames, hrDirectionUuid)
+ * @param config — конфигурация приложения (hrDirectionUuid)
  * @returns роль или null если не определена
  */
 export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
@@ -40,15 +42,6 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
       ...contact.organize.map((s) => s.toLowerCase()),
     ];
 
-    // v2: проверка по названиям ролей из конфига
-    if (
-      config.hrRoleNames.length > 0 &&
-      config.hrRoleNames.some((name) => allEntries.includes(name))
-    ) {
-      return 'hr';
-    }
-
-    // v1: проверка по UUID направления (для обратной совместимости)
     if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
       return 'hr';
     }
@@ -63,6 +56,20 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
  * Определяет роль пользователя из hardcoded-списков.
  * Приоритет: org > hr > volunteer.
  */
+/**
+ * Возвращает отображаемую метку роли для имени пользователя.
+ */
+export function roleLabel(role: Role): string {
+  switch (role) {
+    case 'org':
+      return '[организатор]';
+    case 'hr':
+      return '[HR]';
+    case 'volunteer':
+      return '[волонтёр]';
+  }
+}
+
 export function roleFromHardcoded(
   nickname: string,
   orgList: string[],
@@ -78,6 +85,10 @@ export function roleFromHardcoded(
 
 /**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
+ *
+ * После Agreemod API для роли 'volunteer' дополнительно проверяет
+ * hardcoded-список HR (fallback на время бага API, когда UUID направлений
+ * не возвращаются).
  *
  * @param username — Telegram @username (без @)
  * @param fullName — имя из Telegram (first_name + last_name)
@@ -103,7 +114,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: '[admin] ' + (fullName || username),
+        name: `[admin] ${fullName || username}`,
         role: 'org',
       },
     };
@@ -116,12 +127,17 @@ export async function authenticateUser(
       if (contact) {
         const role = roleFromAgreemod(contact, config);
         if (role) {
+          // Если Agreemod вернул волонтёра — проверяем hardcoded HR (fallback на время бага API)
+          let finalRole = role;
+          if (finalRole === 'volunteer' && config.hrList.includes(username.toLowerCase())) {
+            finalRole = 'hr';
+          }
           return {
             person: {
               userId,
               username,
-              name: contact.name || fullName || username,
-              role,
+              name: `${roleLabel(finalRole)} ${contact.name || fullName || username}`,
+              role: finalRole,
             },
           };
         }
@@ -153,7 +169,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: fullName || username,
+        name: `${roleLabel(hardcodedRole)} ${fullName || username}`,
         role: hardcodedRole,
       },
     };
@@ -247,7 +263,7 @@ export function getAvailableDiscountTypes(
     })
     .map((dt) => ({
       type: dt,
-      buttonText: config.discountButtons[discountTypeToKey(dt)]!,
+      buttonText: config.discountButtons[discountTypeToKey(dt)] ?? '',
     }));
 }
 
@@ -263,7 +279,7 @@ export function getAvailableDiscountTypes(
 export async function issueCode(
   person: Person,
   discountType: DiscountType,
-  config: AppConfig,
+  _config: AppConfig,
   db: Database
 ): Promise<string | null> {
   const result = await db.claimAndGetCode(discountType, person.userId);
@@ -357,7 +373,7 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
 export async function parseCsv(csvContent: string): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(csvContent, { type: 'string' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   return parseSheetRows(data as unknown[][], 'csv');
@@ -369,7 +385,7 @@ export async function parseCsv(csvContent: string): Promise<ParseResult> {
 export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   return parseSheetRows(data as unknown[][], 'xlsx');
@@ -384,11 +400,17 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
  *
  * @returns целое число или null если невалидное
  */
+/** Достаёт первый лист из XLSX-воркбука, или null если листов нет. */
+function getFirstSheet(wb: import('xlsx').WorkBook): import('xlsx').WorkSheet | null {
+  const first = wb.SheetNames[0];
+  return first ? (wb.Sheets[first] ?? null) : null;
+}
+
 export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const number = Number.parseFloat(normalized);
 
-  if (isNaN(number)) {
+  if (Number.isNaN(number)) {
     // Пытаемся извлечь цифры (логика из оригинального бота)
     const digits = value.replace(/\D/g, '');
     if (!digits) return null;
@@ -425,7 +447,7 @@ export function parseAmount(value: string): number | null {
 export async function loadPromocodes(
   parseResult: ParseResult,
   userId: number,
-  config: AppConfig,
+  _config: AppConfig,
   db: Database
 ): Promise<LoadResult> {
   const { rows, skipped } = parseResult;
@@ -481,7 +503,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   let chunk: string[] = [];
 
   for (let i = 0; i < stats.length; i++) {
-    const row = stats[i]!;
+    const row = stats[i] as NonNullable<typeof stats[number]>;
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
     const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);
@@ -525,7 +547,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   }
 
   // Добавляем сводку к последнему сообщению
-  messages[messages.length - 1] += '\n' + footer.join('\n');
+  messages[messages.length - 1] += `\n${footer.join('\n')}`;
 
   return messages;
 }

@@ -59,9 +59,9 @@ describe('AgreemodClient', () => {
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
     const result = await client.getPerson('user');
     expect(result).not.toBeNull();
-    expect(result!.uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
-    expect(result!.role).toBe('волонтёр');
-    expect(result!.volunteer).toEqual(['HR_SERVICE']);
+    expect(result?.uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
+    expect(result?.role).toBe('волонтёр');
+    expect(result?.volunteer).toEqual(['HR_SERVICE']);
   });
 
   it('выбрасывает AgreemodError при ошибке сети', async () => {
@@ -95,7 +95,7 @@ describe('AgreemodClient', () => {
     await client.getPerson('test_user');
     const fetchCall = mockFetch.mock.calls[0];
     expect(fetchCall[0]).toContain('test_user');
-    expect(fetchCall[1]!.headers.Authorization).toBeDefined();
-    expect(fetchCall[1]!.headers.Authorization).toContain('Basic');
+    expect(fetchCall[1]?.headers.Authorization).toBeDefined();
+    expect(fetchCall[1]?.headers.Authorization).toContain('Basic');
   });
 });
