@@ -44,6 +44,15 @@ export async function processFileUpload(
   db: Database,
   metrics?: MetricsService
 ): Promise<void> {
+  console.log(
+    JSON.stringify({
+      event: 'processFileUpload_start',
+      fileId,
+      fileName,
+      mimeType,
+      userId: person.userId,
+    })
+  );
   const isCsv = mimeType === 'text/csv' || fileName.endsWith('.csv');
   const isXlsx =
     mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
@@ -51,7 +60,17 @@ export async function processFileUpload(
     fileName.endsWith('.xlsx') ||
     fileName.endsWith('.xls');
 
-  if (!isCsv && !isXlsx) return;
+  if (!isCsv && !isXlsx) {
+    console.log(
+      JSON.stringify({
+        event: 'processFileUpload_skip',
+        reason: 'unsupported_format',
+        mimeType,
+        fileName,
+      })
+    );
+    return;
+  }
 
   const reply = (text: string) =>
     fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -100,7 +119,22 @@ export async function processFileUpload(
       metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'fail');
       await reply(TEXTS.fileFail);
     }
+    console.log(
+      JSON.stringify({
+        event: 'processFileUpload_done',
+        fileId,
+        loaded: result.loaded,
+        failed: result.skipped.length,
+      })
+    );
   } catch (e) {
+    console.log(
+      JSON.stringify({
+        event: 'processFileUpload_error',
+        fileId,
+        error: e instanceof Error ? e.message : String(e),
+      })
+    );
     await reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
   }
 }
