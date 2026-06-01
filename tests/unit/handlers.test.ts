@@ -105,6 +105,9 @@ function makeDb() {
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),
     getTopUsers: vi.fn().mockResolvedValue([]),
+    getTopClaimers: vi.fn().mockResolvedValue([]),
+    getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
+    getClaimsLastHours: vi.fn().mockResolvedValue(0),
   };
 }
 
@@ -158,6 +161,57 @@ beforeEach(() => {
 });
 
 // ------------------------------------------------------------------
+// /metrics
+// ------------------------------------------------------------------
+describe('/metrics', () => {
+  it('админ получает бизнес-метрики', async () => {
+    const db = makeDb();
+    db.getClaimsLastHours.mockResolvedValue(10);
+    db.getUniqueUsersLastHours.mockResolvedValue(5);
+    db.getTopClaimers.mockResolvedValue([{ username: 'alice', user_id: 1, claims: 3 }]);
+    db.getClaimStats = vi
+      .fn()
+      .mockResolvedValue([
+        { username: 'alice', user_id: 1, claim_count: 3, code_type: 'PERCENTAGE' },
+      ]);
+    db.getSummaryStats.mockResolvedValue([{ title: 'PERCENTAGE', used: 10, free: 50 }]);
+    db.getTopUsers = vi.fn().mockResolvedValue([]);
+
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'metrics')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Business Metrics'),
+      expect.objectContaining({ parse_mode: 'MarkdownV2' })
+    );
+    expect(db.getClaimsLastHours).toHaveBeenCalledWith(24);
+    expect(db.getTopClaimers).toHaveBeenCalledWith(5);
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findMw('command', 'metrics')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
+  });
+});
+
+// ------------------------------------------------------------------
 // Антиспам middleware (bot.use #1)
 // ------------------------------------------------------------------
 describe('anti-spam middleware', () => {
@@ -198,7 +252,7 @@ describe('anti-spam middleware', () => {
 // ------------------------------------------------------------------
 describe('auth middleware', () => {
   it('аутентифицирует пользователя через Agreemod и вызывает next', async () => {
-    const { db, agreemod } = setup();
+    const { db, agreemod, metrics } = setup();
     agreemod.getPerson.mockResolvedValue({
       uuid: 'test-uuid',
       nickname: 'testuser',
@@ -220,6 +274,7 @@ describe('auth middleware', () => {
     expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', '[волонтёр] Test User');
     expect(db.logActivity).toHaveBeenCalled();
     expect(next).toHaveBeenCalled();
+    expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer');
   });
 
   it('отвечает ошибкой и НЕ вызывает next при неудачной аутентификации', async () => {
@@ -492,7 +547,7 @@ describe('file upload', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('загружает промокоды из CSV файла', async () => {
+  it('загружает промокоды из CSV файла и логирует метрику', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -506,7 +561,7 @@ describe('file upload', () => {
     );
 
     const db = makeDb();
-    setupWithDb(db, { admins: ['admin'], botToken: 'test-token' });
+    const { metrics } = setupWithDb(db, { admins: ['admin'], botToken: 'test-token' });
     const ctx = makeCtx({
       from: { id: 1, username: 'admin', first_name: 'Admin' },
       message: {
@@ -523,6 +578,7 @@ describe('file upload', () => {
     await findMw('on', ':file')?.fn(ctx, vi.fn());
     expect(db.loadPromocodes).toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Загружено'));
+    expect(metrics.fileUpload).toHaveBeenCalledWith(1, 'csv', 'success', 3);
   }, 15000);
 
   it('сообщает об ошибке при скачивании файла', async () => {

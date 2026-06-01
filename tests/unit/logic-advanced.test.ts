@@ -522,6 +522,61 @@ describe('loadPromocodes error', () => {
 });
 
 // ============================================================================
+// buildMetricsText
+// ============================================================================
+
+describe('buildMetricsText', () => {
+  it('формирует текст со статистикой за 24ч и топом', async () => {
+    const { buildMetricsText } = await import('../../src/logic');
+    const db = mockDb({
+      getClaimsLastHours: vi.fn().mockResolvedValue(10),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
+      getTopClaimers: vi
+        .fn()
+        .mockResolvedValueOnce([
+          { username: 'alice', user_id: 1, claims: 3 },
+          { username: 'bob', user_id: 2, claims: 1 },
+        ])
+        .mockResolvedValueOnce([{ username: 'alice', user_id: 1, claims: 3 }]) // percentage
+        .mockResolvedValueOnce([]) // first_wave
+        .mockResolvedValueOnce([]), // minimal
+      getSummaryStats: vi.fn().mockResolvedValue([
+        { title: 'PERCENTAGE', used: 10, free: 50 },
+        { title: 'FIRST_WAVE_PRICE', used: 5, free: 15 },
+      ]),
+    });
+    const text = await buildMetricsText(db);
+    expect(text).toContain('Business Metrics');
+    expect(text).toContain('10');
+    expect(text).toContain('5');
+    expect(text).toContain('65');
+    expect(text).toContain('alice');
+    expect(text).toContain('bob');
+    expect(text).toContain('Top Claimers');
+    expect(text).toContain('By Type');
+    expect(text).toContain('Use /stat');
+    expect(db.getTopClaimers).toHaveBeenCalledWith(5);
+    expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.PERCENTAGE);
+    expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.FIRST_WAVE_PRICE);
+    expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.MINIMAL_PRICE);
+  });
+
+  it('показывает прочерк для типа без лидеров', async () => {
+    const { buildMetricsText } = await import('../../src/logic');
+    const db = mockDb({
+      getClaimsLastHours: vi.fn().mockResolvedValue(0),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
+      getTopClaimers: vi.fn().mockResolvedValue([]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+    });
+    const text = await buildMetricsText(db);
+    expect(text).toContain('Business Metrics');
+    expect(text).toContain('—');
+    expect(text).toContain('0');
+  });
+});
+
+// ============================================================================
 // buildStatText — пагинация по 20 строк
 // ============================================================================
 

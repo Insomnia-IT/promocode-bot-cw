@@ -7,7 +7,7 @@
 - Node.js 22+
 - npm 9+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) (`npm install -g wrangler`)
-- Аккаунт Cloudflare с включёнными Workers и D1
+- Аккаунт Cloudflare с включёнными Workers, D1 и Analytics Engine
 
 ### Установка
 
@@ -21,6 +21,8 @@ npm install
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
    D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
+   **Новые секреты** (для метрик): `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` — опциональны локально,
+   без них метрики не пишутся, остальная функциональность работает.
 
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
@@ -58,17 +60,23 @@ npm run dev
 
 ```
 src/
-  index.ts        # Точка входа Worker
+  index.ts        # Точка входа Worker (webhook + API routing)
   handlers.ts     # grammY-обработчики команд и сообщений
-  logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг)
+  logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг, /stat, /metrics)
   db.ts           # D1-запросы и инициализация схемы
   agreemod.ts     # HTTP-клиент Agreemod API
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и enum'ы
+  metrics.ts      # Сервис бизнес-метрик (Analytics Engine, fire-and-forget)
+  api.ts          # REST API для дашборда (4 эндпоинта, прокси Analytics Engine SQL API)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
 app.config.ts     # Публичная конфигурация (лимиты, кнопки)
+
+dashboard/
+  index.html      # Chart.js SPA (тёмная тема, 5 графиков, period switcher)
+  app.js          # Логика дашборда: fetch API, Chart.js, auto-refresh 30s
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
@@ -76,7 +84,7 @@ scripts/
   restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 
 tests/
-  unit/           # Юнит-тесты (мок agreemod)
+  unit/           # Юнит-тесты (мок agreemod, db, metrics)
   integration/    # Интеграционные тесты (реальный agreemod-dev)
 
 docs/
@@ -148,7 +156,7 @@ npm run lint
    ```
 
 3. **Результат.** Если фикстура или креды отсутствуют — тесты пропускаются
-   (7 файлов passed, 1 skipped). Если всё настроено — тесты бегут для всех
+   (8 файлов passed, 1 skipped). Если всё настроено — тесты бегут для всех
    пользователей из фикстуры: структурные проверки (7 тестов),
    authenticateUser pipeline для каждого пользователя (1 тест на пользователя),
    формат volunteer/organize (3 теста).
@@ -206,7 +214,7 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
 
 Код должен быть простым для чтения человеком.
 Избегать избыточных абстракций (никаких DI-контейнеров, фабрик фабрик).
-Проект небольшой — 9 файлов в `src/` (включая `global.d.ts` для декларации типов импортов `.txt`), каждый с одной чёткой ответственностью.
+Проект небольшой — 11 файлов в `src/` + `dashboard/`, каждый с одной чёткой ответственностью.
 
 ---
 
@@ -220,3 +228,22 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 
 Это делает логи searchable и filterable в Cloudflare Dashboard → Workers → Logs.
 Неструктурированные строки (`console.log('text')`) не допускаются.
+
+---
+
+## Бизнес-метрики
+
+Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`, dataset `promocode_bot_metrics`).
+
+**5 типов событий:**
+- `claim` — выдача промокода (success / limit_exceeded / no_codes)
+- `auth` — аутентификация (success, denied, not_found, no_username, error)
+- `file_upload` — загрузка файла (success, fail)
+- `command` — любая команда (с именем команды)
+- `spam` — антиспам сработал
+
+**Для локальной разработки** метрики не пишутся без binding `ANALYTICS` — сервис корректно
+работает и без них. При деплое binding подставляется автоматически из `wrangler.jsonc`.
+
+**Дашборд** — статический SPA в `dashboard/`, деплоится отдельно в Cloudflare Pages.
+Запрашивает данные через `/api/metrics/*` эндпоинты этого же Worker.

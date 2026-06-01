@@ -6,7 +6,7 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, secrets declaration, observability). `database_id` — плейсхолдер,
+  (D1 binding, Analytics Engine binding, secrets declaration, observability). `database_id` — плейсхолдер,
   подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
   Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
   Типы биндингов генерируются автоматически (`npm run gen:types`).
@@ -73,6 +73,12 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — fallback на hardcoded-списки |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
+| `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID | Cloudflare Dashboard → Workers → Account ID |
+| `CF_ANALYTICS_TOKEN` | Нет (без метрик) | API-токен с правом Analytics Read | Cloudflare Dashboard → My Profile → API Tokens → Create → Analytics Read |
+
+> **Для работы метрик и дашборда** нужны `CF_ACCOUNT_ID` и `CF_ANALYTICS_TOKEN`.
+> Без них метрики не записываются (ошибок нет — просто игнорируются), и API дашборда
+> возвращает пустые данные. Основная функциональность бота работает без них.
 
 > **Интеграционные тесты с Agreemod:** для запуска нужны креды
 > `AGREEMOD_LOGIN` / `AGREEMOD_PASSWORD` и подготовленная фикстура
@@ -107,21 +113,63 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
 
-### 6. Деплой (staging)
+### 6. Analytics Engine
+
+Analytics Engine включается автоматически при деплое через binding в `wrangler.jsonc`:
+
+```json
+"analytics_engine_datasets": [
+  {
+    "binding": "ANALYTICS",
+    "dataset": "promocode_bot_metrics"
+  }
+]
+```
+
+Отдельного создания dataset не требуется — он создаётся при первой записи data point.
+Без токена `CF_ANALYTICS_TOKEN` метрики всё равно пишутся в Analytics Engine
+(через `writeDataPoint()`), но API для дашборда не может их прочитать.
+
+### 7. Деплой (staging)
 
 ```bash
 npm run deploy:staging
 ```
 
-### 7. Установить webhook
+### 8. Установить webhook
 
 ```bash
 curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
 ```
 
-### 8. Проверить работу
+### 9. Проверить работу
 
 Отправить `/start` боту в Telegram.
+
+---
+
+## Деплой дашборда (Cloudflare Pages)
+
+Дашборд — статический SPA в папке `dashboard/`. Деплоится отдельно в Cloudflare Pages.
+
+```bash
+# Через Wrangler Pages
+npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard
+
+# Через git (рекомендуется)
+# Подключить репозиторий → Cloudflare Pages → New Project
+#   Build command: (пусто или echo "static")
+#   Build output: /dashboard
+```
+
+Настроить **переменные окружения** в Pages Dashboard:
+
+| Переменная | Описание |
+|---|---|
+| `API_BASE` | Полный URL до Worker с API: `https://promocode-bot-staging.{subdomain}.workers.dev/api/metrics` |
+
+Или (если Pages и Worker на одном домене) — дашборд использует относительные URL
+и работает без дополнительной настройки.
 
 ---
 
@@ -147,16 +195,23 @@ npx wrangler d1 execute promocode-bot-db-staging --remote \
   --command "SELECT code, ct.title, amount FROM code c JOIN code_type ct ON ct.id = c.type WHERE used_dt IS NULL AND c.type != -1"
 ```
 
+### Просмотр метрик
+
+- **В Telegram:** `/metrics` (админ) — Claims за 24ч, Users, топ-5 лидеров
+- **В дашборде:** Cloudflare Pages dashboard — графики по дням, сводка, топ-10
+- **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
+
 ### Типичный цикл работы
 
 ```
 1. Подготовил файл с промокодами → загрузил через бота
 2. Волонтёры и орги получают промокоды через /claim
 3. Просматриваешь статистику через /stat
-4. Готовишь новую партию fixed-промокодов → загружаешь через бота
+4. Мониторишь метрики через /metrics или дашборд
+5. Готовишь новую партию fixed-промокодов → загружаешь через бота
    → старые неиспользованные fixed-коды автоматически архивируются
    → PERCENTAGE-коды сохраняются
-5. При необходимости — бэкап D1 (см. раздел Бэкапы)
+6. При необходимости — бэкап D1 (см. раздел Бэкапы)
 ```
 
 ---

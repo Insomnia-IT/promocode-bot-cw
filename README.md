@@ -32,6 +32,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | `log_code_usage` | Нет FK к code | С FK к code (известно какой именно промокод выдан) |
 | Тексты | Разбросаны по коду | `texts.ts` — единый файл |
 | Ролевая модель | `isOrg` + `isVolunteer` (булевы) | Единое поле `role` (org/hr/volunteer) |
+| Метрики | Нет | Cloudflare Analytics Engine + SPA дашборд |
 | Деплой | SSH + docker-compose | `wrangler deploy` |
 
 ## Команды бота
@@ -42,6 +43,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | `/help` | Все авторизованные | Инструкция |
 | `/claim` | org / hr / volunteer | Выбор типа скидки → выдача промокода |
 | `/stat` | Админы | Статистика: детализация, сводка, топ-7 лидеров |
+| `/metrics` | Админы | Бизнес-метрики: claims за 24ч, топ-5 лидеров |
 | Загрузка CSV/XLSX | Админы | Загрузка новых промокодов |
 
 ## Роли и лимиты
@@ -112,18 +114,39 @@ HSODAHOAH,500,minimal_price
 
 Значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
 
+## Бизнес-метрики
+
+Проект собирает бизнес-метрики в **Cloudflare Analytics Engine** (dataset `promocode_bot_metrics`):
+
+| Тип события | Точки сбора |
+|---|---|
+| `claim` | success, limit_exceeded, no_codes |
+| `auth` | success (agreemod/hardcoded/admin), denied, not_found, no_username |
+| `file_upload` | success/fail + loaded count |
+| `command` | любая команда + роль |
+| `spam` | антиспам сработал |
+
+**Просмотр метрик:**
+1. **В Telegram:** `/metrics` (только админы) — claims за 24ч, уникальные пользователи, топ-5 лидеров
+2. **В дашборде:** Cloudflare Pages (`dashboard/`) — Chart.js SPA с графиками по дням, топ-10
+3. **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
+
+Данные для дашборда запрашиваются через API-эндпоинты того же Worker:
+`/api/metrics/summary`, `/api/metrics/timeseries`, `/api/metrics/users`, `/api/metrics/health`.
+
 ## Рабочий процесс администратора
 
 1. **Подготовить** файл CSV или XLSX с промокодами (колонки: `code`, `value`, `type`).
 2. **Отправить** файл боту в Telegram (админ — пользователь из секрета `ADMINS`).
 3. **Проверить** загрузку: бот ответит «Данные успешно загружены».
 4. Пользователи получают промокоды через `/claim`.
-5. **Мониторинг** через `/stat` (в Telegram) или прямыми запросами к D1:
+5. **Мониторинг** через `/stat` (в Telegram) или `/metrics` (бизнес-метрики) или дашборд.
+6. **Прямые запросы к D1:**
    ```bash
    npx wrangler d1 execute promocode-bot-db-staging --remote \
      --command "SELECT ct.title, SUM(CASE WHEN used_dt IS NULL THEN 1 ELSE 0 END) as free FROM code c JOIN code_type ct ON ct.id = c.type WHERE c.type != -1 GROUP BY c.type"
    ```
-6. При загрузке файла, содержащего fixed-промокоды, старые неиспользованные
+7. При загрузке файла, содержащего fixed-промокоды, старые неиспользованные
    fixed-коды этого типа автоматически архивируются (см. [Обновление промокодов](docs/deployment.md#обновление-промокодов)).
    Если файл содержит только PERCENTAGE — архивации не происходит.
 
@@ -133,7 +156,7 @@ HSODAHOAH,500,minimal_price
 
 - Node.js 22+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)
-- Аккаунт Cloudflare с включёнными Workers и D1
+- Аккаунт Cloudflare с включёнными Workers, D1 и Analytics Engine
 - Telegram бот, созданный через [@BotFather](https://t.me/BotFather)
 
 ### 1. Клонировать и установить зависимости
@@ -171,6 +194,8 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
+| `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID |
+| `CF_ANALYTICS_TOKEN` | Нет (без метрик) | API-токен с правом Analytics Read |
 
 ### 4. Создать hardcoded-списки
 

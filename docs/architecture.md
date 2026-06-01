@@ -3,29 +3,37 @@
 ## Уровень 1: Контекст (System Context)
 
 ```
-┌────────────────────────────────────────────────────────────────┐
-│                        Promocode Bot                           │
-│                   (Cloudflare Worker)                          │
-│                                                                │
-│  ┌──────────────┐   ┌──────────────┐    ┌──────────────────┐   │
-│  │ Telegram API │   │  Agreemod    │    │  Cloudflare D1   │   │
-│  │  (webhook)   │   │  API (REST)  │    │  (SQLite)        │   │
-│  └──────┬───────┘   └──────┬───────┘    └────────┬─────────┘   │
-│         │                  │                     │             │
-│  ┌──────┴──────────────────┴─────────────────────┴──────────┐  │
-│  │                    Worker (TypeScript)                   │  │
-│  │                                                          │  │
-│  │  index.ts ─► handlers.ts ─► logic.ts ─► db.ts (D1)       │  │
-│  │                  │              │         agreemod.ts    │  │
-│  │                  │              │                        │  │
-│  │              texts.ts      config.ts                     │  │
-│  └──────────────────────────────────────────────────────────┘  │
-│                                                                │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │         Hardcoded-списки (env vars / bundle)             │  │
-│  │   hardcoded_org.txt  hardcoded_hr.txt  hardcoded_volunteer.txt │  │
-│  └──────────────────────────────────────────────────────────┘  │
-└────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│                         Promocode Bot                                    │
+│                    (Cloudflare Worker)                                   │
+│                                                                          │
+│  ┌──────────────┐   ┌──────────────┐    ┌──────────────────┐            │
+│  │ Telegram API │   │  Agreemod    │    │  Cloudflare D1   │            │
+│  │  (webhook)   │   │  API (REST)  │    │  (SQLite)        │            │
+│  └──────┬───────┘   └──────┬───────┘    └────────┬─────────┘            │
+│         │                  │                     │                      │
+│  ┌──────┴──────────────────┴─────────────────────┴──────────────────┐   │
+│  │                     Worker (TypeScript)                          │   │
+│  │                                                                   │   │
+│  │  index.ts ─► handlers.ts ─► logic.ts ─► db.ts (D1)               │   │
+│  │                  │              │         agreemod.ts             │   │
+│  │                  │              │                                 │   │
+│  │              texts.ts      config.ts                              │   │
+│  │                  │              │                                 │   │
+│  │              metrics.ts ──► api.ts ──► Analytics Engine (metrics) │   │
+│  └───────────────────────────────────────────────────────────────────┘   │
+│                              │                                           │
+│                              ▼                                           │
+│                    ┌──────────────────┐                                 │
+│                    │ Cloudflare Pages │ ←── dashboard/ (Chart.js SPA)   │
+│                    │ (Dashboard SPA)  │                                 │
+│                    └──────────────────┘                                 │
+│                                                                          │
+│  ┌──────────────────────────────────────────────────────────────────┐   │
+│  │          Hardcoded-списки (env vars / bundle)                    │   │
+│  │   hardcoded_org.txt  hardcoded_hr.txt  hardcoded_volunteer.txt  │   │
+│  └──────────────────────────────────────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 **Внешние системы:**
@@ -33,11 +41,13 @@
 - **Telegram API** — получение обновлений через webhook, отправка сообщений
 - **Agreemod API** — поиск пользователя по Telegram username (опционально, fallback на hardcoded)
 - **Cloudflare D1** — SQLite-совместимая база данных
+- **Cloudflare Analytics Engine** — хранение временных рядов бизнес-метрик (записывается через `ANALYTICS` binding)
+- **Cloudflare Pages** — хостинг статического дашборда (dashboard/), который запрашивает API метрик через `/api/metrics/*`
 
 **Пользователи:**
 
 - Волонтёры / HR-волонтёры / Организаторы — получают промокоды
-- Администраторы — загружают промокоды, смотрят статистику
+- Администраторы — загружают промокоды, смотрят статистику и метрики
 
 ---
 
@@ -55,9 +65,15 @@ src/
 ├── config.ts         # Загрузка и валидация wrangler vars
 ├── texts.ts          # Каталог всех пользовательских текстов
 ├── types.ts          # Типы и интерфейсы
+├── metrics.ts        # Сервис метрик (fire-and-forget запись в Analytics Engine)
+├── api.ts            # REST API для дашборда (прокси к Analytics Engine SQL API)
 └── global.d.ts       # Декларация типов для импорта .txt
 
 app.config.ts         # Публичная конфигурация (лимиты, кнопки)
+
+dashboard/
+├── index.html        # Chart.js SPA с тёмной темой
+└── app.js            # Логика дашборда: 5 графиков, топ-10, period switcher
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
@@ -65,53 +81,108 @@ scripts/
 └── restore-db-id.mjs # Восстановление wrangler.jsonc
 ```
 
+### Маршрутизация (index.ts)
+
+Worker обрабатывает два типа запросов:
+
+1. **`/api/*`** — передаются в `MetricsApi.handle()` (4 эндпоинта для дашборда)
+2. **Всё остальное** — webhook от Telegram, обрабатывается grammY
+
+API-эндпоинты проксируют SQL-запросы к Analytics Engine через `api.cloudflare.com/client/v4/accounts/{id}/analytics_engine/sql`.
+
 ### Поток запроса (пример: /claim)
 
 ```
-1. Telegram → webhook → index.ts
-2. grammY middleware: антиспам (in-memory Map)
-3. grammY middleware: аутентификация
-   ├── admin → always pass
-   ├── agreemod.ts.getPerson(username)
-   │   ├── успех → logic.roleFromAgreemod()
-   │   │   ├── 'организатор' → org
-   │   │   ├── 'волонтёр':
-   │   │   │   ├── hrDirectionUuid в vol/org → hr
-   │   │   │   ├── hardcoded HR → hr (fallback на время бага API)
-   │   │   │   └── иначе → volunteer
-   │   │   └── role null → отказ (Agreemod авторитетен)
-   │   ├── not found → отказ
-   │   └── ошибка сети / 500 → logic.roleFromHardcoded()
-   └── Результат → Person { userId, username, name, role }
-4. db.upsertUser() + db.logActivity()
-5. handlers.ts: /claim command
-6. logic.getAvailableDiscountTypes() → кнопки
-7. Callback: выбор типа → logic.canClaim() → logic.issueCode()
-8. db.claimCode() → ответ пользователю
+ 1. Telegram → webhook → index.ts
+ 2. grammY middleware: антиспам (in-memory Map)
+    └── metrics?.spam() при срабатывании
+ 3. grammY middleware: аутентификация
+    ├── admin → always pass
+    ├── agreemod.ts.getPerson(username)
+    │   ├── успех → logic.roleFromAgreemod()
+    │   │   ├── 'организатор' → org
+    │   │   ├── 'волонтёр':
+    │   │   │   ├── hrDirectionUuid в vol/org → hr
+    │   │   │   ├── hardcoded HR → hr (fallback на время бага API)
+    │   │   │   └── иначе → volunteer
+    │   │   └── role null → отказ (Agreemod авторитетен)
+    │   ├── not found → отказ
+    │   └── ошибка сети / 500 → logic.roleFromHardcoded()
+    ├── metrics?.auth() на каждом исходе
+    └── Результат → Person { userId, username, name, role }
+ 4. db.upsertUser() + db.logActivity()
+ 5. handlers.ts: /claim command
+    └── metrics?.command() при любой команде
+ 6. logic.getAvailableDiscountTypes() → кнопки
+ 7. Callback: выбор типа → logic.canClaim() → logic.issueCode()
+    ├── metrics?.claim(..., 'success') при успехе
+    ├── metrics?.claim(..., 'limit_exceeded') при лимите
+    └── metrics?.claim(..., 'no_codes') если коды кончились
+ 8. db.claimCode() → ответ пользователю
 ```
 
 ### Поток загрузки файла
 
 ```
-1. Админ отправляет CSV/XLSX
-2. handlers.ts: проверка MIME, проверка роли админа
-3. Скачивание файла через ctx.api.getFile()
-4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
-5. logic.loadPromocodes() → архивация fixed-типов (при наличии) + db.loadPromocodes() (upsert)
-6. Ответ
+ 1. Админ отправляет CSV/XLSX
+ 2. handlers.ts: проверка MIME, проверка роли админа
+ 3. Скачивание файла через ctx.api.getFile()
+ 4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
+ 5. logic.loadPromocodes() → архивация fixed-типов (при наличии) + db.loadPromocodes() (upsert)
+ 6. metrics?.fileUpload(userId, csv|xlsx, success|fail, loadedCount)
+ 7. Ответ
 ```
 
 ### Поток /stat
 
 ```
-1. Админ → /stat
-2. handlers.ts: проверка роли админа
-3. logic.buildStatText() →
-   ├── db.getClaimStats()
-   ├── db.getSummaryStats()
-   └── db.getTopUsers() × 3
-4. Форматирование текста → ответ (MarkdownV2)
+ 1. Админ → /stat
+ 2. handlers.ts: проверка роли админа
+ 3. logic.buildStatText() →
+    ├── db.getClaimStats()
+    ├── db.getSummaryStats()
+    └── db.getTopUsers() × 3
+ 4. Форматирование текста → ответ (MarkdownV2)
 ```
+
+### Поток /metrics
+
+```
+ 1. Админ → /metrics
+ 2. handlers.ts: проверка роли админа
+ 3. logic.buildMetricsText() →
+    ├── db.getClaimsLastHours(24)
+    ├── db.getUniqueUsersLastHours(24)
+    ├── db.getTopClaimers(5) — общий топ
+    ├── db.getTopClaimers(3, PERCENTAGE)
+    ├── db.getTopClaimers(3, FIRST_WAVE_PRICE)
+    ├── db.getTopClaimers(3, MINIMAL_PRICE)
+    └── db.getSummaryStats() → total free codes
+ 4. Форматирование текста → ответ (MarkdownV2)
+```
+
+### Метрики (Analytics Engine)
+
+**Dataset:** `promocode_bot_metrics`
+
+**Схема data point:**
+| Поле | Тип | Описание |
+|---|---|---|
+| `index1` | string | `user_id` (ключ семплирования) |
+| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam` |
+| `blob2` | string | `role`: `org`, `hr`, `volunteer`, `admin` |
+| `blob3` | string | `detail`: discount_type / auth_source / command / file_type |
+| `blob4` | string | `result`: `success`, `fail`, `denied`, `not_found`, `error`, `limit_exceeded`, `no_codes` |
+| `double1` | number | `count` (всегда 1) |
+| `double2` | number | `value` (loaded_count, processing_ms) |
+
+**API дашборда** (прокси к Analytics Engine SQL API):
+- `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, errors)
+- `GET /api/metrics/timeseries?period=7d` — claims по дням и типам
+- `GET /api/metrics/users?limit=10&period=7d&type=` — топ пользователей
+- `GET /api/metrics/health` — ошибки, спам, auth failures
+
+**Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.
 
 ---
 
@@ -159,8 +230,9 @@ log_user_activity ───┤
 
 ## Безопасность
 
-- Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (проверяется в index.ts)
+- Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (timing-safe сравнение через SHA-256 в index.ts)
 - Agreemod API — HTTP Basic Auth
-- Админские команды (/stat, загрузка файлов) доступны только пользователям из `ADMINS` конфига
+- Админские команды (/stat, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
+- API метрик (`/api/metrics/*`) защищён токеном `CF_ANALYTICS_TOKEN` (сервер-сервер, не публичный)
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
 - Типы биндингов генерируются автоматически через `npm run gen:types` перед typecheck

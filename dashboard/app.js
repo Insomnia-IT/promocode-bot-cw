@@ -72,7 +72,11 @@ function renderClaimsChart(data) {
       },
       scales: {
         x: { ticks: { color: '#8b949e', maxTicksLimit: 10 }, grid: { color: '#21262d' } },
-        y: { beginAtZero: true, ticks: { color: '#8b949e', precision: 0 }, grid: { color: '#21262d' } },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#8b949e', precision: 0 },
+          grid: { color: '#21262d' },
+        },
       },
     },
   });
@@ -113,7 +117,8 @@ function renderTopUsers(response) {
   tbody.innerHTML = '';
 
   if (response.top.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" style="color:#8b949e;text-align:center;padding:24px;">No data</td></tr>';
+    tbody.innerHTML =
+      '<tr><td colspan="4" style="color:#8b949e;text-align:center;padding:24px;">No data</td></tr>';
     return;
   }
 
@@ -181,14 +186,16 @@ async function loadAll() {
 }
 
 // Period switcher
-document.querySelectorAll('.controls button[data-period]').forEach((btn) => {
+for (const btn of document.querySelectorAll('.controls button[data-period]')) {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.controls button[data-period]').forEach((b) => b.classList.remove('active'));
+    for (const b of document.querySelectorAll('.controls button[data-period]')) {
+      b.classList.remove('active');
+    }
     btn.classList.add('active');
     currentPeriod = btn.dataset.period;
-    loadAll();
+    loadData();
   });
-});
+}
 
 // Initial load + auto-refresh
 loadAll();

@@ -31,6 +31,16 @@ AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1
 AGREEMOD_LOGIN=
 AGREEMOD_PASSWORD=
 
+# ─── Метрики (Analytics Engine) ───
+
+# Cloudflare Account ID (Cloudflare Dashboard → Workers → Account ID)
+# Без него дашборд метрик не работает, бот работает
+CF_ACCOUNT_ID=
+
+# API-токен с правом Analytics Read (My Profile → API Tokens → Create → Analytics Read)
+# Без него дашборд метрик не работает, бот работает
+CF_ANALYTICS_TOKEN=
+
 # ─── D1 база данных ───
 
 # ID базы D1 (создаётся через npx wrangler d1 create)
