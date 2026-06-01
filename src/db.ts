@@ -91,24 +91,40 @@ export class Database {
 
   /**
    * Атомарно помечает свободный промокод как использованный и возвращает его.
-   * Использует UPDATE ... WHERE id = (SELECT ... LIMIT 1) RETURNING —
-   * один SQL-запрос вместо SELECT + UPDATE, исключает race condition.
    *
+   * Использует UPDATE ... WHERE id = (SELECT ... LIMIT 1) RETURNING —
+   * один SQL-запрос вместо SELECT + UPDATE, исключает race condition на уровне claim.
+   *
+   * Лимиты (totalLimit, typeLimit) встраиваются в подзапрос WHERE.
+   * Если параметр undefined/null — соответствующая проверка пропускается.
+   * Это гарантирует атомарность проверки лимитов и выдачи: два конкурентных
+   * запроса не могут одновременно пройти проверку и получить код.
+   *
+   * @param totalLimit — общий лимит пользователя (undefined = безлимит)
+   * @param typeLimit — лимит на тип (undefined = безлимит)
    * @returns code и id выданного промокода, или null если свободных нет
    */
   async claimAndGetCode(
     discountType: DiscountType,
-    userId: number
+    userId: number,
+    totalLimit?: number,
+    typeLimit?: number
   ): Promise<{ code: string; id: number } | null> {
     const now = new Date().toISOString();
 
     const result = await this.db
       .prepare(
         `UPDATE code SET used_by = ?1, used_dt = ?2
-         WHERE id = (SELECT id FROM code WHERE type = ?3 AND used_dt IS NULL LIMIT 1)
+         WHERE id = (
+           SELECT id FROM code
+           WHERE type = ?3 AND used_dt IS NULL
+           AND (?4 IS NULL OR (SELECT COUNT(*) FROM log_code_usage WHERE user_id = ?1) < ?4)
+           AND (?5 IS NULL OR (SELECT COUNT(*) FROM log_code_usage WHERE user_id = ?1 AND code_type = ?3) < ?5)
+           LIMIT 1
+         )
          RETURNING code, id, amount, type`
       )
-      .bind(userId, now, discountType)
+      .bind(userId, now, discountType, totalLimit ?? null, typeLimit ?? null)
       .first<{ code: string; id: number; amount: number; type: number }>();
 
     if (!result) return null;
@@ -174,6 +190,9 @@ export class Database {
     for (let i = 0; i < all.length; i += CHUNK_SIZE) {
       const chunk = all.slice(i, i + CHUNK_SIZE);
       const results = await this.db.batch(chunk);
+      if (results.some((r) => !r.success)) {
+        throw new Error('Batch statement failed — см. логи Cloudflare');
+      }
       for (let j = 0; j < results.length; j++) {
         const stmtIdx = processed + j;
         if (stmtIdx < archiveTypes.length) {

@@ -245,11 +245,27 @@ describe('issueCode', () => {
     expect(result).toBeNull();
   });
 
-  it('возвращает код при успешной выдаче', async () => {
+  it('возвращает код при успешной выдаче с лимитами', async () => {
     const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue({ code: 'TEST123', id: 1 }) });
     const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, mockConfig(), db);
     expect(result).toBe('TEST123');
+    expect(db.claimAndGetCode).toHaveBeenCalledWith(DiscountType.PERCENTAGE, 123456, 5, 3);
+  });
+
+  it('выдаёт код админу без лимитов', async () => {
+    const db = mockDb({ claimAndGetCode: vi.fn().mockResolvedValue({ code: 'ADMIN1', id: 2 }) });
+    const cfg = mockConfig({ admins: ['testuser'] });
+    const result = await issueCode(mockPerson(), DiscountType.PERCENTAGE, cfg, db);
+    expect(result).toBe('ADMIN1');
     expect(db.claimAndGetCode).toHaveBeenCalledWith(DiscountType.PERCENTAGE, 123456);
+  });
+
+  it('возвращает null для неизвестной роли', async () => {
+    const db = mockDb({ claimAndGetCode: vi.fn() });
+    const person = { ...mockPerson(), role: 'unknown' as Role };
+    const result = await issueCode(person, DiscountType.PERCENTAGE, mockConfig(), db);
+    expect(result).toBeNull();
+    expect(db.claimAndGetCode).not.toHaveBeenCalled();
   });
 });
 
@@ -315,6 +331,22 @@ describe('parseXlsx', () => {
     const result = await parseXlsx(buf.buffer);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('CODE2');
+  });
+
+  it('compactSheetRange обрезает !ref до реальных данных (LibreOffice bug)', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const XLSX = await import('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['code', 'value', 'type'],
+      ['C1', '20', 'percentage'],
+    ]);
+    ws['!ref'] = 'A1:C1048576';
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const result = await parseXlsx(buf.buffer);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]?.code).toBe('C1');
   });
 });
 
@@ -711,5 +743,34 @@ describe('buildStatText', () => {
     expect(last).toContain('@alice (5)');
     expect(last).toContain('Лидеры FIRST_WAVE_PRICE:');
     expect(last).not.toContain('Лидеры MINIMAL_PRICE:');
+  });
+
+  it('разделяет footer в отдельное сообщение при превышении 4000 символов', async () => {
+    const longName = 'a'.repeat(300);
+    const topUsers = Array.from({ length: 7 }, (_, i) => ({
+      username: longName,
+      count: 7 - i,
+    }));
+    const db = mockDb({
+      getClaimStats: vi
+        .fn()
+        .mockResolvedValue([
+          { username: 'user1', user_id: 1, claim_count: 1, code_type: 'PERCENTAGE' },
+        ]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+      getTopUsers: vi
+        .fn()
+        .mockResolvedValueOnce(topUsers)
+        .mockResolvedValueOnce(topUsers)
+        .mockResolvedValueOnce(topUsers),
+      getArchivedCount: vi.fn().mockResolvedValue(0),
+    });
+    const messages = await buildStatText(db);
+    expect(messages.length).toBe(2);
+    expect(messages[0]).toContain('Статистика');
+    expect(messages[1]).toContain('Лидеры PERCENTAGE:');
+    expect(messages[1]).toContain('Лидеры FIRST_WAVE_PRICE:');
+    expect(messages[1]).toContain('Лидеры MINIMAL_PRICE:');
+    expect(messages[1]).toContain(`@${longName}`);
   });
 });

@@ -72,6 +72,17 @@ export function loadConfig(
     .map((s) => s.trim().replace(/^@/, '').toLowerCase())
     .filter((s) => s.length > 0);
 
+  // Валидация лимитов: только -1, 0, или положительное целое
+  for (const [roleName, limits] of Object.entries(appConfig.limits)) {
+    for (const [key, val] of Object.entries(limits)) {
+      if (typeof val !== 'number' || !Number.isInteger(val) || val < -1) {
+        throw new Error(
+          `Некорректный лимит ${roleName}.${key}: ${val}. Допустимы -1, 0, или положительное целое.`
+        );
+      }
+    }
+  }
+
   return {
     ...appConfig,
     botToken: env.BOT_TOKEN ?? '',

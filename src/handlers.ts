@@ -16,12 +16,17 @@ import { TEXTS } from './texts';
 import type { Person } from './types';
 import { DiscountType } from './types';
 
+/** Расширенный контекст grammY с полем person */
+export interface CustomContext extends Context {
+  person?: Person;
+}
+
 /** Маппинг строк callback_data → DiscountType */
 const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = TYPE_MAP;
 
 /** Извлекает Person из grammY-контекста (установлен в auth middleware) */
-function getPerson(ctx: Context): Person | undefined {
-  return (ctx as unknown as { person: Person }).person;
+function getPerson(ctx: CustomContext): Person | undefined {
+  return ctx.person;
 }
 
 /**
@@ -32,15 +37,23 @@ function getPerson(ctx: Context): Person | undefined {
  * Cloudflare не убивает и не пересоздаёт изоляты быстрее чем за секунды.
  *
  * Назначение: защита от случайного двойного нажатия кнопок, не от DDoS.
- * Очистка записей старше 10 секунд предотвращает утечку памяти.
+ * Очистка записей старше 10 секунд: ленивая — каждые N запросов,
+ * чтобы избежать O(n) на каждый запрос при 10k+ пользователях.
  */
 const lastRequestTime = new Map<number, number>();
+let antiSpamCleanupCounter = 0;
 
 /**
  * Собирает и регистрирует все обработчики команд и сообщений на bot.
+ *
+ * @param bot — экземпляр grammY Bot с типом CustomContext
+ * @param config — конфигурация приложения (лимиты, discountNames, admins)
+ * @param db — экземпляр Database для D1-запросов
+ * @param agreemod — клиент Agreemod API для аутентификации
+ * @param metrics — опциональный сервис метрик (Analytics Engine)
  */
 export function registerHandlers(
-  bot: Bot,
+  bot: Bot<CustomContext>,
   config: AppConfig,
   db: Database,
   agreemod: AgreemodClient,
@@ -52,9 +65,13 @@ export function registerHandlers(
     if (!userId) return next();
 
     const now = Date.now();
-    // Очистка записей старше 10 секунд (предотвращает утечку памяти)
-    for (const [id, time] of lastRequestTime) {
-      if (now - time > 10_000) lastRequestTime.delete(id);
+    // Ленивая очистка записей старше 10 секунд (каждые 100 запросов)
+    antiSpamCleanupCounter++;
+    if (antiSpamCleanupCounter % 100 === 0) {
+      const cutoff = now - 10_000;
+      for (const [id, time] of lastRequestTime) {
+        if (time < cutoff) lastRequestTime.delete(id);
+      }
     }
 
     const last = lastRequestTime.get(userId);
@@ -93,8 +110,8 @@ export function registerHandlers(
     const person = result.person as Person;
     await db.upsertUser(person.userId, person.username, person.name);
 
-    // Прокидываем person в сессию
-    (ctx as unknown as { person: Person }).person = person;
+    // Прокидываем person в контекст
+    ctx.person = person;
 
     // Метрика: отслеживаем команду
     const command = ctx.message?.text?.split(' ')[0] ?? ctx.callbackQuery?.data ?? '';
@@ -167,7 +184,7 @@ export function registerHandlers(
     await ctx.editMessageText(TEXTS.selectedDiscount(buttonText));
 
     // Админ имеет безлимит всегда
-    const isAdmin = config.admins.includes(person.username);
+    const isAdmin = config.admins.includes(person.username.toLowerCase());
     const allowed = isAdmin || (await canClaim(person, discountType, config, db));
 
     if (!allowed) {
@@ -191,7 +208,7 @@ export function registerHandlers(
   bot.command('stat', async (ctx) => {
     const person = getPerson(ctx);
     if (!person) return;
-    if (!config.admins.includes(person.username)) {
+    if (!config.admins.includes(person.username.toLowerCase())) {
       await ctx.reply(TEXTS.notAllowed);
       return;
     }
@@ -206,7 +223,7 @@ export function registerHandlers(
   bot.command('metrics', async (ctx) => {
     const person = getPerson(ctx);
     if (!person) return;
-    if (!config.admins.includes(person.username)) {
+    if (!config.admins.includes(person.username.toLowerCase())) {
       await ctx.reply(TEXTS.notAllowed);
       return;
     }

@@ -63,6 +63,7 @@ src/
 ├── handlers.ts     # grammY-обработчики команд и сообщений
 ├── metrics.ts      # Сервис метрик (Analytics Engine)
 ├── api.ts          # REST API для дашборда
+├── file-processor.ts # Durable Object для загрузки файлов (30s CPU)
 └── global.d.ts     # Декларация типов для импорта .txt-файлов
 
 app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
@@ -80,7 +81,12 @@ docs/
 ├── architecture.md # C4-модель + описание компонентов
 ├── developer.md    # Инструкция разработчика
 ├── deployment.md   # Инструкция по развёртыванию
+├── admin.md        # Администрирование (команды, дашборд, бэкапы)
 └── ARCHITECTURE_DECISIONS.md # ADR
+
+dashboard/          # Chart.js SPA для дашборда метрик
+
+tsconfig.json       # Конфигурация TypeScript (strict: true)
 
 hardcoded/          # Шаблоны hardcoded-списков
 
@@ -133,7 +139,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 Код должен быть простым для чтения человеком. Никаких DI-контейнеров,
 абстрактных фабрик, избыточных слоёв. Прямой импорт, плоская структура.
-Проект небольшой — 11 файлов в `src/` (включая `global.d.ts`, `metrics.ts`, `api.ts`), каждый с одной чёткой ответственностью.
+Проект небольшой — 12 файлов в `src/` (включая `global.d.ts`, `metrics.ts`, `api.ts`, `file-processor.ts`), каждый с одной чёткой ответственностью.
 
 ### 4.4 Типы явные
 
@@ -363,19 +369,21 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 
 ### 9.7 Загрузка промокодов (CSV / XLSX)
 
-Только админы. Обработчик: `handlers.ts → on(':file')`.
+Только админы. Обработка по схеме quick-ack + Durable Object.
 
-1. Проверка MIME: `text/csv` / `.csv` или `spreadsheetml.sheet` / `.xlsx` / `.xls`
-2. Скачивание в память через `ctx.api.getFile()`
-3. Парсинг:
-   - CSV: `logic.parseCsv(text)` — построчно, разделитель запятая
-   - XLSX: `logic.parseXlsx(buffer)` — через динамический `import('xlsx')`
-4. Валидация: code/value/type непустые, type ∈ {percentage, first_wave_price, minimal_price}
-5. Загрузка: архивация fixed-типов (FIRST_WAVE_PRICE, MINIMAL_PRICE) при их наличии в файле,
-   затем `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
+1. **Guard в index.ts** (перехват ДО grammY, raw fetch без grammY):
+   - Быстрая проверка: admin ли пользователь
+   - Синхронный ответ Telegram: "⏳ файл обрабатывается..."
+2. **waitUntil → Durable Object** (`file-processor.ts`):
+   - DO запускает `import('xlsx')` (5-8ms cold start) для XLSX
+   - Парсинг: CSV через `logic.parseCsv()`, XLSX через `logic.parseXlsx()`
+   - Валидация: code/value/type непустые, type ∈ {percentage, first_wave_price, minimal_price}
+3. **D1 batch**:
+   - Архивизация fixed-типов (FIRST_WAVE_PRICE, MINIMAL_PRICE) при их наличии
+   - `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
    - PERCENTAGE никогда не архивируется
    - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
-6. Ответ: `TEXTS.fileSuccess` / `TEXTS.fileFail` / `TEXTS.fileDownloadError(status)`
+4. **Ответ пользователю**: DO отправляет результат через Telegram API (raw fetch)
 
 ### 9.8 /stat
 
@@ -393,17 +401,7 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 
 Форматирование в `logic.buildStatText()`.
 
-### 9.9 log_user_activity
-
-Логируется каждое сообщение пользователя (после успешной аутентификации):
-
-```typescript
-await db.logActivity(userId, messageText);
-```
-
-Используется только для аудита и отладки. В `/stat` не участвует.
-
-### 9.10 Антиспам
+### 9.9 Антиспам
 
 In-memory Map: `Map<number, number>` (user_id → timestamp последнего запроса).
 При каждом запросе: если разница < `config.requestLimitSeconds * 1000` ms → `TEXTS.doNotSpam`.
@@ -424,8 +422,6 @@ code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type INT FK→code_type,
 
 log_code_usage (id INT PK AUTOINC, user_id BIGINT, code_id INT FK→code,
                 code_type INT, claimed_dt TEXT)
-
-log_user_activity (id INT PK AUTOINC, user_id BIGINT FK→user, message TEXT, dt TEXT)
 ```
 
 Схема создаётся в `db.init()` с `IF NOT EXISTS`. Безопасна для многократного вызова.

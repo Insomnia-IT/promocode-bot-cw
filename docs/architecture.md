@@ -179,6 +179,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 | `blob2` | string | `role`: `org`, `hr`, `volunteer`, `admin` |
 | `blob3` | string | `detail`: discount_type / auth_source / command / file_type |
 | `blob4` | string | `result`: `success`, `fail`, `denied`, `not_found`, `error`, `limit_exceeded`, `no_codes` |
+| `blob5` | string | `username`: Telegram username (для отображения в дашборде) |
 | `double1` | number | `count` (всегда 1) |
 | `double2` | number | `value` (loaded_count, processing_ms) |
 

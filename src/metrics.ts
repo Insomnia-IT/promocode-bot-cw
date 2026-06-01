@@ -33,6 +33,30 @@ export interface MetricData {
   value?: number;
 }
 
+/**
+ * Сервис для записи бизнес-метрик в Cloudflare Analytics Engine.
+ *
+ * Все вызовы fire-and-forget (неблокирующие) — не требуют await,
+ * не добавляют latency к ответу пользователя.
+ *
+ * Типы событий (event_type → blob1):
+ *   claim        — выдача промокода (blob3: discount_type, blob4: result)
+ *   auth         — аутентификация (blob3: auth_source, blob4: result)
+ *   file_upload  — загрузка файла (blob3: file_type, blob4: result)
+ *   command      — команда бота (blob3: command_name)
+ *   spam         — срабатывание антиспама
+ *   timing       — профилирование (blob3: step_name, double2: elapsed_ms)
+ *
+ * Схема data point:
+ *   index1: user_id (str) — ключ семплирования per-user
+ *   blob1:  event_type    — категория события
+ *   blob2:  role          — роль пользователя
+ *   blob3:  detail        — специфика события (discount_type / auth_source / command / file_type / step)
+ *   blob4:  result        — исход (success / fail / denied / not_found / error / limit_exceeded / no_codes)
+ *   blob5:  username      — Telegram username (для дашборда)
+ *   double1: count        — всегда 1
+ *   double2: value        — дополнительное числовое значение (loaded_count, processing_ms)
+ */
 export class MetricsService {
   private binding: AnalyticsEngineDataset;
   private enabled: boolean;

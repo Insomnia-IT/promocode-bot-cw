@@ -3,6 +3,9 @@ import type { MetricsService } from './metrics';
 
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
+/** Допустимые значения для typeFilter в API-запросах (предотвращает SQL injection) */
+const ALLOWED_TYPES = new Set(['percentage', 'first_wave_price', 'minimal_price']);
+
 /**
  * REST API для дашборда бизнес-метрик.
  *
@@ -27,6 +30,30 @@ export class MetricsApi {
     this.db = db;
   }
 
+  /**
+   * Обрабатывает входящий HTTP-запрос к API дашборда.
+   *
+   * Эндпоинты (GET):
+   *   /api/metrics/summary?period=7d
+   *     — сводка: totalClaims, uniqueUsers, claimsByType, codesRemaining, archived
+   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
+   *
+   *   /api/metrics/timeseries?period=7d
+   *     — claims по дням и типам скидок
+   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
+   *
+   *   /api/metrics/users?limit=15&period=7d&type=
+   *     — топ пользователей по claims; per-type breakdown
+   *     @query limit — макс. количество (default 15, max 50)
+   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
+   *     @query type — фильтр по типу (percentage | first_wave_price | minimal_price)
+   *
+   *   /api/metrics/health
+   *     — ошибки Agreemod, spam-срабатывания, ошибки аутентификации за 24ч
+   *
+   * @param request — входящий HTTP-запрос
+   * @returns Response с JSON-телом
+   */
   async handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -237,7 +264,8 @@ export class MetricsApi {
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
     const interval = this.intervalClause(period);
-    const typeWhere = typeFilter ? `AND blob3 = '${typeFilter}'` : '';
+    const safeType = ALLOWED_TYPES.has(typeFilter) ? typeFilter : '';
+    const typeWhere = safeType ? `AND blob3 = '${safeType}'` : '';
 
     const totalResult = await this.queryAnalytics(`
       SELECT COUNT(DISTINCT index1) AS cnt
@@ -277,8 +305,9 @@ export class MetricsApi {
     typeNames.sort();
 
     const byTypeResults = await Promise.all(
-      typeNames.map((tn) =>
-        this.queryAnalytics(`
+      typeNames.map((tn) => {
+        const safeTn = ALLOWED_TYPES.has(tn) ? tn : '';
+        return this.queryAnalytics(`
           SELECT
             index1 AS uid,
             blob5 AS username,
@@ -286,13 +315,13 @@ export class MetricsApi {
           FROM promocode_bot_metrics
           WHERE blob1 = 'claim'
             AND blob4 = 'success'
-            AND blob3 = '${tn}'
+            AND blob3 = '${safeTn}'
             AND timestamp >= NOW() - ${interval}
           GROUP BY uid, username
           ORDER BY cnt DESC
           LIMIT 10
-        `)
-      )
+        `);
+      })
     );
 
     const byType: Record<string, { userId: number; username: string; claims: number }[]> = {};

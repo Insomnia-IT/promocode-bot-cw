@@ -150,6 +150,26 @@ describe('MetricsApi', () => {
       expect(body.codesRemaining.total).toBe(0);
       expect(body.availableTypes).toEqual([]);
     });
+
+    it('intervalClause 24h генерирует правильный интервал', async () => {
+      const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=24h'));
+      expect(res.status).toBe(200);
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '24' HOUR"));
+    });
+
+    it('intervalClause all использует 1000 year', async () => {
+      const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=all'));
+      expect(res.status).toBe(200);
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
+    });
+
+    it('intervalClause неизвестного периода использует 7d по умолчанию', async () => {
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/summary?period=unknown')
+      );
+      expect(res.status).toBe(200);
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '7' DAY"));
+    });
   });
 
   describe('timeseries', () => {
@@ -240,6 +260,20 @@ describe('MetricsApi', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.total_users).toBe(1);
+    });
+
+    it('typeFilter отклоняет невалидные имена типов', async () => {
+      qaSpy.mockResolvedValueOnce([{ cnt: 0 }]).mockResolvedValueOnce([]);
+      qdSpy.mockResolvedValueOnce([]);
+
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/users?type=%27%3B%20DROP%20TABLE--&period=7d')
+      );
+      expect(res.status).toBe(200);
+      for (const args of qaSpy.mock.calls) {
+        const sql = args[0] as string;
+        expect(sql).not.toContain('DROP');
+      }
     });
 
     it('возвращает by_type с userId', async () => {

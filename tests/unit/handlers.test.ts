@@ -296,6 +296,26 @@ describe('auth middleware', () => {
     await middlewares[1]?.fn(ctx, next);
     expect(next).not.toHaveBeenCalled();
   });
+
+  it('cleanup counter не ломает антиспам после 100+ запросов', async () => {
+    setup();
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    for (let i = 0; i < 101; i++) {
+      const ctx = makeCtx({ from: { id: 2000 + i, username: `u${i}`, first_name: 'U' } });
+      await findMw('use')?.fn(ctx, next);
+    }
+    expect(next).toHaveBeenCalledTimes(101);
+
+    next.mockClear();
+    const ctx = makeCtx({ from: { id: 9999, username: 'fresh', first_name: 'F' } });
+    await findMw('use')?.fn(ctx, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    next.mockClear();
+    await findMw('use')?.fn(ctx, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.doNotSpam);
+  });
 });
 
 // ------------------------------------------------------------------

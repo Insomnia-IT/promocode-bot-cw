@@ -109,4 +109,39 @@ describe('MetricsService', () => {
       doubles: [1, 0],
     });
   });
+
+  it('helper timing() вызывает writeDataPoint с правильными аргументами', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.timing('parse', 500);
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['0'],
+      blobs: ['timing', 'file_processing', 'parse', '', ''],
+      doubles: [1, 500],
+    });
+  });
+
+  it('helper timing() использует 0 по умолчанию', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+
+    svc.timing('init');
+
+    expect(ae.writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['0'],
+      blobs: ['timing', 'file_processing', 'init', '', ''],
+      doubles: [1, 0],
+    });
+  });
+
+  it('helper timing() ничего не делает если disabled', () => {
+    const ae = makeAnalyticsMock();
+    const svc = new MetricsService(ae as unknown as AnalyticsEngine, false);
+
+    svc.timing('step', 100);
+
+    expect(ae.writeDataPoint).not.toHaveBeenCalled();
+  });
 });

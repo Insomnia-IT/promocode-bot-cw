@@ -5,6 +5,7 @@ import { loadConfig } from './config';
 import { Database } from './db';
 import { FileProcessor } from './file-processor';
 import { registerHandlers } from './handlers';
+import type { CustomContext } from './handlers';
 import { authenticateUser, loadPromocodes } from './logic';
 import type { ParseResult } from './logic';
 import { MetricsService } from './metrics';
@@ -255,7 +256,7 @@ export default {
 
       // Ленивая инициализация Bot + handlers + webhookCallback (кэшируется в модуле)
       if (!cachedBotHandler) {
-        const bot = new Bot(config.botToken);
+        const bot = new Bot<CustomContext>(config.botToken);
         registerHandlers(bot, config, db, agreemod, metrics);
         cachedBotHandler = webhookCallback(bot, 'cloudflare-mod');
       }

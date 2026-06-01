@@ -288,10 +288,22 @@ export function getAvailableDiscountTypes(
 export async function issueCode(
   person: Person,
   discountType: DiscountType,
-  _config: AppConfig,
+  config: AppConfig,
   db: Database
 ): Promise<string | null> {
-  const result = await db.claimAndGetCode(discountType, person.userId);
+  // Админ: всегда безлимит
+  if (config.admins.includes(person.username.toLowerCase())) {
+    return (await db.claimAndGetCode(discountType, person.userId))?.code ?? null;
+  }
+
+  const limits = config.limits[person.role];
+  if (!limits) return null;
+
+  const typeKey = discountTypeToKey(discountType);
+  const totalLimit = limits.total >= 0 ? limits.total : undefined;
+  const typeLimit = limits[typeKey] >= 0 ? limits[typeKey] : undefined;
+
+  const result = await db.claimAndGetCode(discountType, person.userId, totalLimit, typeLimit);
   return result?.code ?? null;
 }
 
@@ -601,8 +613,14 @@ export async function buildStatText(db: Database): Promise<string[]> {
     footer.push(`Лидеры ${label}: ${leaders}`);
   }
 
-  // Добавляем сводку к последнему сообщению
-  messages[messages.length - 1] += `\n${footer.join('\n')}`;
+  // Добавляем сводку к последнему сообщению (или отдельным, если > 4000)
+  const footerText = footer.join('\n');
+  const last = messages[messages.length - 1] as string;
+  if (last.length + footerText.length + 1 > 4000) {
+    messages.push(footerText);
+  } else {
+    messages[messages.length - 1] = `${last}\n${footerText}`;
+  }
 
   return messages;
 }
@@ -646,7 +664,7 @@ export async function buildMetricsText(db: Database): Promise<string> {
 
   lines.push('🏆 *Top Claimers \\(overall\\)*');
   for (const c of topOverall) {
-    lines.push(`  @${c.username.replace(/_/g, '\\_')}\\: ${c.claims}`);
+    lines.push(`  @${escapeMarkdownV2(c.username)}\\: ${c.claims}`);
   }
 
   lines.push('');
@@ -662,7 +680,12 @@ export async function buildMetricsText(db: Database): Promise<string> {
   return lines.join('\n');
 }
 
+/** Экранирует username для MarkdownV2 */
+function escapeMarkdownV2(text: string): string {
+  return text.replace(/[_*[\]()~>#+\-=|{}.!\\]/g, '\\$&');
+}
+
 function fmtLeaders(arr: TopClaimer[]): string {
   if (arr.length === 0) return '—';
-  return arr.map((c) => `@${c.username.replace(/_/g, '\\_')} ${c.claims}`).join(', ');
+  return arr.map((c) => `@${escapeMarkdownV2(c.username)} ${c.claims}`).join(', ');
 }

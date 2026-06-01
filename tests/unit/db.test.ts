@@ -122,6 +122,16 @@ describe('Database', () => {
       await db.archiveAndLoad(rows, 1, [DiscountType.FIRST_WAVE_PRICE]);
       expect(d1.batch).toHaveBeenCalled();
     });
+
+    it('выбрасывает ошибку при batch result success: false', async () => {
+      const d1 = mockD1Database();
+      d1.batch = vi.fn().mockResolvedValue([{ success: false, meta: { changes: 0 } }]);
+      const db = createDb(d1);
+      const rows = [{ code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 }];
+      await expect(db.archiveAndLoad(rows, 1, [DiscountType.FIRST_WAVE_PRICE])).rejects.toThrow(
+        'Batch statement failed'
+      );
+    });
   });
 
   describe('getClaimStats', () => {
@@ -213,6 +223,60 @@ describe('Database', () => {
       const db = createDb(d1);
       const result = await db.getTopClaimers(5);
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('getArchivedCount', () => {
+    it('возвращает количество ARCHIVED кодов', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 7 });
+      const db = createDb(d1);
+      const result = await db.getArchivedCount();
+      expect(result).toBe(7);
+    });
+
+    it('возвращает 0 при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getArchivedCount();
+      expect(result).toBe(0);
+    });
+  });
+
+  describe('getTotalClaims', () => {
+    it('возвращает общее количество выдач', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 42 });
+      const db = createDb(d1);
+      const result = await db.getTotalClaims();
+      expect(result).toBe(42);
+    });
+
+    it('возвращает 0 при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getTotalClaims();
+      expect(result).toBe(0);
+    });
+  });
+
+  describe('getTotalUniqueUsers', () => {
+    it('возвращает количество уникальных пользователей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 15 });
+      const db = createDb(d1);
+      const result = await db.getTotalUniqueUsers();
+      expect(result).toBe(15);
+    });
+
+    it('возвращает 0 при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getTotalUniqueUsers();
+      expect(result).toBe(0);
     });
   });
 
