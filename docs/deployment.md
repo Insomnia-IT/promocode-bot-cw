@@ -107,7 +107,7 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 - **`limits`** — какие типы скидок и в каком количестве доступны каждой роли.
   `-1` = безлимит, `0` = нет доступа (кнопка не показывается),
   положительное число = лимит. Проверка: сначала общий лимит (`total`), потом на тип.
-- **`discountButtons`** — тексты кнопок в `/claim`.
+- **`discountNames`** — названия типов скидок (кнопки, дашборд, логи).
 - **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Используется для direction-based HR-детекции. Пока API возвращает названия ролей вместо UUID (баг agreemod_v2) — не работает, используется fallback на hardcoded-списки.
 - **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5).
 

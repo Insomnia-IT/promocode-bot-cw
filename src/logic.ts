@@ -272,7 +272,7 @@ export function getAvailableDiscountTypes(
     })
     .map((dt) => ({
       type: dt,
-      buttonText: config.discountButtons[discountTypeToKey(dt)] ?? '',
+      buttonText: config.discountNames[discountTypeToKey(dt)] ?? '',
     }));
 }
 

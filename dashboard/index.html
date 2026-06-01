@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Promocode Bot — Business Dashboard</title>
+<title>Promocode Bot — Дашборд метрик</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -42,8 +42,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .top-users .rank.silver { color: #c9d1d9; }
 .top-users .rank.bronze { color: #a371f7; }
 
-.by-type { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
-@media (max-width: 800px) { .by-type { grid-template-columns: 1fr; } }
+.by-type { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 24px; }
 .type-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
 .type-box h4 { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
 .type-box .leader { font-size: 13px; padding: 4px 0; }
@@ -57,12 +56,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <div class="header">
   <div>
     <h1>📊 Promocode Bot</h1>
-    <div class="subtitle">Business Metrics Dashboard</div>
+    <div class="subtitle">Бизнес-метрики</div>
   </div>
   <div class="controls">
-    <button data-period="24h">24h</button>
-    <button data-period="7d" class="active">7d</button>
-    <button data-period="30d">30d</button>
+    <button data-period="24h">24ч</button>
+    <button data-period="7d" class="active">7д</button>
+    <button data-period="30d">30д</button>
     <span class="error" id="error"></span>
   </div>
 </div>
@@ -71,14 +70,14 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <div id="typeCardsContainer" class="cards"></div>
 
 <div class="charts">
-  <div class="chart-box"><h3>📈 Claims Over Time</h3><canvas id="claimsChart"></canvas></div>
-  <div class="chart-box"><h3>📊 Claims by Discount Type</h3><canvas id="typeChart"></canvas></div>
+  <div class="chart-box"><h3>📈 Выдачи по дням</h3><canvas id="claimsChart"></canvas></div>
+  <div class="chart-box"><h3>📊 По типам скидок</h3><canvas id="typeChart"></canvas></div>
 </div>
 
 <div class="top-users">
-  <h3>🏆 Top Claimers (overall)</h3>
+  <h3>🏆 Топ пользователей</h3>
   <table>
-    <thead><tr><th>#</th><th>Username</th><th>Claims</th><th>Top Type</th></tr></thead>
+    <thead><tr><th>#</th><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead>
     <tbody id="topUsersBody"></tbody>
   </table>
 </div>
@@ -86,7 +85,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 <div id="leadersContainer" class="by-type"></div>
 
 <div class="footer">
-  Data from Cloudflare Analytics Engine · Auto-refresh every 30s
+  Данные из Cloudflare Analytics Engine · Обновление каждые 30с
 </div>
 
 <script src="app.js"></script>

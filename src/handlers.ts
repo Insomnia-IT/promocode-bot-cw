@@ -166,7 +166,7 @@ export function registerHandlers(
       return;
     }
 
-    const buttonText = config.discountButtons[typeKey];
+    const buttonText = config.discountNames[typeKey];
     if (!buttonText) {
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;

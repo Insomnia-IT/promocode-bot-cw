@@ -4,6 +4,7 @@
  *
  * Динамическая поддержка любого количества типов промокодов:
  * все секции (карточки, графики, топы) рендерятся из availableTypes.
+ * Названия типов берутся из API (typeLabels).
  */
 
 let currentPeriod = '7d';
@@ -31,7 +32,8 @@ function fmtNumber(n) {
   return n.toLocaleString();
 }
 
-function typeLabel(type) {
+function typeLabel(type, labels) {
+  if (labels && labels[type]) return labels[type];
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -49,22 +51,20 @@ function updateCards(summary, healthVal) {
   const cardsContainer = document.getElementById('cardsContainer');
   const typeCardsContainer = document.getElementById('typeCardsContainer');
 
-  // Основные карточки
   cardsContainer.innerHTML =
-    createCard('Total Claims', fmtNumber(summary.totalClaims), 'blue') +
-    createCard('Unique Users', fmtNumber(summary.uniqueUsers), 'green') +
-    createCard('Codes Remaining', fmtNumber(summary.codesRemaining.total), 'yellow') +
-    createCard('Errors (24h)', healthVal || '\u2014', 'red');
+    createCard('Всего выдано', fmtNumber(summary.totalClaims), 'blue') +
+    createCard('Уникальных пользователей', fmtNumber(summary.uniqueUsers), 'green') +
+    createCard('Осталось кодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
+    createCard('Ошибки (24ч)', healthVal || '\u2014', 'red');
 
-  // Per-type карточки
   typeCardsContainer.innerHTML = '';
   if (summary.availableTypes && summary.availableTypes.length > 0) {
     for (const type of summary.availableTypes) {
       const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
-      const label = typeLabel(type);
+      const label = typeLabel(type, summary.typeLabels);
       const claimed = summary.claimsByType[type] || 0;
       const remaining = summary.codesRemaining.byType[type] || 0;
-      const val = `${fmtNumber(claimed)} claimed / ${fmtNumber(remaining)} remain`;
+      const val = `${fmtNumber(claimed)} выдано / ${fmtNumber(remaining)} осталось`;
       typeCardsContainer.innerHTML += `<div class="card"><div class="label">${icon} ${label}</div><div class="value blue" style="font-size:18px;">${val}</div></div>`;
     }
   }
@@ -82,7 +82,7 @@ function renderClaimsChart(data) {
   const datasets = types.map((type, i) => {
     const color = CHART_COLORS[i % CHART_COLORS.length];
     return {
-      label: typeLabel(type),
+      label: typeLabel(type, {}),
       data: points.map((p) => p[type] || 0),
       borderColor: color.border,
       backgroundColor: color.bg,
@@ -125,7 +125,7 @@ function renderTypeChart(data) {
   typeChart = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: types.map(typeLabel),
+      labels: types.map((t) => typeLabel(t, {})),
       datasets: [
         {
           data: totals,
@@ -150,7 +150,7 @@ function renderTopUsers(response) {
 
   if (response.top.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="4" style="color:#8b949e;text-align:center;padding:24px;">No data</td></tr>';
+      '<tr><td colspan="4" style="color:#8b949e;text-align:center;padding:24px;">Нет данных</td></tr>';
     return;
   }
 
@@ -162,7 +162,7 @@ function renderTopUsers(response) {
       <td class="rank ${rankClass}">${u.rank}</td>
       <td>@${u.username || u.user_id}</td>
       <td>${fmtNumber(u.claims)}</td>
-      <td>${u.topType ? typeLabel(u.topType) : '\u2014'}</td>
+      <td>${u.topType ? typeLabel(u.topType, {}) : '\u2014'}</td>
     `;
     tbody.appendChild(tr);
   }
@@ -172,22 +172,23 @@ function renderByTypeLeaders(response, summary) {
   const container = document.getElementById('leadersContainer');
   container.innerHTML = '';
 
-  const types = response.by_type ? Object.keys(response.by_type) : summary?.availableTypes || [];
+  const types = summary?.availableTypes || [];
   if (types.length === 0) {
     container.innerHTML =
-      '<div style="color:#484f58;text-align:center;padding:24px;">No data</div>';
+      '<div style="color:#484f58;text-align:center;padding:24px;">Нет данных</div>';
     return;
   }
 
   for (const type of types) {
-    const leaders = response.by_type[type] || [];
+    const leaders = response.by_type?.[type] || [];
     const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
-    let html = `<div class="type-box"><h4>${icon} ${typeLabel(type)}</h4>`;
+    const label = typeLabel(type, summary?.typeLabels);
+    let html = `<div class="type-box"><h4>${icon} ${label}</h4>`;
     if (leaders.length === 0) {
-      html += '<div class="leader" style="color:#484f58;">No data</div>';
+      html += '<div class="leader" style="color:#484f58;">Нет данных</div>';
     } else {
       for (const l of leaders) {
-        html += `<div class="leader"><span class="name">@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} claims</span></div>`;
+        html += `<div class="leader"><span class="name">@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} выдано</span></div>`;
       }
     }
     html += '</div>';
@@ -214,12 +215,11 @@ async function loadAll() {
     renderTopUsers(users);
     renderByTypeLeaders(users, summary);
   } catch (e) {
-    errorEl.textContent = `Error: ${e.message}`;
+    errorEl.textContent = `Ошибка: ${e.message}`;
     console.error('Dashboard load error:', e);
   }
 }
 
-// Period switcher
 for (const btn of document.querySelectorAll('.controls button[data-period]')) {
   btn.addEventListener('click', () => {
     for (const b of document.querySelectorAll('.controls button[data-period]')) {
@@ -231,6 +231,5 @@ for (const btn of document.querySelectorAll('.controls button[data-period]')) {
   });
 }
 
-// Initial load + auto-refresh
 loadAll();
 setInterval(loadAll, 30_000);

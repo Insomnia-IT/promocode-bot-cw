@@ -31,8 +31,8 @@ const appConfig: AppPublicConfig = {
     volunteer: { total: 5, percentage: 5, first_wave_price: 0, minimal_price: 0 },
   },
 
-  /** Тексты кнопок скидок в /claim */
-  discountButtons: {
+  /** Названия типов скидок (для кнопок, дашборда, логов) */
+  discountNames: {
     percentage: '20%',
     first_wave_price: 'Цена первой волны',
     minimal_price: 'Минимальная цена',

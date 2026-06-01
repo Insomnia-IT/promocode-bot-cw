@@ -124,7 +124,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 Все строки, которые видит пользователь, находятся в `src/texts.ts`.
 Никакой другой файл не должен содержать пользовательских текстов.
-Исключение: названия кнопок скидок берутся из `config.discountButtons`.
+Исключение: названия кнопок скидок берутся из `config.discountNames`.
 
 ### 4.3 Лаконичность
 
@@ -341,15 +341,15 @@ function canClaim(person, discountType):
 
 | Enum | ID | Кнопка из конфига |
 |------|----|-------------------|
-| `PERCENTAGE` | 0 | `config.discountButtons.percentage` |
-| `FIRST_WAVE_PRICE` | 1 | `config.discountButtons.first_wave_price` |
-| `MINIMAL_PRICE` | 2 | `config.discountButtons.minimal_price` |
+| `PERCENTAGE` | 0 | `config.discountNames.percentage` |
+| `FIRST_WAVE_PRICE` | 1 | `config.discountNames.first_wave_price` |
+| `MINIMAL_PRICE` | 2 | `config.discountNames.minimal_price` |
 | `ARCHIVED` | -1 | — (технический, не показывается) |
 
 ### 9.5 /claim — выбор типа скидки
 
 Кнопки формируются динамически: для каждого DiscountType где `limits[typeKey] !== 0`
-показывается кнопка с текстом из `config.discountButtons`.
+показывается кнопка с текстом из `config.discountNames`.
 
 Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_price`.
 

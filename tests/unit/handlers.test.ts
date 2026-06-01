@@ -73,7 +73,7 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
       hr: { total: -1, percentage: -1, first_wave_price: 0, minimal_price: 0 },
       volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
     },
-    discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
+    discountNames: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
     orgList: [],
     hrList: [],
     volunteerList: [],
@@ -494,7 +494,7 @@ describe('callback query claim — edge cases', () => {
   });
 
   it('отвечает unknownDiscountType если нет текста кнопки для типа', async () => {
-    setup({ discountButtons: { first_wave_price: 'FP', minimal_price: 'MP' } });
+    setup({ discountNames: { first_wave_price: 'FP', minimal_price: 'MP' } });
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
       userId: 1,

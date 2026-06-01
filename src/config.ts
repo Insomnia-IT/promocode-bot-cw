@@ -22,7 +22,7 @@ export interface AppPublicConfig {
       minimal_price: number;
     };
   };
-  discountButtons: Record<string, string>;
+  discountNames: Record<string, string>;
 }
 
 /**

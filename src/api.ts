@@ -163,6 +163,11 @@ export class MetricsApi {
 
     const availableTypes = Array.from(typeSet).sort();
 
+    const typeLabels: Record<string, string> = {};
+    for (const [key, label] of Object.entries(this.config.discountNames)) {
+      typeLabels[key] = label;
+    }
+
     return this.json(200, {
       period,
       totalClaims: Math.round(total),
@@ -170,6 +175,7 @@ export class MetricsApi {
       claimsByType,
       codesRemaining: { total: codesTotal, byType: codesByType },
       availableTypes,
+      typeLabels,
       errors: 0,
     });
   }
@@ -249,17 +255,13 @@ export class MetricsApi {
       LIMIT ${Math.min(limit, 50)}
     `);
 
-    // Топ по каждому типу — динамически из AE
-    const typeRows = await this.queryAnalytics(`
-      SELECT DISTINCT blob3 AS type
-      FROM promocode_bot_metrics
-      WHERE blob1 = 'claim'
-        AND blob4 = 'success'
-        AND timestamp >= NOW() - ${interval}
-    `);
+    // Типы из D1 (code_type), а не из AE DISTINCT — надёжнее
+    const codeTypeRows = await this.queryD1(
+      `SELECT LOWER(title) AS key FROM code_type WHERE id != -1`
+    );
     const typeNames: string[] = [];
-    for (const r of typeRows as Record<string, unknown>[]) {
-      const t = String(r.type ?? '');
+    for (const r of codeTypeRows) {
+      const t = String(r.key ?? '');
       if (t) typeNames.push(t);
     }
     typeNames.sort();
@@ -283,7 +285,7 @@ export class MetricsApi {
       )
     );
 
-    const byType: Record<string, { username: string; claims: number }[]> = {};
+    const byType: Record<string, { userId: number; username: string; claims: number }[]> = {};
     for (let i = 0; i < typeNames.length; i++) {
       const tn = typeNames[i] as string;
       const typeMap = new Map<number, { username: string; claims: number }>();
@@ -299,19 +301,19 @@ export class MetricsApi {
           typeMap.set(id, { username: username || String(id), claims });
         }
       }
-      byType[tn] = Array.from(typeMap.values()).sort((a, b) => b.claims - a.claims);
+      byType[tn] = Array.from(typeMap.entries())
+        .map(([userId, data]) => ({ userId, ...data }))
+        .sort((a, b) => b.claims - a.claims);
     }
 
     // Вычисляем topType для каждого пользователя (любимый тип — с макс. claims)
-
-    const uidTopType = new Map<string, string>();
+    const uidTopType = new Map<number, string>();
     for (const [tn, leaders] of Object.entries(byType)) {
       for (const l of leaders) {
-        const uname = l.username;
-        const curMax = uidTopType.get(uname) ?? '';
-        const curClaims = byType[curMax]?.find((x) => x.username === uname)?.claims ?? 0;
+        const curMax = uidTopType.get(l.userId) ?? '';
+        const curClaims = byType[curMax]?.find((x) => x.userId === l.userId)?.claims ?? 0;
         if (l.claims > curClaims) {
-          uidTopType.set(uname, tn);
+          uidTopType.set(l.userId, tn);
         }
       }
     }
@@ -326,7 +328,7 @@ export class MetricsApi {
       if (existing) {
         existing.claims += claims;
       } else {
-        uidMap.set(id, { username, claims, topType: uidTopType.get(username) ?? '' });
+        uidMap.set(id, { username, claims, topType: uidTopType.get(id) ?? '' });
       }
     }
     const top = Array.from(uidMap.entries())
