@@ -249,7 +249,7 @@ export function getAvailableDiscountTypes(
     })
     .map((dt) => ({
       type: dt,
-      buttonText: config.discountButtons[discountTypeToKey(dt)]!,
+      buttonText: config.discountButtons[discountTypeToKey(dt)] ?? '',
     }));
 }
 
@@ -359,7 +359,7 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
 export async function parseCsv(csvContent: string): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(csvContent, { type: 'string' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   return parseSheetRows(data as unknown[][], 'csv');
@@ -371,7 +371,7 @@ export async function parseCsv(csvContent: string): Promise<ParseResult> {
 export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]!];
+  const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   return parseSheetRows(data as unknown[][], 'xlsx');
@@ -386,6 +386,12 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
  *
  * @returns целое число или null если невалидное
  */
+/** Достаёт первый лист из XLSX-воркбука, или null если листов нет. */
+function getFirstSheet(wb: import('xlsx').WorkBook): import('xlsx').WorkSheet | null {
+  const first = wb.SheetNames[0];
+  return first ? (wb.Sheets[first] ?? null) : null;
+}
+
 export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const number = Number.parseFloat(normalized);
@@ -483,7 +489,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   let chunk: string[] = [];
 
   for (let i = 0; i < stats.length; i++) {
-    const row = stats[i]!;
+    const row = stats[i] as NonNullable<typeof stats[number]>;
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
     const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);

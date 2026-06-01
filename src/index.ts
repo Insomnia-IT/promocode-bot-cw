@@ -47,7 +47,9 @@ export default {
         }
       );
 
-      const db = new Database(env.DB!);
+      const dbBinding = env.DB;
+      if (!dbBinding) throw new Error('DB binding not configured');
+      const db = new Database(dbBinding);
       if (!dbInitialized) {
         await db.init();
         dbInitialized = true;

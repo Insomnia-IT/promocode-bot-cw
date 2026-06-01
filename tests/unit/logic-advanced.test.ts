@@ -16,6 +16,7 @@ import {
   parseAmount,
 } from '../../src/logic';
 import { DiscountType } from '../../src/types';
+import type { Role } from '../../src/types';
 import { mockConfig, mockDb, mockPerson } from '../helpers';
 
 // ============================================================================
@@ -83,8 +84,7 @@ describe('canClaim', () => {
   });
 
   it('отклоняет если роль не найдена в конфиге лимитов', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const p = { ...person, role: 'unknown' as any };
+    const p = { ...person, role: 'unknown' as unknown as Role };
     const result = await canClaim(p, type, cfg, db);
     expect(result).toBe(false);
   });
@@ -449,9 +449,8 @@ describe('getAvailableDiscountTypes', () => {
   });
 
   it('возвращает пустой массив для неизвестной роли', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const result = getAvailableDiscountTypes(
-      { ...mockPerson(), role: 'unknown' as any },
+      { ...mockPerson(), role: 'unknown' as unknown as Role },
       mockConfig()
     );
     expect(result).toEqual([]);
@@ -597,7 +596,7 @@ describe('buildStatText', () => {
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
     const messages = await buildStatText(db);
-    const last = messages[messages.length - 1]!;
+    const last = messages.at(-1) as string;
     expect(last).toContain('claim_count');
     expect(last).toContain('free_left');
     expect(last).toContain('PERCENTAGE');
@@ -622,7 +621,7 @@ describe('buildStatText', () => {
         .mockResolvedValueOnce([]),
     });
     const messages = await buildStatText(db);
-    const last = messages[messages.length - 1]!;
+    const last = messages.at(-1) as string;
     expect(last).toContain('Лидеры PERCENTAGE:');
     expect(last).toContain('@alice (5)');
     expect(last).toContain('Лидеры FIRST_WAVE_PRICE:');
