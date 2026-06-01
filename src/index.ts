@@ -88,6 +88,20 @@ export default {
         return new Response('Forbidden', { status: 403 });
       }
 
+      // Quick-ack: файлы (document) игнорируем, чтобы не блокировать очередь
+      // Telegram retry. Без этого grammY тратит ≥10ms CPU и стабильно падает с
+      // exceededCpu, а retry-цикл блокирует все последующие апдейты от этого чата.
+      const peek = (await request
+        .clone()
+        .json()
+        .catch(() => null)) as Record<string, unknown> | null;
+      if (peek?.message && typeof peek.message === 'object') {
+        const msg = peek.message as Record<string, unknown>;
+        if (msg.document) {
+          return new Response('OK');
+        }
+      }
+
       const handleUpdate = webhookCallback(bot, 'cloudflare-mod');
 
       return handleUpdate(request);
