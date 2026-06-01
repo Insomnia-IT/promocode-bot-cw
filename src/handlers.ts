@@ -29,6 +29,83 @@ function getPerson(ctx: Context): Person | undefined {
 }
 
 /**
+ * Обрабатывает загрузку файла без grammY (вызывается из index.ts после quick-ack).
+ *
+ * Использует raw Telegram API, чтобы не превышать 10ms CPU.
+ */
+export async function processFileUpload(
+  fileId: string,
+  mimeType: string,
+  fileName: string,
+  chatId: number,
+  botToken: string,
+  person: Person,
+  config: AppConfig,
+  db: Database,
+  metrics?: MetricsService
+): Promise<void> {
+  const isCsv = mimeType === 'text/csv' || fileName.endsWith('.csv');
+  const isXlsx =
+    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    mimeType === 'application/vnd.ms-excel' ||
+    fileName.endsWith('.xlsx') ||
+    fileName.endsWith('.xls');
+
+  if (!isCsv && !isXlsx) return;
+
+  const reply = (text: string) =>
+    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text }),
+    }).catch(() => {});
+
+  try {
+    const fileResp = await fetch(`https://api.telegram.org/bot${botToken}/getFile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file_id: fileId }),
+    }).then((r) => r.json() as Promise<{ ok: boolean; result?: { file_path?: string } }>);
+
+    if (!fileResp.ok || !fileResp.result?.file_path) {
+      await reply(TEXTS.fileError('Не удалось получить путь файла'));
+      return;
+    }
+
+    const fileUrl = `https://api.telegram.org/file/bot${botToken}/${fileResp.result.file_path}`;
+    const response = await fetch(fileUrl);
+
+    if (!response.ok) {
+      await reply(TEXTS.fileDownloadError(response.status));
+      return;
+    }
+
+    let parseResult: ParseResult;
+
+    if (isCsv) {
+      const text = await response.text();
+      parseResult = await parseCsv(text);
+    } else {
+      const buffer = await response.arrayBuffer();
+      parseResult = await parseXlsx(buffer);
+    }
+
+    const result = await loadPromocodes(parseResult, person.userId, config, db);
+
+    if (result.success) {
+      const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
+      metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'success', result.loaded);
+      await reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
+    } else {
+      metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'fail');
+      await reply(TEXTS.fileFail);
+    }
+  } catch (e) {
+    await reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
+  }
+}
+
+/**
  * Anti-spam: in-memory Map (сбрасывается при холодном старте Worker).
  *
  * SAFETY: окно 0.5с безопасно для module-level Map, потому что два запроса от
@@ -203,7 +280,6 @@ export function registerHandlers(
     const mime = doc.mime_type ?? '';
     const fileName = doc.file_name ?? '';
 
-    // Определение формата
     let isCsv = false;
     let isXlsx = false;
 

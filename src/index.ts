@@ -3,7 +3,8 @@ import { AgreemodClient } from './agreemod';
 import { MetricsApi } from './api';
 import { loadConfig } from './config';
 import { Database } from './db';
-import { registerHandlers } from './handlers';
+import { processFileUpload, registerHandlers } from './handlers';
+import { authenticateUser } from './logic';
 import { MetricsService } from './metrics';
 
 /**
@@ -88,9 +89,8 @@ export default {
         return new Response('Forbidden', { status: 403 });
       }
 
-      // Quick-ack: файлы (document) игнорируем, чтобы не блокировать очередь
-      // Telegram retry. Без этого grammY тратит ≥10ms CPU и стабильно падает с
-      // exceededCpu, а retry-цикл блокирует все последующие апдейты от этого чата.
+      // Quick-ack: файлы акаем сразу (200), Telegram не ставит в retry-очередь.
+      // Обработка файла — асинхронно, без grammY, через raw Telegram API.
       const peek = (await request
         .clone()
         .json()
@@ -98,6 +98,42 @@ export default {
       if (peek?.message && typeof peek.message === 'object') {
         const msg = peek.message as Record<string, unknown>;
         if (msg.document) {
+          const doc = msg.document as Record<string, unknown>;
+          const chat = (msg.chat as Record<string, unknown>) ?? {};
+          const from = (msg.from as Record<string, unknown>) ?? {};
+          _ctx.waitUntil(
+            (async () => {
+              // Аутентификация (без grammY)
+              const username = (from.username as string) ?? '';
+              const fullName =
+                [from.first_name, from.last_name].filter(Boolean).join(' ').trim() || username;
+              const userId = (from.id as number) ?? 0;
+              const auth = await authenticateUser(
+                username,
+                fullName,
+                userId,
+                config,
+                agreemod,
+                metrics
+              );
+              if (!auth.person || !config.admins.includes(auth.person.username)) return;
+
+              await db.upsertUser(auth.person.userId, auth.person.username, auth.person.name);
+              metrics?.command(userId, auth.person.role, ':file');
+
+              await processFileUpload(
+                doc.file_id as string,
+                (doc.mime_type as string) ?? '',
+                (doc.file_name as string) ?? '',
+                (chat.id as number) ?? userId,
+                config.botToken,
+                auth.person,
+                config,
+                db,
+                metrics
+              );
+            })()
+          );
           return new Response('OK');
         }
       }
