@@ -108,6 +108,7 @@ function makeDb() {
     getTopClaimers: vi.fn().mockResolvedValue([]),
     getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
     getClaimsLastHours: vi.fn().mockResolvedValue(0),
+    getArchivedCount: vi.fn().mockResolvedValue(0),
   };
 }
 

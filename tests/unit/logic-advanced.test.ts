@@ -544,6 +544,7 @@ describe('buildMetricsText', () => {
         { title: 'PERCENTAGE', used: 10, free: 50 },
         { title: 'FIRST_WAVE_PRICE', used: 5, free: 15 },
       ]),
+      getArchivedCount: vi.fn().mockResolvedValue(30),
     });
     const text = await buildMetricsText(db);
     expect(text).toContain('Business Metrics');
@@ -555,6 +556,8 @@ describe('buildMetricsText', () => {
     expect(text).toContain('Top Claimers');
     expect(text).toContain('By Type');
     expect(text).toContain('Use /stat');
+    expect(text).toContain('Archived codes');
+    expect(text).toContain('30');
     expect(db.getTopClaimers).toHaveBeenCalledWith(5);
     expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.PERCENTAGE);
     expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.FIRST_WAVE_PRICE);
@@ -580,6 +583,7 @@ describe('buildMetricsText', () => {
     const text = await buildMetricsText(db);
     expect(text).toContain('some\\_user');
     expect(text).toContain('another\\_one');
+    expect(text).not.toContain('Archived codes');
   });
 
   it('показывает прочерк для типа без лидеров', async () => {
@@ -594,6 +598,7 @@ describe('buildMetricsText', () => {
     expect(text).toContain('Business Metrics');
     expect(text).toContain('—');
     expect(text).toContain('0');
+    expect(text).not.toContain('Archived codes');
   });
 });
 
@@ -683,6 +688,24 @@ describe('buildStatText', () => {
     expect(last).toContain('free_left');
     expect(last).toContain('PERCENTAGE');
     expect(last).toContain('FIRST_WAVE_PRICE');
+  });
+
+  it('показывает ARCHIVED строку в сводке если есть архивированные коды', async () => {
+    const db = mockDb({
+      getClaimStats: vi
+        .fn()
+        .mockResolvedValue([
+          { username: 'alice', user_id: 1, claim_count: 1, code_type: 'PERCENTAGE' },
+        ]),
+      getSummaryStats: vi.fn().mockResolvedValue([{ title: 'PERCENTAGE', used: 10, free: 50 }]),
+      getTopUsers: vi.fn().mockResolvedValue([]),
+      getArchivedCount: vi.fn().mockResolvedValue(15),
+    });
+    const messages = await buildStatText(db);
+    const last = messages.at(-1) as string;
+    expect(last).toContain('ARCHIVED');
+    expect(last).toContain('15');
+    expect(last).toContain('0');
   });
 
   it('показывает топ-лидеров в последнем сообщении', async () => {

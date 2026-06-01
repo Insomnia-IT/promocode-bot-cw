@@ -527,7 +527,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
   }
 
   // --- Секции 2+3: Сводка + топ-7 лидеров — в последнем сообщении ---
-  const summary = await db.getSummaryStats();
+  const [summary, archivedCount] = await Promise.all([db.getSummaryStats(), db.getArchivedCount()]);
   const footer: string[] = [];
 
   footer.push('');
@@ -538,6 +538,13 @@ export async function buildStatText(db: Database): Promise<string[]> {
     const title = (row.title ?? '?').padEnd(17).substring(0, 17);
     const used = String(row.used).padEnd(11);
     const free = String(row.free).padEnd(8);
+    footer.push(`${title} | ${used} | ${free}`);
+  }
+
+  if (archivedCount > 0) {
+    const title = 'ARCHIVED'.padEnd(17);
+    const used = '0'.padEnd(11);
+    const free = String(archivedCount).padEnd(8);
     footer.push(`${title} | ${used} | ${free}`);
   }
 
@@ -566,7 +573,7 @@ export async function buildStatText(db: Database): Promise<string[]> {
  * Использует точные данные из D1 (log_code_usage).
  */
 export async function buildMetricsText(db: Database): Promise<string> {
-  const [claims24h, users24h, topOverall, topPercentage, topFirstWave, topMinimal] =
+  const [claims24h, users24h, topOverall, topPercentage, topFirstWave, topMinimal, archivedCount] =
     await Promise.all([
       db.getClaimsLastHours(24),
       db.getUniqueUsersLastHours(24),
@@ -574,6 +581,7 @@ export async function buildMetricsText(db: Database): Promise<string> {
       db.getTopClaimers(3, DiscountType.PERCENTAGE),
       db.getTopClaimers(3, DiscountType.FIRST_WAVE_PRICE),
       db.getTopClaimers(3, DiscountType.MINIMAL_PRICE),
+      db.getArchivedCount(),
     ]);
 
   const summaryStats = await db.getSummaryStats();
@@ -585,6 +593,9 @@ export async function buildMetricsText(db: Database): Promise<string> {
   lines.push(`Claims \\(24h\\):  ${claims24h}`);
   lines.push(`Users \\(24h\\):   ${users24h}`);
   lines.push(`Codes remaining: ${totalFree}`);
+  if (archivedCount > 0) {
+    lines.push(`Archived codes:  ${archivedCount}`);
+  }
   lines.push('━━━━━━━━━━━━━━━━━━━');
 
   lines.push('🏆 *Top Claimers \\(overall\\)*');

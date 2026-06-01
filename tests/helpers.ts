@@ -47,6 +47,7 @@ export function mockDb(overrides: Partial<Database> = {}): Database {
     getTopClaimers: vi.fn().mockResolvedValue([]),
     getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
     getClaimsLastHours: vi.fn().mockResolvedValue(0),
+    getArchivedCount: vi.fn().mockResolvedValue(0),
     ...overrides,
   } as unknown as Database;
 }

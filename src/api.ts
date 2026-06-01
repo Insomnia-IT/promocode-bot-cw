@@ -144,13 +144,16 @@ export class MetricsApi {
     }
 
     // Коды remaining из D1
-    const codesRows = await this.queryD1(
-      `SELECT c.type, LOWER(ct.title) AS key, COUNT(*) AS cnt
-       FROM code c
-       JOIN code_type ct ON ct.id = c.type
-       WHERE c.used_dt IS NULL AND c.type != -1
-       GROUP BY c.type`
-    );
+    const [codesRows, archivedRows] = await Promise.all([
+      this.queryD1(
+        `SELECT c.type, LOWER(ct.title) AS key, COUNT(*) AS cnt
+         FROM code c
+         JOIN code_type ct ON ct.id = c.type
+         WHERE c.used_dt IS NULL AND c.type != -1
+         GROUP BY c.type`
+      ),
+      this.queryD1('SELECT COUNT(*) AS cnt FROM code WHERE type = -1'),
+    ]);
     let codesTotal = 0;
     const codesByType: Record<string, number> = {};
     for (const r of codesRows) {
@@ -160,6 +163,10 @@ export class MetricsApi {
       codesTotal += cnt;
       typeSet.add(key);
     }
+
+    const archived = Math.round(
+      Number((archivedRows[0] as Record<string, number> | undefined)?.cnt ?? 0)
+    );
 
     const availableTypes = Array.from(typeSet).sort();
 
@@ -174,6 +181,7 @@ export class MetricsApi {
       uniqueUsers: Math.round(uniqueUsers),
       claimsByType,
       codesRemaining: { total: codesTotal, byType: codesByType },
+      archived,
       availableTypes,
       typeLabels,
       errors: 0,

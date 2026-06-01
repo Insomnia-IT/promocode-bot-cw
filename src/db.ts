@@ -277,6 +277,17 @@ export class Database {
   }
 
   /**
+   * Количество архивированных промокодов (type = ARCHIVED).
+   */
+  async getArchivedCount(): Promise<number> {
+    const result = await this.db
+      .prepare('SELECT COUNT(*) as cnt FROM code WHERE type = ?1')
+      .bind(DiscountType.ARCHIVED)
+      .first<{ cnt: number }>();
+    return result?.cnt ?? 0;
+  }
+
+  /**
    * Общее количество успешных выдач за последние N часов.
    */
   async getClaimsLastHours(hours = 24): Promise<number> {
