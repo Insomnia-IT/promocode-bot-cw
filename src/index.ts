@@ -3,9 +3,14 @@ import { AgreemodClient } from './agreemod';
 import { MetricsApi } from './api';
 import { loadConfig } from './config';
 import { Database } from './db';
-import { processFileUpload, registerHandlers } from './handlers';
-import { authenticateUser } from './logic';
+import { FileProcessor } from './file-processor';
+import { registerHandlers } from './handlers';
+import { authenticateUser, loadPromocodes } from './logic';
+import type { ParseResult } from './logic';
 import { MetricsService } from './metrics';
+import { TEXTS } from './texts';
+
+export { FileProcessor };
 
 /**
  * Точка входа Cloudflare Worker.
@@ -42,6 +47,18 @@ function parseHardcodedList(raw: string): string[] {
 
 /** Флаг: схема БД уже инициализирована для текущего изолята */
 let dbInitialized = false;
+
+/**
+ * Отправляет сообщение в Telegram через raw API (без grammY).
+ * Используется внутри waitUntil для отправки ответов на загрузку файлов.
+ */
+async function sendTelegramMessage(chatId: number, text: string, botToken: string): Promise<void> {
+  await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text }),
+  }).catch(() => {});
+}
 
 export default {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -90,7 +107,7 @@ export default {
       }
 
       // Quick-ack: файлы акаем сразу (200), Telegram не ставит в retry-очередь.
-      // Обработка файла — асинхронно, без grammY, через raw Telegram API.
+      // Обработка файла — асинхронно, через Durable Object (который имеет 30s CPU).
       const peek = (await request
         .clone()
         .json()
@@ -101,37 +118,121 @@ export default {
           const doc = msg.document as Record<string, unknown>;
           const chat = (msg.chat as Record<string, unknown>) ?? {};
           const from = (msg.from as Record<string, unknown>) ?? {};
+          const chatId = (chat.id as number) ?? 0;
+
+          // ⏳ сразу — админ видит что файл принят
+          await sendTelegramMessage(chatId, '⏳ Обрабатываю файл...', config.botToken);
+
           _ctx.waitUntil(
             (async () => {
-              // Аутентификация (без grammY)
-              const username = (from.username as string) ?? '';
-              const fullName =
-                [from.first_name, from.last_name].filter(Boolean).join(' ').trim() || username;
-              const userId = (from.id as number) ?? 0;
-              const auth = await authenticateUser(
-                username,
-                fullName,
-                userId,
-                config,
-                agreemod,
-                metrics
-              );
-              if (!auth.person || !config.admins.includes(auth.person.username)) return;
+              const t0 = Date.now();
+              try {
+                const username = (from.username as string) ?? '';
+                const fullName =
+                  [from.first_name, from.last_name].filter(Boolean).join(' ').trim() || username;
+                const userId = (from.id as number) ?? 0;
 
-              await db.upsertUser(auth.person.userId, auth.person.username, auth.person.name);
-              metrics?.command(userId, auth.person.role, ':file');
+                // Аутентификация (без grammY)
+                const auth = await authenticateUser(
+                  username,
+                  fullName,
+                  userId,
+                  config,
+                  agreemod,
+                  metrics
+                );
+                if (!auth.person) {
+                  await sendTelegramMessage(
+                    chatId,
+                    auth.errorText ?? TEXTS.notAllowed,
+                    config.botToken
+                  );
+                  return;
+                }
+                if (!config.admins.includes(auth.person.username.toLowerCase())) {
+                  await sendTelegramMessage(chatId, TEXTS.notAllowed, config.botToken);
+                  return;
+                }
 
-              await processFileUpload(
-                doc.file_id as string,
-                (doc.mime_type as string) ?? '',
-                (doc.file_name as string) ?? '',
-                (chat.id as number) ?? userId,
-                config.botToken,
-                auth.person,
-                config,
-                db,
-                metrics
-              );
+                await db.upsertUser(auth.person.userId, auth.person.username, auth.person.name);
+                metrics?.command(userId, auth.person.role, ':file');
+
+                // Скачиваем файл через Telegram API (I/O)
+                const fileResp = await fetch(
+                  `https://api.telegram.org/bot${config.botToken}/getFile`,
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file_id: doc.file_id as string }),
+                  }
+                ).then(
+                  (r) => r.json() as Promise<{ ok: boolean; result?: { file_path?: string } }>
+                );
+                if (!fileResp.ok || !fileResp.result?.file_path) {
+                  await sendTelegramMessage(
+                    chatId,
+                    '❌ Не удалось получить путь файла',
+                    config.botToken
+                  );
+                  return;
+                }
+                const fileUrl = `https://api.telegram.org/file/bot${config.botToken}/${fileResp.result.file_path}`;
+                const fileBody = await fetch(fileUrl);
+                if (!fileBody.ok) {
+                  await sendTelegramMessage(
+                    chatId,
+                    `❌ Ошибка скачивания: ${fileBody.status}`,
+                    config.botToken
+                  );
+                  return;
+                }
+                const buffer = await fileBody.arrayBuffer();
+                metrics?.timing('downloaded', Date.now() - t0);
+
+                // Отправляем буфер в DO для парсинга (DO имеет 30s CPU budget)
+                const doId = env.FILE_PROCESSOR.idFromName('file-processor');
+                const doStub = env.FILE_PROCESSOR.get(doId);
+                const doResponse = await doStub.fetch('https://do/', {
+                  method: 'POST',
+                  body: buffer,
+                  headers: {
+                    'X-Mime-Type': (doc.mime_type as string) ?? '',
+                    'X-File-Name': (doc.file_name as string) ?? '',
+                  },
+                });
+                const parseResult: ParseResult = await doResponse.json();
+                metrics?.timing('parsed', Date.now() - t0);
+
+                // Загружаем в D1 (I/O)
+                const result = await loadPromocodes(parseResult, auth.person.userId, config, db);
+                metrics?.timing('db_batch', Date.now() - t0);
+
+                // Отвечаем админу (I/O)
+                if (result.success) {
+                  const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
+                  metrics?.fileUpload(auth.person.userId, 'xlsx', 'success', result.loaded);
+                  const replyText = TEXTS.fileSuccess(
+                    result.loaded,
+                    result.archived,
+                    result.skipped.length,
+                    details
+                  );
+                  await sendTelegramMessage(chatId, replyText, config.botToken);
+                } else {
+                  metrics?.fileUpload(auth.person.userId, 'xlsx', 'fail');
+                  await sendTelegramMessage(
+                    chatId,
+                    '❌ Ошибка! Данные не загружены!',
+                    config.botToken
+                  );
+                }
+              } catch (e) {
+                const errorMsg = e instanceof Error ? e.message : String(e);
+                console.error(JSON.stringify({ event: 'quick_ack_error', error: errorMsg }));
+                await sendTelegramMessage(chatId, `❌ Ошибка: ${errorMsg}`, config.botToken).catch(
+                  () => {}
+                );
+              }
             })()
           );
           return new Response('OK');

@@ -70,6 +70,7 @@ src/
   types.ts        # Типы и enum'ы
   metrics.ts      # Сервис бизнес-метрик (Analytics Engine, fire-and-forget)
   api.ts          # REST API для дашборда (4 эндпоинта, прокси Analytics Engine SQL API)
+  file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
 app.config.ts     # Публичная конфигурация (лимиты, названия скидок)
@@ -77,6 +78,7 @@ app.config.ts     # Публичная конфигурация (лимиты, �
 dashboard/
   index.html      # Chart.js SPA (тёмная тема, period switcher)
   app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 10min
+  _worker.js      # Pages Functions прокси (/api/metrics/* → Worker, статика → env.ASSETS)
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
@@ -216,7 +218,7 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
 
 Код должен быть простым для чтения человеком.
 Избегать избыточных абстракций (никаких DI-контейнеров, фабрик фабрик).
-Проект небольшой — 11 файлов в `src/` + `dashboard/`, каждый с одной чёткой ответственностью.
+Проект небольшой — 12 файлов в `src/` + `dashboard/`, каждый с одной чёткой ответственностью.
 
 ---
 

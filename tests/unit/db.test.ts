@@ -114,19 +114,6 @@ describe('Database', () => {
     });
   });
 
-  describe('archiveUnusedCodes', () => {
-    it('обновляет type на ARCHIVED для неиспользованных кодов указанного типа', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
-      await db.archiveUnusedCodes(DiscountType.FIRST_WAVE_PRICE);
-      expect(d1.prepare).toHaveBeenCalled();
-      expect(d1.prepare().bind).toHaveBeenCalledWith(
-        DiscountType.ARCHIVED,
-        DiscountType.FIRST_WAVE_PRICE
-      );
-    });
-  });
-
   describe('archiveAndLoad', () => {
     it('выполняет archive + insert в одном batch', async () => {
       const d1 = mockD1Database();
@@ -193,19 +180,6 @@ describe('Database', () => {
       const db = createDb(d1);
       const result = await db.getTopUsers(DiscountType.PERCENTAGE, 7);
       expect(result).toEqual([]);
-    });
-  });
-
-  describe('loadPromocodes', () => {
-    it('загружает промокоды батчем', async () => {
-      const d1 = mockD1Database();
-      const db = createDb(d1);
-      const rows = [
-        { code: 'C1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
-        { code: 'C2', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 },
-      ];
-      await db.loadPromocodes(rows, 1);
-      expect(d1.batch).toHaveBeenCalled();
     });
   });
 

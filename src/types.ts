@@ -1,5 +1,3 @@
-import type { MetricEvent } from './metrics';
-
 /**
  * Справочник типов скидок.
  */
@@ -80,18 +78,6 @@ export interface AgreemodContact {
   role: string | null;
   volunteer: string[];
   organize: string[];
-}
-
-/**
- * Событие бизнес-метрики (для записи в Analytics Engine).
- */
-export interface MetricEventData {
-  event: MetricEvent;
-  userId?: number;
-  role?: string;
-  detail?: string;
-  result?: string;
-  value?: number;
 }
 
 /**

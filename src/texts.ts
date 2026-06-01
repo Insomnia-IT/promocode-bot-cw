@@ -51,8 +51,9 @@ export const TEXTS = {
   fileError: (error: string): string => `Ошибка! ${error}`,
 
   /** Загрузка файла — успех */
-  fileSuccess: (loaded: number, skipped: number, details?: string): string => {
-    const base = `Данные успешно загружены. Загружено: ${loaded}.`;
+  fileSuccess: (loaded: number, archived: number, skipped: number, details?: string): string => {
+    let base = `Данные успешно загружены. Загружено: ${loaded}.`;
+    if (archived > 0) base += ` Архивировано старых: ${archived}.`;
     if (skipped === 0) return base;
     const skipMsg = `Пропущено: ${skipped}.`;
     return details ? `${base} ${skipMsg}\n${details}` : `${base} ${skipMsg}`;

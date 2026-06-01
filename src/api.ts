@@ -96,6 +96,8 @@ export class MetricsApi {
         return "INTERVAL '7' DAY";
       case '30d':
         return "INTERVAL '30' DAY";
+      case 'all':
+        return "INTERVAL '1000' YEAR";
       default:
         return "INTERVAL '7' DAY";
     }

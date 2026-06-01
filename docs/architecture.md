@@ -58,7 +58,7 @@
 ```
 src/
 ├── index.ts          # Точка входа: webhook, инициализация, сборка
-├── handlers.ts       # grammY-обработчики (команды, callback, файлы)
+├── handlers.ts       # grammY-обработчики (команды, callback)
 ├── logic.ts          # Бизнес-логика
 ├── db.ts             # D1-запросы (CRUD + инициализация схемы)
 ├── agreemod.ts       # HTTP-клиент Agreemod API
@@ -67,6 +67,7 @@ src/
 ├── types.ts          # Типы и интерфейсы
 ├── metrics.ts        # Сервис метрик (fire-and-forget запись в Analytics Engine)
 ├── api.ts            # REST API для дашборда (прокси к Analytics Engine SQL API)
+├── file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
 └── global.d.ts       # Декларация типов для импорта .txt
 
 app.config.ts         # Публичная конфигурация (лимиты, названия скидок)
@@ -118,7 +119,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
     │   └── ошибка сети / 500 → logic.roleFromHardcoded()
     ├── metrics?.auth() на каждом исходе
     └── Результат → Person { userId, username, name, role }
- 4. db.upsertUser() + db.logActivity()
+ 4. db.upsertUser()
  5. handlers.ts: /claim command
     └── metrics?.command() при любой команде
  6. logic.getAvailableDiscountTypes() → кнопки
@@ -129,17 +130,12 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  8. db.claimCode() → ответ пользователю
 ```
 
-### Поток загрузки файла
+### Поток загрузки файла (quick-ack, через DO)
 
-```
- 1. Админ отправляет CSV/XLSX
- 2. handlers.ts: проверка MIME, проверка роли админа
- 3. Скачивание файла через ctx.api.getFile()
- 4. logic.parseCsv() / logic.parseXlsx() → DiscountRow[]
- 5. logic.loadPromocodes() → архивация fixed-типов (при наличии) + db.loadPromocodes() (upsert)
- 6. metrics?.fileUpload(userId, csv|xlsx, success|fail, loadedCount)
- 7. Ответ
-```
+Все файлы перехватываются ДО grammY (quick-ack в index.ts).
+Парсинг XLSX/CSV выполняется в Durable Object — он имеет 30s CPU budget,
+что даёт запас для `import('xlsx')` (5-8ms cold start) и файлов с сотнями строк
+на бесплатном плане Worker (10ms CPU).
 
 ### Поток /stat
 
@@ -149,6 +145,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  3. logic.buildStatText() →
     ├── db.getClaimStats()
     ├── db.getSummaryStats()
+    ├── db.getArchivedCount()
     └── db.getTopUsers() × 3
  4. Форматирование текста → ответ (MarkdownV2)
 ```
@@ -165,6 +162,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
     ├── db.getTopClaimers(3, PERCENTAGE)
     ├── db.getTopClaimers(3, FIRST_WAVE_PRICE)
     ├── db.getTopClaimers(3, MINIMAL_PRICE)
+    ├── db.getArchivedCount()
     └── db.getSummaryStats() → total free codes
  4. Форматирование текста → ответ (MarkdownV2)
 ```
@@ -225,12 +223,6 @@ log_code_usage ──────┤
   code_type          │
   claimed_dt         │
                      │
-log_user_activity ───┤
-  id (PK)            │
-  user_id (FK→user)  │
-  message            │
-  dt                 │
-                     │
 ─────────────────────┘
 ```
 
@@ -238,7 +230,7 @@ log_user_activity ───┤
 
 ## Безопасность
 
-- Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (timing-safe сравнение через SHA-256 в index.ts)
+- Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (сравнение через `===` в index.ts — токен длинный случайный, plain comparison безопасен)
 - Agreemod API — HTTP Basic Auth
 - Админские команды (/stat, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - API метрик (`/api/metrics/*`) защищён токеном `CF_ANALYTICS_TOKEN` (сервер-сервер, не публичный)

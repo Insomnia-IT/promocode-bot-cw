@@ -17,16 +17,16 @@ describe('texts', () => {
   });
 
   it('fileSuccess без пропусков', () => {
-    expect(TEXTS.fileSuccess(10, 0)).toBe('Данные успешно загружены. Загружено: 10.');
+    expect(TEXTS.fileSuccess(10, 0, 0)).toBe('Данные успешно загружены. Загружено: 10.');
   });
 
   it('fileSuccess с пропусками без деталей', () => {
-    expect(TEXTS.fileSuccess(10, 3)).toContain('Пропущено: 3.');
+    expect(TEXTS.fileSuccess(10, 3, 3)).toContain('Пропущено: 3.');
   });
 
   it('fileSuccess с пропусками и деталями', () => {
-    const result = TEXTS.fileSuccess(10, 3, 'строка 1: ошибка\nстрока 2: ошибка');
-    expect(result).toContain('Пропущено: 3.');
+    const result = TEXTS.fileSuccess(10, 3, 2, 'строка 1: ошибка\nстрока 2: ошибка');
+    expect(result).toContain('Пропущено: 2.');
     expect(result).toContain('строка 1: ошибка');
   });
 });

@@ -309,6 +309,7 @@ export interface ParseResult {
 export interface LoadResult {
   success: boolean;
   loaded: number;
+  archived: number;
   skipped: string[];
 }
 const TYPE_MAP: Record<string, DiscountType> = {
@@ -322,19 +323,34 @@ export { TYPE_MAP };
 /**
  * Общая логика валидации строк промокодов (CSV и XLSX).
  * Принимает сырые строки из sheet_to_json, возвращает ParseResult.
+ *
+ * Использует for...of для обхода массива, чтобы избежать 1M+ итераций
+ * по sparse-array (LibreOffice XLSX с row-индексами ~1048576).
  */
 function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
   const firstRow = data[0];
-  const startIdx =
-    firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code' ? 1 : 0;
+  const hasHeader =
+    firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code';
 
   const rows: DiscountRow[] = [];
   const skipped: string[] = [];
+  let lineIndex = 0;
 
-  for (let i = startIdx; i < data.length; i++) {
-    const row = data[i];
-    if (!row || row.length < 3) {
-      skipped.push(`Строка ${i + 1}: недостаточно колонок`);
+  for (const row of data) {
+    if (!row) {
+      lineIndex++;
+      continue;
+    }
+
+    if (hasHeader && lineIndex === 0) {
+      lineIndex++;
+      continue;
+    }
+
+    lineIndex++;
+
+    if (row.length < 3) {
+      skipped.push(`Строка ${lineIndex}: недостаточно колонок`);
       continue;
     }
 
@@ -345,7 +361,7 @@ function parseSheetRows(data: unknown[][], sourceName: string): ParseResult {
       .toLowerCase();
 
     if (!code || !value || !typeStr) {
-      skipped.push(`Строка ${i + 1}: пустые поля`);
+      skipped.push(`Строка ${lineIndex}: пустые поля`);
       continue;
     }
 
@@ -396,6 +412,7 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
+  compactSheetRange(XLSX, sheet);
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   return parseSheetRows(data as unknown[][], 'xlsx');
 }
@@ -413,6 +430,31 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
 function getFirstSheet(wb: import('xlsx').WorkBook): import('xlsx').WorkSheet | null {
   const first = wb.SheetNames[0];
   return first ? (wb.Sheets[first] ?? null) : null;
+}
+
+/**
+ * Обрезает !ref диапазон листа до реальных данных.
+ *
+ * LibreOffice (bug #149856) при удалении строк и сохранении в XLSX
+ * оставляет lastRow = 1048576, хотя данных всего 20 строк.
+ * sheet_to_json создаёт sparse-array длиной 1M+ — взрывает память DO.
+ *
+ * Сканирует ключи листа (A1, B2, ...) и находит реальный последний ряд.
+ */
+function compactSheetRange(XLSX: typeof import('xlsx'), sheet: import('xlsx').WorkSheet): void {
+  const ref = sheet['!ref'];
+  if (!ref) return;
+  const range = XLSX.utils.decode_range(ref);
+  let maxDataRow = range.s.r;
+  for (const key of Object.keys(sheet)) {
+    if (key.startsWith('!')) continue;
+    const addr = XLSX.utils.decode_cell(key);
+    if (addr.r > maxDataRow) maxDataRow = addr.r;
+  }
+  if (maxDataRow < range.e.r) {
+    range.e.r = maxDataRow;
+    sheet['!ref'] = XLSX.utils.encode_range(range);
+  }
 }
 
 export function parseAmount(value: string): number | null {
@@ -460,7 +502,7 @@ export async function loadPromocodes(
   db: Database
 ): Promise<LoadResult> {
   const { rows, skipped } = parseResult;
-  if (rows.length === 0) return { success: false, loaded: 0, skipped };
+  if (rows.length === 0) return { success: false, loaded: 0, archived: 0, skipped };
 
   try {
     // Архивация: только fixed-типы, только если есть в файле
@@ -468,8 +510,8 @@ export async function loadPromocodes(
       rows.some((r) => r.type === dt)
     );
 
-    await db.archiveAndLoad(rows, userId, archiveTypes);
-    return { success: true, loaded: rows.length, skipped };
+    const { archived } = await db.archiveAndLoad(rows, userId, archiveTypes);
+    return { success: true, loaded: rows.length, archived, skipped };
   } catch (e) {
     console.error(
       JSON.stringify({
@@ -477,7 +519,7 @@ export async function loadPromocodes(
         error: e instanceof Error ? e.message : String(e),
       })
     );
-    return { success: false, loaded: 0, skipped };
+    return { success: false, loaded: 0, archived: 0, skipped };
   }
 }
 

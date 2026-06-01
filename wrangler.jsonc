@@ -34,6 +34,20 @@
       "dataset": "promocode_bot_metrics"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FILE_PROCESSOR",
+        "class_name": "FileProcessor"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FileProcessor"]
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -68,7 +82,15 @@
           "binding": "ANALYTICS",
           "dataset": "promocode_bot_metrics"
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "FILE_PROCESSOR",
+            "class_name": "FileProcessor"
+          }
+        ]
+      }
     },
     // ─── Production ───
     "production": {
@@ -88,7 +110,15 @@
           "binding": "ANALYTICS",
           "dataset": "promocode_bot_metrics"
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "FILE_PROCESSOR",
+            "class_name": "FileProcessor"
+          }
+        ]
+      }
     }
   }
 }

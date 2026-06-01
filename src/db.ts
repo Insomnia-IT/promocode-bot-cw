@@ -126,20 +126,6 @@ export class Database {
   }
 
   /**
-   * Архивация ВСЕХ неиспользованных промокодов указанного типа.
-   * Соответствует поведению оригинального бота.
-   */
-  async archiveUnusedCodes(codeType: DiscountType): Promise<void> {
-    await this.db
-      .prepare(
-        `UPDATE code SET type = ?1
-         WHERE used_dt IS NULL AND type = ?2`
-      )
-      .bind(DiscountType.ARCHIVED, codeType)
-      .run();
-  }
-
-  /**
    * Архивация + загрузка промокодов в одном batch.
    *
    * Archive UPDATE-ы и INSERT-ы выполняются в одном batch() — атомарно
@@ -154,7 +140,7 @@ export class Database {
     rows: DiscountRow[],
     userId: number,
     archiveTypes: DiscountType[]
-  ): Promise<void> {
+  ): Promise<{ archived: number }> {
     const now = new Date().toISOString();
     const all: D1PreparedStatement[] = [];
 
@@ -182,31 +168,22 @@ export class Database {
     }
 
     // D1 batch limit: 100 statements per call
+    let archived = 0;
+    let processed = 0;
     const CHUNK_SIZE = 99;
     for (let i = 0; i < all.length; i += CHUNK_SIZE) {
-      await this.db.batch(all.slice(i, i + CHUNK_SIZE));
+      const chunk = all.slice(i, i + CHUNK_SIZE);
+      const results = await this.db.batch(chunk);
+      for (let j = 0; j < results.length; j++) {
+        const stmtIdx = processed + j;
+        if (stmtIdx < archiveTypes.length) {
+          archived += results[j]?.meta?.changes ?? 0;
+        }
+      }
+      processed += chunk.length;
     }
-  }
 
-  /**
-   * Массовая загрузка промокодов с upsert по полю code.
-   */
-  async loadPromocodes(rows: DiscountRow[], userId: number): Promise<void> {
-    const now = new Date().toISOString();
-    const stmt = this.db.prepare(
-      `INSERT INTO code (code, amount, type, created_by, create_dt)
-       VALUES (?1, ?2, ?3, ?4, ?5)
-       ON CONFLICT(code) DO UPDATE SET
-         amount = excluded.amount,
-         type = excluded.type`
-    );
-
-    const CHUNK_SIZE = 99;
-    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-      const chunk = rows.slice(i, i + CHUNK_SIZE);
-      const batch = chunk.map((row) => stmt.bind(row.code, row.amount, row.type, userId, now));
-      await this.db.batch(batch);
-    }
+    return { archived };
   }
 
   /**

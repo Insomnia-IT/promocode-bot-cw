@@ -3,16 +3,12 @@ import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import {
-  type ParseResult,
   TYPE_MAP,
   authenticateUser,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
   issueCode,
-  loadPromocodes,
-  parseCsv,
-  parseXlsx,
 } from './logic';
 import { buildMetricsText } from './logic';
 import type { MetricsService } from './metrics';
@@ -26,117 +22,6 @@ const DISCOUNT_TYPE_BY_KEY: Record<string, DiscountType> = TYPE_MAP;
 /** Извлекает Person из grammY-контекста (установлен в auth middleware) */
 function getPerson(ctx: Context): Person | undefined {
   return (ctx as unknown as { person: Person }).person;
-}
-
-/**
- * Обрабатывает загрузку файла без grammY (вызывается из index.ts после quick-ack).
- *
- * Использует raw Telegram API, чтобы не превышать 10ms CPU.
- */
-export async function processFileUpload(
-  fileId: string,
-  mimeType: string,
-  fileName: string,
-  chatId: number,
-  botToken: string,
-  person: Person,
-  config: AppConfig,
-  db: Database,
-  metrics?: MetricsService
-): Promise<void> {
-  console.log(
-    JSON.stringify({
-      event: 'processFileUpload_start',
-      fileId,
-      fileName,
-      mimeType,
-      userId: person.userId,
-    })
-  );
-  const isCsv = mimeType === 'text/csv' || fileName.endsWith('.csv');
-  const isXlsx =
-    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-    mimeType === 'application/vnd.ms-excel' ||
-    fileName.endsWith('.xlsx') ||
-    fileName.endsWith('.xls');
-
-  if (!isCsv && !isXlsx) {
-    console.log(
-      JSON.stringify({
-        event: 'processFileUpload_skip',
-        reason: 'unsupported_format',
-        mimeType,
-        fileName,
-      })
-    );
-    return;
-  }
-
-  const reply = (text: string) =>
-    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text }),
-    }).catch(() => {});
-
-  try {
-    const fileResp = await fetch(`https://api.telegram.org/bot${botToken}/getFile`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file_id: fileId }),
-    }).then((r) => r.json() as Promise<{ ok: boolean; result?: { file_path?: string } }>);
-
-    if (!fileResp.ok || !fileResp.result?.file_path) {
-      await reply(TEXTS.fileError('Не удалось получить путь файла'));
-      return;
-    }
-
-    const fileUrl = `https://api.telegram.org/file/bot${botToken}/${fileResp.result.file_path}`;
-    const response = await fetch(fileUrl);
-
-    if (!response.ok) {
-      await reply(TEXTS.fileDownloadError(response.status));
-      return;
-    }
-
-    let parseResult: ParseResult;
-
-    if (isCsv) {
-      const text = await response.text();
-      parseResult = await parseCsv(text);
-    } else {
-      const buffer = await response.arrayBuffer();
-      parseResult = await parseXlsx(buffer);
-    }
-
-    const result = await loadPromocodes(parseResult, person.userId, config, db);
-
-    if (result.success) {
-      const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
-      metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'success', result.loaded);
-      await reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
-    } else {
-      metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'fail');
-      await reply(TEXTS.fileFail);
-    }
-    console.log(
-      JSON.stringify({
-        event: 'processFileUpload_done',
-        fileId,
-        loaded: result.loaded,
-        failed: result.skipped.length,
-      })
-    );
-  } catch (e) {
-    console.log(
-      JSON.stringify({
-        event: 'processFileUpload_error',
-        fileId,
-        error: e instanceof Error ? e.message : String(e),
-      })
-    );
-    await reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
-  }
 }
 
 /**
@@ -302,73 +187,6 @@ export function registerHandlers(
     await ctx.reply(TEXTS.codeIssued(code));
   });
 
-  // --- Загрузка файлов (CSV/XLSX) — только админы ---
-  bot.on(':file', async (ctx, next) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    if (!config.admins.includes(person.username)) return next();
-
-    const doc = ctx.message?.document;
-    if (!doc) return next();
-
-    const mime = doc.mime_type ?? '';
-    const fileName = doc.file_name ?? '';
-
-    let isCsv = false;
-    let isXlsx = false;
-
-    if (mime === 'text/csv' || fileName.endsWith('.csv')) {
-      isCsv = true;
-    } else if (
-      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-      mime === 'application/vnd.ms-excel' ||
-      fileName.endsWith('.xlsx') ||
-      fileName.endsWith('.xls')
-    ) {
-      isXlsx = true;
-    }
-
-    if (!isCsv && !isXlsx) return next();
-
-    try {
-      const file = await ctx.api.getFile(doc.file_id);
-      if (!file.file_path) {
-        await ctx.reply(TEXTS.fileError('Не удалось получить путь файла'));
-        return;
-      }
-      const fileUrl = `https://api.telegram.org/file/bot${config.botToken}/${file.file_path}`;
-      const response = await fetch(fileUrl);
-
-      if (!response.ok) {
-        await ctx.reply(TEXTS.fileDownloadError(response.status));
-        return;
-      }
-
-      let parseResult: ParseResult;
-
-      if (isCsv) {
-        const text = await response.text();
-        parseResult = await parseCsv(text);
-      } else {
-        const buffer = await response.arrayBuffer();
-        parseResult = await parseXlsx(buffer);
-      }
-
-      const result = await loadPromocodes(parseResult, person.userId, config, db);
-
-      if (result.success) {
-        const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
-        metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'success', result.loaded);
-        await ctx.reply(TEXTS.fileSuccess(result.loaded, result.skipped.length, details));
-      } else {
-        metrics?.fileUpload(person.userId, isCsv ? 'csv' : 'xlsx', 'fail');
-        await ctx.reply(TEXTS.fileFail);
-      }
-    } catch (e) {
-      await ctx.reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
-    }
-  });
-
   // --- /stat — только админы ---
   bot.command('stat', async (ctx) => {
     const person = getPerson(ctx);
@@ -380,7 +198,7 @@ export function registerHandlers(
 
     const messages = await buildStatText(db);
     for (const text of messages) {
-      await ctx.reply(`\`\`\`\n${text}\n\`\`\``);
+      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }
   });
 

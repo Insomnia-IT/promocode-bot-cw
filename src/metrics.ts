@@ -21,6 +21,7 @@ export enum MetricEvent {
   FILE_UPLOAD = 'file_upload',
   COMMAND = 'command',
   SPAM = 'spam',
+  TIMING = 'timing',
 }
 
 export interface MetricData {
@@ -72,6 +73,21 @@ export class MetricsService {
       detail: fileType,
       result,
       value: loadedCount,
+    });
+  }
+
+  /**
+   * Записывает временную метку для профилирования.
+   *
+   * @param step — название шага (xlsx_parse, db_batch, etc.)
+   * @param elapsedMs — прошедшее время в мс (0 для старта)
+   */
+  timing(step: string, elapsedMs = 0): void {
+    if (!this.enabled) return;
+    this.binding.writeDataPoint({
+      indexes: ['0'],
+      blobs: ['timing', 'file_processing', step, '', ''],
+      doubles: [1, elapsedMs],
     });
   }
 

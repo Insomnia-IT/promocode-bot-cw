@@ -359,7 +359,7 @@ describe('loadPromocodes', () => {
   });
 
   it('А1: только PERCENTAGE в файле — archiveTypes пустой', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue(undefined);
+    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
     const db = mockDb({ archiveAndLoad: archiveLoadFn });
     const rows = [
       { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
@@ -371,7 +371,7 @@ describe('loadPromocodes', () => {
   });
 
   it('А2: FIRST_WAVE_PRICE в файле — archiveTypes содержит его', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue(undefined);
+    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
     const db = mockDb({ archiveAndLoad: archiveLoadFn });
     const rows = [
       { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
@@ -383,7 +383,7 @@ describe('loadPromocodes', () => {
   });
 
   it('А3: все три типа в файле — archiveTypes содержит оба fixed', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue(undefined);
+    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
     const db = mockDb({ archiveAndLoad: archiveLoadFn });
     const rows = [
       { code: 'P1', value: '20', type: DiscountType.PERCENTAGE, amount: 20 },
@@ -399,7 +399,7 @@ describe('loadPromocodes', () => {
   });
 
   it('А4: archive + load в одном batch — гарантируется сигнатурой archiveAndLoad', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue(undefined);
+    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
     const db = mockDb({ archiveAndLoad: archiveLoadFn });
     const rows = [{ code: 'F1', value: '800', type: DiscountType.FIRST_WAVE_PRICE, amount: 800 }];
     await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);

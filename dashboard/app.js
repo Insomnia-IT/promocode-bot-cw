@@ -57,6 +57,7 @@ function updateCards(summary, healthVal) {
     createCard('Всего выдано', fmtNumber(summary.totalClaims), 'blue') +
     createCard('Уникальных пользователей', fmtNumber(summary.uniqueUsers), 'green') +
     createCard('Осталось кодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
+    createCard('Архивировано', fmtNumber(summary.archived), 'purple') +
     createCard('Ошибки (24ч)', healthVal || '\u2014', 'red');
 
   typeCardsContainer.innerHTML = '';
