@@ -191,7 +191,7 @@ export class MetricsApi {
         AND blob4 = 'success'
         AND timestamp >= NOW() - ${interval}
         ${typeWhere}
-      GROUP BY uid
+      GROUP BY uid, username
       ORDER BY cnt DESC
       LIMIT ${Math.min(limit, 50)}
     `);
@@ -210,7 +210,7 @@ export class MetricsApi {
             AND blob4 = 'success'
             AND blob3 = '${tn}'
             AND timestamp >= NOW() - ${interval}
-          GROUP BY uid
+          GROUP BY uid, username
           ORDER BY cnt DESC
           LIMIT 5
         `)
@@ -220,22 +220,43 @@ export class MetricsApi {
     const byType: Record<string, { username: string; claims: number }[]> = {};
     for (let i = 0; i < typeNames.length; i++) {
       const tn = typeNames[i] as string;
-      byType[tn] = (byTypeResults[i] as Record<string, unknown>[]).map(
-        (r: Record<string, unknown>) => ({
-          username: String(r.username ?? r.uid ?? ''),
-          claims: Math.round(Number(r.cnt ?? 0)),
-        })
-      );
+      const typeMap = new Map<number, { username: string; claims: number }>();
+      for (const r of byTypeResults[i] as Record<string, unknown>[]) {
+        const id = Number(r.uid ?? 0);
+        const username = String(r.username ?? '');
+        const claims = Math.round(Number(r.cnt ?? 0));
+        const existing = typeMap.get(id);
+        if (existing) {
+          existing.claims += claims;
+          if (username && !existing.username) existing.username = username;
+        } else {
+          typeMap.set(id, { username: username || String(id), claims });
+        }
+      }
+      byType[tn] = Array.from(typeMap.values()).sort((a, b) => b.claims - a.claims);
     }
 
-    const top = (topRows as Record<string, unknown>[]).map(
-      (r: Record<string, unknown>, idx: number) => ({
-        user_id: Number(r.uid ?? 0),
-        username: String(r.username ?? r.uid ?? ''),
-        claims: Math.round(Number(r.cnt ?? 0)),
+    const uidMap = new Map<number, { username: string; claims: number }>();
+    for (const r of topRows as Record<string, unknown>[]) {
+      const id = Number(r.uid ?? 0);
+      const username = String(r.username ?? '');
+      const claims = Math.round(Number(r.cnt ?? 0));
+      const existing = uidMap.get(id);
+      if (existing) {
+        existing.claims += claims;
+        if (username && !existing.username) existing.username = username;
+      } else {
+        uidMap.set(id, { username: username || String(id), claims });
+      }
+    }
+    const top = Array.from(uidMap.entries())
+      .sort((a, b) => b[1].claims - a[1].claims)
+      .map(([uid, data], idx) => ({
+        user_id: uid,
+        username: data.username,
+        claims: data.claims,
         rank: idx + 1,
-      })
-    );
+      }));
 
     return this.json(200, { period, total_users: totalUsers, top, by_type: byType });
   }
