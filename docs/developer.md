@@ -117,10 +117,24 @@ npm run lint
    ```bash
    cp tests/fixtures/test-users.example.json tests/fixtures/test-users.json
    ```
-   Заполнить массив реальными username'ами (не @, без @):
+   Заполнить массив объектов:
    ```json
-   ["dmitriisamsonov", "artopiums", "darthgud"]
+   [
+     {"username": "dmitriisamsonov", "expectedRole": "org", "hardcodedGroups": []},
+     {"username": "artopiums", "expectedRole": "volunteer", "hardcodedGroups": []}
+   ]
    ```
+   Каждый объект содержит:
+   - `username` — Telegram-никнейм без @
+   - `expectedRole` — ожидаемая роль после прохождения всего pipeline (`org`, `hr`, `volunteer`, или `null` если пользователь не должен пройти аутентификацию)
+   - `hardcodedGroups` — массив ролей (`"org"`, `"hr"`, `"volunteer"`), в hardcoded-списках которых числится пользователь. Пустой массив если пользователь есть в API и не нуждается в hardcoded fallback.
+
+   Для тестирования HR через hardcoded fallback (пока API не возвращает UUID направлений):
+   ```json
+   {"username": "darthgud", "expectedRole": "hr", "hardcodedGroups": ["hr"]}
+   ```
+   Это проверит, что пользователь, которого API вернул как волонтёра, правильно определяется как HR через hardcoded-список.
+   
    Файл в `.gitignore` — имена не публикуются.
 
 2. **Установить переменные окружения** — логин и пароль для Agreemod API
@@ -128,15 +142,15 @@ npm run lint
    ```bash
    export $(grep -v '^#' .stage.vars | xargs) && npm test
    ```
-   Или в одну строку:
+   Или выборочно через `.stage.vars`:
    ```bash
-   AGREEMOD_LOGIN=insomnia AGREEMOD_PASSWORD='...' npm test
+   export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
    ```
 
 3. **Результат.** Если фикстура или креды отсутствуют — тесты пропускаются
    (7 файлов passed, 1 skipped). Если всё настроено — тесты бегут для всех
    пользователей из фикстуры: структурные проверки (7 тестов),
-   roleFromAgreemod для каждого пользователя (1 тест на пользователя),
+   authenticateUser pipeline для каждого пользователя (1 тест на пользователя),
    формат volunteer/organize (3 теста).
 
 ### Запуск только интеграционных
