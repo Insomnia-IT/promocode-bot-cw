@@ -22,11 +22,7 @@ const CHART_COLORS = [
   { border: '#79c0ff', bg: 'rgba(121, 192, 255, 0.15)' },
 ];
 
-const TYPE_ICONS = {
-  percentage: '\uD83D\uDCE6',
-  first_wave_price: '\uD83C\uDFAB',
-  minimal_price: '\uD83D\uDC8E',
-};
+const TICKET = '\uD83C\uDFAB';
 
 function fmtNumber(n) {
   return n.toLocaleString();
@@ -35,6 +31,12 @@ function fmtNumber(n) {
 function typeLabel(type, labels) {
   if (labels && labels[type]) return labels[type];
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function gaugeHtml(claimed, remaining) {
+  const total = claimed + remaining;
+  const pct = total > 0 ? (remaining / total) * 100 : 0;
+  return `<div class="gauge-bar"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtNumber(claimed)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
 }
 
 async function fetchJson(url) {
@@ -60,12 +62,10 @@ function updateCards(summary, healthVal) {
   typeCardsContainer.innerHTML = '';
   if (summary.availableTypes && summary.availableTypes.length > 0) {
     for (const type of summary.availableTypes) {
-      const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
       const label = typeLabel(type, summary.typeLabels);
       const claimed = summary.claimsByType[type] || 0;
       const remaining = summary.codesRemaining.byType[type] || 0;
-      const val = `${fmtNumber(claimed)} выдано / ${fmtNumber(remaining)} осталось`;
-      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${icon} ${label}</div><div class="value blue" style="font-size:18px;">${val}</div></div>`;
+      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${label}</div>${gaugeHtml(claimed, remaining)}</div>`;
     }
   }
 }
@@ -144,7 +144,13 @@ function renderTypeChart(data) {
   });
 }
 
-function renderTopUsers(response) {
+function getTopTypeCount(userId, topType, byType) {
+  if (!topType || !byType[topType]) return 0;
+  const entry = byType[topType].find((l) => l.userId === userId);
+  return entry ? entry.claims : 0;
+}
+
+function renderTopUsers(response, summary) {
   const tbody = document.getElementById('topUsersBody');
   tbody.innerHTML = '';
 
@@ -154,15 +160,23 @@ function renderTopUsers(response) {
     return;
   }
 
+  const labels = summary?.typeLabels;
+
   for (const u of response.top) {
     const tr = document.createElement('tr');
     const rankClass =
       u.rank === 1 ? 'gold' : u.rank === 2 ? 'silver' : u.rank === 3 ? 'bronze' : '';
+    let typeText = '\u2014';
+    if (u.topType) {
+      const name = typeLabel(u.topType, labels);
+      const count = getTopTypeCount(u.user_id, u.topType, response.by_type);
+      typeText = count > 0 ? `${name} (${count})` : name;
+    }
     tr.innerHTML = `
       <td class="rank ${rankClass}">${u.rank}</td>
       <td>@${u.username || u.user_id}</td>
       <td>${fmtNumber(u.claims)}</td>
-      <td>${u.topType ? typeLabel(u.topType, {}) : '\u2014'}</td>
+      <td>${typeText}</td>
     `;
     tbody.appendChild(tr);
   }
@@ -181,14 +195,13 @@ function renderByTypeLeaders(response, summary) {
 
   for (const type of types) {
     const leaders = response.by_type?.[type] || [];
-    const icon = TYPE_ICONS[type] || '\uD83C\uDFF7';
     const label = typeLabel(type, summary?.typeLabels);
-    let html = `<div class="type-box"><h4>${icon} ${label}</h4>`;
+    let html = `<div class="type-box"><h4>${TICKET} ${label}</h4>`;
     if (leaders.length === 0) {
       html += '<div class="leader" style="color:#484f58;">Нет данных</div>';
     } else {
       for (const l of leaders) {
-        html += `<div class="leader"><span class="name">@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} выдано</span></div>`;
+        html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} выдано</span></div>`;
       }
     }
     html += '</div>';
@@ -212,7 +225,7 @@ async function loadAll() {
     updateCards(summary, healthVal);
     renderClaimsChart(timeseries);
     renderTypeChart(timeseries);
-    renderTopUsers(users);
+    renderTopUsers(users, summary);
     renderByTypeLeaders(users, summary);
   } catch (e) {
     errorEl.textContent = `Ошибка: ${e.message}`;
