@@ -561,6 +561,27 @@ describe('buildMetricsText', () => {
     expect(db.getTopClaimers).toHaveBeenCalledWith(3, DiscountType.MINIMAL_PRICE);
   });
 
+  it('экранирует underscore в username лидеров', async () => {
+    const { buildMetricsText } = await import('../../src/logic');
+    const db = mockDb({
+      getClaimsLastHours: vi.fn().mockResolvedValue(10),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
+      getTopClaimers: vi
+        .fn()
+        .mockResolvedValueOnce([
+          { username: 'some_user', user_id: 1, claims: 3 },
+          { username: 'another_one', user_id: 2, claims: 1 },
+        ])
+        .mockResolvedValueOnce([{ username: 'some_user', user_id: 1, claims: 3 }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]),
+      getSummaryStats: vi.fn().mockResolvedValue([]),
+    });
+    const text = await buildMetricsText(db);
+    expect(text).toContain('some\\_user');
+    expect(text).toContain('another\\_one');
+  });
+
   it('показывает прочерк для типа без лидеров', async () => {
     const { buildMetricsText } = await import('../../src/logic');
     const db = mockDb({
