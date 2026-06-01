@@ -56,6 +56,20 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
  * Определяет роль пользователя из hardcoded-списков.
  * Приоритет: org > hr > volunteer.
  */
+/**
+ * Возвращает отображаемую метку роли для имени пользователя.
+ */
+export function roleLabel(role: Role): string {
+  switch (role) {
+    case 'org':
+      return '[организатор]';
+    case 'hr':
+      return '[HR]';
+    case 'volunteer':
+      return '[волонтёр]';
+  }
+}
+
 export function roleFromHardcoded(
   nickname: string,
   orgList: string[],
@@ -122,7 +136,7 @@ export async function authenticateUser(
             person: {
               userId,
               username,
-              name: contact.name || fullName || username,
+              name: `${roleLabel(finalRole)} ${contact.name || fullName || username}`,
               role: finalRole,
             },
           };
@@ -155,7 +169,7 @@ export async function authenticateUser(
       person: {
         userId,
         username,
-        name: fullName || username,
+        name: `${roleLabel(hardcodedRole)} ${fullName || username}`,
         role: hardcodedRole,
       },
     };

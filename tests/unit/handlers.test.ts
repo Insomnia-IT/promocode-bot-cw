@@ -201,7 +201,7 @@ describe('auth middleware', () => {
     const ctx = makeCtx();
     // Auth middleware — второй use (индекс 1), пропускаем антиспам (0)
     await middlewares[1]?.fn(ctx, next);
-    expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', 'Test User');
+    expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', '[волонтёр] Test User');
     expect(db.logActivity).toHaveBeenCalled();
     expect(next).toHaveBeenCalled();
   });
