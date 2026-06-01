@@ -100,6 +100,12 @@ describe('canClaim', () => {
     const result = await canClaim(p, DiscountType.PERCENTAGE, cfg, db);
     expect(result).toBe(true);
   });
+
+  it('выбрасывает ошибку при DiscountType.ARCHIVED (не обрабатывается)', async () => {
+    await expect(canClaim(person, DiscountType.ARCHIVED, cfg, db)).rejects.toThrow(
+      'неожиданный тип'
+    );
+  });
 });
 
 // ============================================================================

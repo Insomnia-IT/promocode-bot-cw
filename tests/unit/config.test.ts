@@ -55,4 +55,16 @@ describe('loadConfig', () => {
     const env = { ...baseEnv, ADMINS: '' };
     expect(() => loadConfig(env, appConfig, hardcodedLists)).toThrow('ADMINS');
   });
+
+  it('устанавливает пустые дефолты для опциональных полей', () => {
+    const env: Record<string, string> = { BOT_TOKEN: 'token', ADMINS: '@admin' };
+    const config = loadConfig(env, appConfig, hardcodedLists);
+    expect(config.webhookSecret).toBe('');
+    expect(config.agreemodUrl).toBe('');
+    expect(config.agreemodLogin).toBe('');
+    expect(config.agreemodPassword).toBe('');
+    expect(config.orgList).toEqual([]);
+    expect(config.hrList).toEqual([]);
+    expect(config.volunteerList).toEqual([]);
+  });
 });

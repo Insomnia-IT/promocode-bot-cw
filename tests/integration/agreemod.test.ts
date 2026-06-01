@@ -3,7 +3,7 @@
  *
  * Три группы:
  *   1. Структурные — проверяют контракт ответа (работают с любым пользователем)
- *   2. Пер-юзер — проверяют roleFromAgreemod для всех тестовых пользователей
+ *   2. Per-user — проверяют authenticateUser pipeline для всех тестовых пользователей
  *   3. Формат vol/organize — проверяют что entries — строки (любого формата)
  *
  * Запуск:
@@ -11,19 +11,23 @@
  *
  * Для запуска нужны:
  *   - AGREEMOD_LOGIN / AGREEMOD_PASSWORD — env vars
- *   - tests/fixtures/test-users.json — файл с именами пользователей (см. example)
+ *   - tests/fixtures/test-users.json — файл с пользователями (см. example)
+ *
+ * Фикстура: массив объектов
+ *   {"username": "...", "expectedRole": "org|hr|volunteer|null", "hardcodedGroups": ["org"|"hr"|"volunteer"]}
  *
  * Если одно из условий не выполнено — тесты пропускаются.
  *
  * @vitest-environment node
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AgreemodClient } from '../../src/agreemod';
-import { roleFromAgreemod } from '../../src/logic';
+import type { AppConfig } from '../../src/config';
 import type { AgreemodContact } from '../../src/types';
+import { authenticateUser } from '../../src/logic';
 
 // ─── Config ───
 
@@ -37,7 +41,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const FIXTURE_PATH = resolve(__dirname, '..', 'fixtures', 'test-users.json');
 
-let TEST_USERS: string[] = [];
+interface TestUserFixture {
+  username: string;
+  expectedRole: 'org' | 'hr' | 'volunteer' | null;
+  hardcodedGroups: ('org' | 'hr' | 'volunteer')[];
+}
+
+let TEST_USERS: TestUserFixture[] = [];
 if (existsSync(FIXTURE_PATH)) {
   try {
     const raw = readFileSync(FIXTURE_PATH, 'utf-8');
@@ -56,13 +66,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const HR_DIRECTION_UUID = '5597c445-8212-4852-a73a-237fe0afb812';
 
-function makeConfig() {
+function makeConfig(user: TestUserFixture): AppConfig {
   return {
     botToken: '',
     webhookSecret: '',
     admins: [],
     requestLimitSeconds: 0.1,
-    agreemodUrl: '',
+    agreemodUrl: AGREEMOD_URL,
     agreemodLogin: '',
     agreemodPassword: '',
     hrDirectionUuid: HR_DIRECTION_UUID,
@@ -72,81 +82,82 @@ function makeConfig() {
       volunteer: { total: 5, percentage: 3, first_wave_price: 0, minimal_price: 0 },
     },
     discountButtons: { percentage: '20%', first_wave_price: 'FP', minimal_price: 'MP' },
-    orgList: [],
-    hrList: [],
-    volunteerList: [],
+    orgList: user.hardcodedGroups.includes('org') ? [user.username] : [],
+    hrList: user.hardcodedGroups.includes('hr') ? [user.username] : [],
+    volunteerList: user.hardcodedGroups.includes('volunteer') ? [user.username] : [],
   };
-}
-
-async function fetchContact(client: AgreemodClient, username: string): Promise<AgreemodContact> {
-  const result = await client.getPerson(username);
-  expect(result, `Пользователь ${username} не найден через API`).not.toBeNull();
-  return result as NonNullable<typeof result>;
 }
 
 // ─── Тесты ───
 
 describe.skipIf(!shouldRun)('Agreemod API — интеграционные тесты', () => {
   const client = new AgreemodClient(AGREEMOD_URL, AGREEMOD_LOGIN, AGREEMOD_PASSWORD);
+  const firstUser = TEST_USERS[0];
 
   // ─── Группа 1: Структура ответа (всегда pass) ───
 
   describe('Группа 1: Структура ответа', () => {
-    const testUser = TEST_USERS[0];
-
     it('И1: возвращает null при запросе несуществующего пользователя', async () => {
       const result = await client.getPerson('nonexistent_user_12345_xyz');
       expect(result).toBeNull();
     }, 15000);
 
     it('И2: возвращает объект для известного пользователя', async () => {
-      const result = await fetchContact(client, testUser);
-      expect(result.nickname).toBeDefined();
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(result?.nickname).toBeDefined();
     }, 15000);
 
     it('И3: uuid — валидный UUID', async () => {
-      const result = await fetchContact(client, testUser);
-      expect(UUID_RE.test(result.uuid)).toBe(true);
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(UUID_RE.test((result as AgreemodContact).uuid)).toBe(true);
     }, 15000);
 
     it('И4: volunteer — массив', async () => {
-      const result = await fetchContact(client, testUser);
-      expect(Array.isArray(result.volunteer)).toBe(true);
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(Array.isArray((result as AgreemodContact).volunteer)).toBe(true);
     }, 15000);
 
     it('И5: organize — массив', async () => {
-      const result = await fetchContact(client, testUser);
-      expect(Array.isArray(result.organize)).toBe(true);
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(Array.isArray((result as AgreemodContact).organize)).toBe(true);
     }, 15000);
 
     it('И6: email, telegram, phone_number — строка или null', async () => {
-      const result = await fetchContact(client, testUser);
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
       for (const field of ['email', 'telegram', 'phone_number'] as const) {
-        const val = result[field];
+        const val = (result as AgreemodContact)[field];
         expect(val === null || typeof val === 'string').toBe(true);
       }
     }, 15000);
 
     it('И7: role — одно из допустимых значений', async () => {
-      const result = await fetchContact(client, testUser);
-      expect(['организатор', 'волонтёр', null]).toContain(result.role);
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(['организатор', 'волонтёр', null]).toContain((result as AgreemodContact).role);
     }, 15000);
   });
 
-  // ─── Группа 2: Пер-юзер проверка roleFromAgreemod ───
+  // ─── Группа 2: Per-user authenticateUser pipeline ───
 
-  describe('Группа 2: roleFromAgreemod для всех пользователей', () => {
-    for (const username of TEST_USERS) {
-      it(`${username}: roleFromAgreemod маппинг корректен`, async () => {
-        const result = await fetchContact(client, username);
-        const role = roleFromAgreemod(result, makeConfig());
+  describe('Группа 2: authenticateUser pipeline для всех пользователей', () => {
+    for (const user of TEST_USERS) {
+      it(`${user.username}: authenticateUser → ${user.expectedRole}`, async () => {
+        const config = makeConfig(user);
+        const result = await authenticateUser(user.username, 'Full Name', 1, config, client);
 
-        if (result.role === 'организатор') {
-          expect(role).toBe('org');
-        } else if (result.role === 'волонтёр') {
-          expect(['volunteer', 'hr']).toContain(role);
+        if (user.expectedRole === null) {
+          expect(result.person).toBeNull();
+          expect(result.errorText).toBeDefined();
         } else {
-          expect(role).toBeNull();
+          expect(result.person).not.toBeNull();
+          expect((result.person as NonNullable<typeof result.person>).role).toBe(
+            user.expectedRole
+          );
         }
       }, 15000);
     }
@@ -155,27 +166,28 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
   // ─── Группа 3: Формат volunteer/organize ───
 
   describe('Группа 3: volunteer/organize entries — строки (любой формат)', () => {
-    const testUser = TEST_USERS[0];
-
     it('volunteer содержит строки', async () => {
-      const result = await fetchContact(client, testUser);
-      for (const entry of result.volunteer) {
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      for (const entry of (result as AgreemodContact).volunteer) {
         expect(typeof entry).toBe('string');
         expect(entry.length).toBeGreaterThan(0);
       }
     }, 15000);
 
     it('organize содержит строки', async () => {
-      const result = await fetchContact(client, testUser);
-      for (const entry of result.organize) {
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      for (const entry of (result as AgreemodContact).organize) {
         expect(typeof entry).toBe('string');
         expect(entry.length).toBeGreaterThan(0);
       }
     }, 15000);
 
-    it('⏳ canary: если vol/org стали UUID — обнови код и тесты', async () => {
-      const result = await fetchContact(client, testUser);
-      const allEntries = [...result.volunteer, ...result.organize];
+    it('canary: если vol/org стали UUID — обнови код и тесты', async () => {
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      const allEntries = [...(result as AgreemodContact).volunteer, ...(result as AgreemodContact).organize];
       const someAreUuid = allEntries.length > 0 && allEntries.every((e) => UUID_RE.test(e));
 
       if (someAreUuid) {

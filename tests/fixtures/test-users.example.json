@@ -1,4 +1,12 @@
 [
-  "user1",
-  "user2"
+  {
+    "username": "user1",
+    "expectedRole": "org",
+    "hardcodedGroups": []
+  },
+  {
+    "username": "user2",
+    "expectedRole": "volunteer",
+    "hardcodedGroups": []
+  }
 ]
