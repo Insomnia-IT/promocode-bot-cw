@@ -35,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(5);
+      expect(d1.exec).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -125,19 +125,4 @@ describe('Database', () => {
     });
   });
 
-  describe('upload_state CRUD', () => {
-    it('setUploadState → getUploadState → deleteUploadState', async () => {
-      const d1 = mockD1Database();
-      const mockState = { user_id: 123, step: 'choose_type', codes: '[]', mime: 'xlsx', type_id: null, created_dt: 'now' };
-      d1.prepare().first = vi.fn().mockResolvedValue(mockState);
-      const db = createDb(d1);
-
-      await db.setUploadState(123, { step: 'choose_type', codes: '[]', mime: 'xlsx', type_id: null });
-
-      const state = await db.getUploadState(123);
-      expect(state?.step).toBe('choose_type');
-
-      await db.deleteUploadState(123);
-    });
-  });
 });

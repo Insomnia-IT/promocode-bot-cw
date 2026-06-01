@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { DiscountRow, SummaryStatRow, UploadState, UserStatRow } from './types';
+import type { DiscountRow, SummaryStatRow, UserStatRow } from './types';
 
 /**
  * Все запросы к базе данных D1.
@@ -14,7 +14,6 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type TEXT NOT NULL, created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
   `CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS log_user_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL REFERENCES "user"(user_id), message TEXT NOT NULL, dt TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS upload_state (user_id BIGINT PRIMARY KEY, step TEXT NOT NULL, codes TEXT NOT NULL, mime TEXT NOT NULL, type_id TEXT, created_dt TEXT NOT NULL)`,
 ];
 
 /** Оборачивает все операции с D1. */
@@ -238,46 +237,4 @@ export class Database {
     return result.results ?? [];
   }
 
-  // ─── Диалог загрузки (upload_state) ───
-
-  /**
-   * Сохраняет или обновляет состояние диалога загрузки.
-   */
-  async setUploadState(
-    userId: number,
-    state: { step: string; codes: string; mime: string; type_id: string | null }
-  ): Promise<void> {
-    const now = new Date().toISOString();
-    await this.db
-      .prepare(
-        `INSERT INTO upload_state (user_id, step, codes, mime, type_id, created_dt)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(user_id) DO UPDATE SET
-           step = ?2, codes = ?3, mime = ?4, type_id = ?5`
-      )
-      .bind(userId, state.step, state.codes, state.mime, state.type_id, now)
-      .run();
-  }
-
-  /**
-   * Получает состояние диалога загрузки.
-   */
-  async getUploadState(userId: number): Promise<UploadState | null> {
-    const result = await this.db
-      .prepare(`SELECT * FROM upload_state WHERE user_id = ?1`)
-      .bind(userId)
-      .first<UploadState>();
-
-    return result ?? null;
-  }
-
-  /**
-   * Удаляет состояние диалога загрузки.
-   */
-  async deleteUploadState(userId: number): Promise<void> {
-    await this.db
-      .prepare(`DELETE FROM upload_state WHERE user_id = ?1`)
-      .bind(userId)
-      .run();
-  }
 }

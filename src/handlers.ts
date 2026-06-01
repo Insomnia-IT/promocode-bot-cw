@@ -1,6 +1,6 @@
 import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import type { AgreemodClient } from './agreemod';
-import type { AppConfig } from './config';
+import type { AppConfig, DiscountTypeConfig } from './config';
 import type { Database } from './db';
 import {
   authenticateUser,
@@ -33,6 +33,28 @@ const lastRequestTime = new Map<number, number>();
 
 /** In-memory Set известных user_id — upsertUser только при первом запросе */
 const knownUsers = new Set<number>();
+
+/**
+ * Определяет тип скидки из caption или имени файла.
+ * Первое слово caption (или фрагмент filename) → поиск по buttonText.
+ */
+function extractType(
+  caption: string | undefined,
+  fileName: string | undefined,
+  discountTypes: DiscountTypeConfig[]
+): string | null {
+  const firstWord = ((caption || '').split(/\s+/)[0] ?? '').toLowerCase();
+  for (const dt of discountTypes) {
+    if (dt.buttonText.toLowerCase() === firstWord) return dt.id;
+  }
+
+  const fname = (fileName || '').toLowerCase();
+  for (const dt of discountTypes) {
+    if (fname.includes(dt.buttonText.toLowerCase())) return dt.id;
+  }
+
+  return null;
+}
 
 /** Проверяет MIME-тип и возвращает 'csv' | 'xlsx' или null */
 function detectUploadMime(
@@ -179,9 +201,8 @@ export function registerHandlers(
     await ctx.reply(TEXTS.codeIssued(code));
   });
 
-  // ─── Диалог загрузки (трёхшаговый) ───
+  // ─── Stateless upload: админ загружает файл, тип определяется из caption/filename ───
 
-  // Шаг 1: Админ отправляет файл
   bot.on(':file', async (ctx, next) => {
     const person = getPerson(ctx);
     if (!person?.username || !config.admins.includes(person.username)) return next();
@@ -193,18 +214,6 @@ export function registerHandlers(
     if (!mime) return next();
 
     try {
-      // Проверить незавершённую загрузку
-      const existing = await db.getUploadState(person.userId);
-      if (existing) {
-        const keyboard = new InlineKeyboard()
-          .text('Продолжить', 'upload_resume')
-          .row()
-          .text('Отменить и начать новую', 'upload_cancel');
-        await ctx.reply(TEXTS.uploadExisting(existing.created_dt), { reply_markup: keyboard });
-        return;
-      }
-
-      // Скачать файл
       const file = await ctx.api.getFile(doc.file_id);
       if (!file.file_path) {
         await ctx.reply(TEXTS.fileError('Не удалось получить путь файла'));
@@ -222,165 +231,40 @@ export function registerHandlers(
 
       const parseResult = await parseTicketscloud(buffer as ArrayBuffer, mime, config.maxUploadCodes);
 
-      // Сохранить в upload_state
-      await db.setUploadState(person.userId, {
-        step: 'choose_type',
-        codes: JSON.stringify(parseResult.rows),
-        mime,
-        type_id: null,
-      });
-
-      // Кнопки выбора типа (те же что в /claim)
-      const available = getAvailableDiscountTypes(person, config);
-      const keyboard = new InlineKeyboard();
-      for (const dt of available) {
-        keyboard.text(dt.buttonText, `upload_type:${dt.id}`).row();
+      const caption = ctx.message?.caption;
+      const typeId = extractType(caption, doc.file_name, config.discountTypes);
+      if (!typeId) {
+        const types = config.discountTypes.map((t) => t.buttonText).join(', ');
+        await ctx.reply(TEXTS.uploadMissingType(types));
+        return;
       }
 
-      await ctx.reply(TEXTS.uploadChooseType(parseResult.rows.length), { reply_markup: keyboard });
+      const typeConfig = config.discountTypes.find((t) => t.id === typeId);
+      if (!typeConfig) {
+        await ctx.reply(TEXTS.unknownDiscountType);
+        return;
+      }
+
+      let archivedCount = 0;
+      if (typeConfig.category === 'fixed') {
+        const stats = await db.getTypeStats(config.discountTypes.map((t) => t.id));
+        const existing = stats.find((s) => s.type_id === typeId);
+        if (existing && existing.free > 0) {
+          await db.archiveUnusedCodes(typeId);
+          archivedCount = existing.free;
+        }
+      }
+
+      await db.loadPromocodes(parseResult.rows, person.userId, typeId);
+
+      const resultMsg = archivedCount > 0
+        ? `Загружено: ${parseResult.rows.length}. Архивировано: ${archivedCount}.`
+        : `Загружено: ${parseResult.rows.length}.`;
+
+      await ctx.reply(resultMsg);
     } catch (e) {
       await ctx.reply(TEXTS.fileError(e instanceof Error ? e.message : String(e)));
     }
-  });
-
-  // Обработчики callback'ов диалога загрузки
-  bot.callbackQuery(/^upload_resume$/, async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    await ctx.answerCallbackQuery();
-
-    const state = await db.getUploadState(person.userId);
-    if (!state) {
-      await ctx.editMessageText('Загрузка не найдена.');
-      return;
-    }
-
-    const available = getAvailableDiscountTypes(person, config);
-    const keyboard = new InlineKeyboard();
-    for (const dt of available) {
-      keyboard.text(dt.buttonText, `upload_type:${dt.id}`).row();
-    }
-
-    const codes = JSON.parse(state.codes) as { code: string; amount: number }[];
-    await ctx.editMessageText(TEXTS.uploadChooseType(codes.length), { reply_markup: keyboard });
-  });
-
-  bot.callbackQuery(/^upload_cancel$/, async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    await ctx.answerCallbackQuery();
-
-    await db.deleteUploadState(person.userId);
-    await ctx.editMessageText(TEXTS.uploadCancelled);
-  });
-
-  // Шаг 2: Выбор типа (callback)
-  bot.callbackQuery(/^upload_type:(.+)$/, async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    await ctx.answerCallbackQuery();
-
-    const typeId = ctx.match[1] as string;
-    const state = await db.getUploadState(person.userId);
-    if (!state || state.step !== 'choose_type') {
-      await ctx.editMessageText(TEXTS.staleCallback);
-      return;
-    }
-
-    const typeConfig = config.discountTypes.find((t) => t.id === typeId);
-    if (!typeConfig) {
-      await ctx.editMessageText(TEXTS.unknownDiscountType);
-      return;
-    }
-
-    // Обновить состояние
-    await db.setUploadState(person.userId, {
-      ...state,
-      step: 'confirm_execute',
-      type_id: typeId,
-    });
-
-    // Статистика по всем типам
-    const typeIds = config.discountTypes.map((t) => t.id);
-    const stats = await db.getTypeStats(typeIds);
-    const table = formatStatsTable(
-      stats.map((s) => ({
-        type_id: s.type_id,
-        buttonText: config.discountTypes.find((t) => t.id === s.type_id)?.buttonText ?? s.type_id,
-        total: s.total,
-        free: s.free,
-        used: s.used,
-      }))
-    );
-
-    // Количество неиспользованных кодов выбранного типа
-    const selectedStats = stats.find((s) => s.type_id === typeId);
-    const unusedCount = selectedStats?.free ?? 0;
-
-    // Сводка
-    const codes = JSON.parse(state.codes) as { code: string; amount: number }[];
-    const needsArchive = typeConfig.category === 'fixed' && unusedCount > 0;
-
-    const keyboard = new InlineKeyboard()
-      .text('Подтвердить', 'upload_confirm:yes')
-      .text('Отмена', 'upload_confirm:no');
-
-    const summaryLines = [
-      table,
-      '',
-      TEXTS.uploadConfirm(
-        typeConfig.buttonText,
-        codes.length,
-        needsArchive ? unusedCount : 0
-      ),
-    ];
-
-    await ctx.editMessageText(summaryLines.join('\n'), {
-      reply_markup: keyboard,
-      parse_mode: 'MarkdownV2',
-    });
-  });
-
-  // Шаг 3: Подтверждение (callback)
-  bot.callbackQuery(/^upload_confirm:(yes|no)$/, async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    await ctx.answerCallbackQuery();
-
-    const state = await db.getUploadState(person.userId);
-    if (!state || state.step !== 'confirm_execute' || !state.type_id) {
-      await ctx.editMessageText(TEXTS.staleCallback);
-      return;
-    }
-
-    if (ctx.match[1] === 'no') {
-      await db.deleteUploadState(person.userId);
-      await ctx.editMessageText(TEXTS.uploadCancelled);
-      return;
-    }
-
-    const codes = JSON.parse(state.codes) as { code: string; amount: number }[];
-    const typedCodes = codes.map((c) => ({ code: c.code, amount: c.amount }));
-
-    const typeConfig = config.discountTypes.find((t) => t.id === state.type_id);
-    let archivedCount = 0;
-
-    if (typeConfig?.category === 'fixed') {
-      const typeIds = config.discountTypes.map((t) => t.id);
-      const stats = await db.getTypeStats(typeIds);
-      const selectedStats = stats.find((s) => s.type_id === state.type_id);
-      if (selectedStats && selectedStats.free > 0) {
-        await db.archiveUnusedCodes(state.type_id);
-        archivedCount = selectedStats.free;
-      }
-    }
-
-    await db.loadPromocodes(typedCodes, person.userId, state.type_id);
-    await db.deleteUploadState(person.userId);
-
-    await ctx.editMessageText(
-      TEXTS.uploadComplete(typedCodes.length, archivedCount)
-    );
   });
 
   // ─── /archive — только админы ───
@@ -393,6 +277,31 @@ export function registerHandlers(
       return;
     }
 
+    const match = ctx.match?.trim();
+    if (match) {
+      const typeConfig = config.discountTypes.find(
+        (t) => t.id === match || t.buttonText.toLowerCase() === match.toLowerCase()
+      );
+      if (!typeConfig) {
+        const types = config.discountTypes.map((t) => `  • /archive ${t.id} — ${t.buttonText}`).join('\n');
+        await ctx.reply(`Неизвестный тип. Доступные:\n${types}`);
+        return;
+      }
+
+      const stats = await db.getTypeStats([typeConfig.id]);
+      const selected = stats.find((s) => s.type_id === typeConfig.id);
+      const unusedCount = selected?.free ?? 0;
+
+      if (unusedCount === 0) {
+        await ctx.reply(`Нет неиспользованных кодов типа "${typeConfig.buttonText}".`);
+        return;
+      }
+
+      await db.archiveUnusedCodes(typeConfig.id);
+      await ctx.reply(TEXTS.archiveComplete(typeConfig.buttonText, unusedCount));
+      return;
+    }
+
     const typeIds = config.discountTypes.map((t) => t.id);
     const stats = await db.getTypeStats(typeIds);
     const table = formatStatsTable(
@@ -406,18 +315,15 @@ export function registerHandlers(
     );
 
     const keyboard = new InlineKeyboard();
-    for (const type of config.discountTypes) {
+    for (const type of config.discountTypes.filter((t) => t.category === 'fixed')) {
       keyboard.text(type.buttonText, `archive_type:${type.id}`).row();
     }
-    keyboard.text('Отмена', 'archive_cancel');
 
-    await ctx.reply(`${table}\n\nВыберите тип для архивации:`, {
+    await ctx.reply(`${table}\n\nВыберите тип для архивации (или /archive <id>):`, {
       reply_markup: keyboard,
       parse_mode: 'MarkdownV2',
     });
   });
-
-  // --- /archive — callback'и ---
 
   bot.callbackQuery(/^archive_type:(.+)$/, async (ctx) => {
     const person = getPerson(ctx);
@@ -430,57 +336,18 @@ export function registerHandlers(
       await ctx.editMessageText(TEXTS.unknownDiscountType);
       return;
     }
-    
-    const typeIds = config.discountTypes.map((t) => t.id);
-    const stats = await db.getTypeStats(typeIds);
+
+    const stats = await db.getTypeStats([typeId]);
     const selected = stats.find((s) => s.type_id === typeId);
     const unusedCount = selected?.free ?? 0;
 
     if (unusedCount === 0) {
-      await ctx.editMessageText(
-        `Нет неиспользованных кодов типа "${typeConfig.buttonText}".`
-      );
+      await ctx.editMessageText(`Нет неиспользованных кодов типа "${typeConfig.buttonText}".`);
       return;
     }
 
-    const keyboard = new InlineKeyboard()
-      .text('Да, архивировать', `archive_exec:${typeId}`)
-      .text('Отмена', 'archive_cancel');
-
-    await ctx.editMessageText(
-      `${TEXTS.archiveConfirm(typeConfig.buttonText, unusedCount)}`,
-      { reply_markup: keyboard }
-    );
-  });
-
-  bot.callbackQuery('archive_cancel', async (ctx) => {
-    await ctx.answerCallbackQuery();
-    await ctx.editMessageText('Архивация отменена.');
-  });
-
-  bot.callbackQuery(/^archive_exec:(.+)$/, async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    await ctx.answerCallbackQuery();
-
-    const typeId = ctx.match[1] as string;
-    const typeConfig = config.discountTypes.find((t) => t.id === typeId);
-
-    const typeIds = config.discountTypes.map((t) => t.id);
-    const stats = await db.getTypeStats(typeIds);
-    const selected = stats.find((s) => s.type_id === typeId);
-    const unusedCount = selected?.free ?? 0;
-
-    if (unusedCount > 0) {
-      await db.archiveUnusedCodes(typeId);
-    }
-
-    await ctx.editMessageText(
-      TEXTS.archiveComplete(
-        typeConfig?.buttonText ?? typeId,
-        unusedCount
-      )
-    );
+    await db.archiveUnusedCodes(typeId);
+    await ctx.editMessageText(TEXTS.archiveComplete(typeConfig.buttonText, unusedCount));
   });
 
   // --- /stat — только админы ---

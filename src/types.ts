@@ -54,23 +54,6 @@ export interface SummaryStatRow {
 }
 
 /**
- * Запись в таблице upload_state (диалог загрузки).
- */
-export interface UploadState {
-  user_id: number;
-  /** Текущий шаг диалога */
-  step: 'choose_type' | 'confirm_execute';
-  /** JSON-строка с массивом [{code, amount}, ...] */
-  codes: string;
-  /** MIME-тип загруженного файла */
-  mime: string;
-  /** Выбранный тип скидки (null на шаге choose_type) */
-  type_id: string | null;
-  /** Timestamp создания */
-  created_dt: string;
-}
-
-/**
  * Ответ Agreemod API (контракт /contacts/search).
  *
  * Поля volunteer и organize — массивы строк.
