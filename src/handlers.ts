@@ -224,7 +224,8 @@ export function registerHandlers(
   bot.command('help', async (ctx) => {
     const person = getPerson(ctx);
     if (!person) return;
-    await ctx.reply(TEXTS.help(person.name));
+    const isAdmin = config.admins.includes(person.username.toLowerCase());
+    await ctx.reply(TEXTS.help(person.name, isAdmin));
   });
 
   // --- /claim ---

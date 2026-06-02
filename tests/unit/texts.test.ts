@@ -10,10 +10,20 @@ describe('texts', () => {
     expect(TEXTS.start('Alice')).toContain('Alice');
   });
 
-  it('help содержит инструкцию', () => {
-    const text = TEXTS.help('Bob');
+  it('help содержит инструкцию для обычного пользователя', () => {
+    const text = TEXTS.help('Bob', false);
     expect(text).toContain('Bob');
     expect(text).toContain('/claim');
+    expect(text).not.toContain('/stat');
+  });
+
+  it('help для админа показывает админские команды', () => {
+    const text = TEXTS.help('Bob', true);
+    expect(text).toContain('/stat');
+    expect(text).toContain('/metrics');
+    expect(text).toContain('/archive');
+    expect(text).toContain('XLSX');
+    expect(text).toContain('CSV');
   });
 
   it('pendingTypeSelection с категорией percentage', () => {

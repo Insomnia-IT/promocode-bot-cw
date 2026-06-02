@@ -446,7 +446,7 @@ describe('/start', () => {
 // /help
 // ------------------------------------------------------------------
 describe('/help', () => {
-  it('отвечает инструкцией', async () => {
+  it('отвечает инструкцией для обычного пользователя', async () => {
     setup();
     const ctx = makeCtx();
     (ctx as unknown as { person: unknown }).person = {
@@ -456,7 +456,20 @@ describe('/help', () => {
       role: 'volunteer',
     };
     await findMw('command', 'help')?.fn(ctx);
-    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.help('Test'));
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.help('Test', false));
+  });
+
+  it('админу показывает админские команды', async () => {
+    setup({ admins: ['admin'] });
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    await findMw('command', 'help')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.help('Admin', true));
   });
 });
 
