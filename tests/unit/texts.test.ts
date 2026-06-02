@@ -40,7 +40,9 @@ describe('texts', () => {
 
   it('pendingTypeSelection с null rawValue', () => {
     const text = TEXTS.pendingTypeSelection(3, null, null);
-    expect(text).toBe('Загружено 3 промокодов.\n\nВыберите тип скидки, чтобы завершить загрузку, или нажмите «Отмена»:');
+    expect(text).toBe(
+      'Загружено 3 промокодов.\n\nВыберите тип скидки, чтобы завершить загрузку, или нажмите «Отмена»:'
+    );
   });
 
   it('pendingBlocked содержит количество', () => {
