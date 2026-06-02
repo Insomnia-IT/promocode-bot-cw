@@ -56,7 +56,7 @@
 
 Настраиваются в `app.config.ts` (секция `limits`):
 
-| Роль | percentage | first_wave_price | minimal_price |
+| Роль | percent20 | first_wave_price | minimal_price |
 |------|-----------|-----------------|---------------|
 | `org` | безлимит | безлимит | безлимит |
 | `hr` | безлимит | нет доступа | нет доступа |
@@ -91,19 +91,19 @@
 
 1. **Детализация по пользователям** — username / user_id / кол-во полученных кодов / тип:
    ```
-   username          | user_id        | claim_count | code_type
-   ------------------|----------------|-------------|------------------
-   alice             | 12345          | 5           | PERCENTAGE
-   bob               | 67890          | 3           | PERCENTAGE
+    username          | user_id        | claim_count | code_type
+    ------------------|----------------|-------------|------------------
+    alice             | 12345          | 5           | percent20
+    bob               | 67890          | 3           | percent20
    ```
    Пагинация по 20 строк. Если не помещается в одно сообщение — разбивается на несколько.
 
 2. **Сводка использовано / свободно** по каждому типу (включая ARCHIVED):
    ```
-   code_type         | claim_count | free_left
-   PERCENTAGE        | 10          | 50
-   FIRST_WAVE_PRICE  | 5           | 15
-   ARCHIVED          | 0           | 30
+    code_type         | claim_count | free_left
+    percent20         | 10          | 50
+    first_wave_price  | 5           | 15
+    archived          | 0           | 30
    ```
 
 3. **Топ-7 лидеров** по каждому типу:
@@ -128,10 +128,10 @@ Archived codes:  30
   @bob: 3
   @charlie: 2
 
-🏆 By Type
-  percentage:      @alice 5, @bob 3
-  first_wave:     @dave 2
-  minimal_price:  —
+  🏆 By Type
+    percent20:      @alice 5, @bob 3
+    first_wave:     @dave 2
+    minimal_price:  —
 ━━━━━━━━━━━━━━━━━━━
 Use /stat for detailed breakdown
 ```
@@ -160,7 +160,7 @@ HSODAHOAH,500,minimal_price
 
 Три колонки: `code` | `value` | `type` (первая строка — заголовок или пустая).
 
-Допустимые значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
+Допустимые значения `type`: `percent20`, `first_wave_price`, `minimal_price` (id из `config.discountTypes`).
 
 #### Обработка значений
 
@@ -173,8 +173,8 @@ HSODAHOAH,500,minimal_price
 
 - Если в файле есть промокоды типа `first_wave_price` — все неиспользованные коды этого типа архивируются **до** загрузки новых
 - Если в файле есть `minimal_price` — то же самое для этого типа
-- `percentage` **никогда** не архивируется — процентные скидки можно дозагружать без потери ранее загруженных
-- Архивные коды остаются в базе (помечены как `ARCHIVED`), не удаляются
+- `'percentage'`-категория **никогда** не архивируется — процентные скидки можно дозагружать без потери ранее загруженных
+- Архивные коды остаются в базе (помечены как `'archived'`), не удаляются
 
 #### Дубликаты
 
@@ -256,23 +256,23 @@ URL Worker задаётся через переменную окружения `
 ```bash
 # Сколько промокодов каждого типа
 npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT ct.title, COUNT(*) FROM code c JOIN code_type ct ON ct.id = c.type GROUP BY c.type"
+  --command "SELECT c.type, COUNT(*) FROM code c GROUP BY c.type"
 
 # Свободные промокоды
 npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT code, amount, ct.title FROM code c JOIN code_type ct ON ct.id = c.type WHERE used_dt IS NULL AND c.type != -1"
+  --command "SELECT code, amount, c.type FROM code c WHERE used_dt IS NULL AND c.type != 'archived'"
 
 # Детализация по пользователям
 npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT u.username, u.user_id, COUNT(lcu.id) as cnt, lcu.code_type FROM user u JOIN log_code_usage lcu ON u.user_id = lcu.user_id GROUP BY u.user_id ORDER BY cnt DESC"
+  --command "SELECT u.username, u.user_id, COUNT(lcu.id) as cnt, lcu.code_type FROM user u JOIN log_code_usage lcu ON u.user_id = lcu.user_id GROUP BY u.user_id, lcu.code_type ORDER BY cnt DESC"
 
 # Кто получил конкретный промокод
 npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT c.code, c.amount, ct.title, u.username, c.used_dt FROM code c JOIN code_type ct ON ct.id = c.type LEFT JOIN user u ON u.user_id = c.used_by WHERE c.used_dt IS NOT NULL ORDER BY c.used_dt DESC"
+  --command "SELECT c.code, c.amount, c.type, u.username, c.used_dt FROM code c LEFT JOIN user u ON u.user_id = c.used_by WHERE c.used_dt IS NOT NULL ORDER BY c.used_dt DESC"
 
 # Количество архивированных промокодов
 npx wrangler d1 execute promocode-bot-db-staging --remote \
-  --command "SELECT COUNT(*) AS archived FROM code WHERE type = -1"
+  --command "SELECT COUNT(*) AS archived FROM code WHERE type = 'archived'"
 ```
 
 ### Бэкап D1
@@ -298,7 +298,7 @@ npx wrangler d1 execute new-database --file=backup.sql
 
 ```
 1. Подготовить CSV/XLSX файл с промокодами
-   (колонки: code, value, type; type = percentage / first_wave_price / minimal_price)
+   (колонки: code, value, type; type = percent20 / first_wave_price / minimal_price)
 2. Отправить файл боту в Telegram
 3. Проверить загрузку: бот ответит «Данные успешно загружены. Загружено: N.» (если были архивированы старые коды — «Архивировано старых: M.»)
 4. Пользователи получают промокоды через /claim

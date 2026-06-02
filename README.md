@@ -22,7 +22,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | Режим работы | Polling | Webhook |
 | Аутентификация | Agreemod XOR hardcoded | Agreemod → fallback hardcoded только при ошибке сети |
 | Роли в хардкоде | org, hr | org, hr, volunteer |
-| Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | те же |
+| Типы скидок | PERCENTAGE, FIRST_WAVE_PRICE, MINIMAL_PRICE | percent20, first_wave_price, minimal_price (из конфига) |
 | Лимиты | Один общий (userlimits = 5) | Полностью из конфига (общий + на тип, для каждой роли) |
 | Файлы промокодов | Только XLSX | CSV + XLSX |
 | Ошибки в файле | Пропускаются молча | Сообщаются админу в ответе |
@@ -60,14 +60,14 @@ Telegram-бот для выдачи промокодов (скидочных к�
 ### Конфигурация доступа
 
 Какие типы скидок доступны каждой роли и в каком количестве — определяется
-в файле `app.config.ts` (секция `limits`). Тексты кнопок — в секции `discountNames`.
+в файле `app.config.ts` (секция `limits`). Тексты кнопок — в секции `discountTypes[i].discountName`.
 
 ```typescript
 // app.config.ts (фрагмент)
 limits: {
-  org:       { total: -1, percentage: -1, first_wave_price: -1, minimal_price: -1 },
-  hr:        { total: -1, percentage: -1, first_wave_price: 0,  minimal_price: 0 },
-  volunteer: { total: 5,  percentage: 5,  first_wave_price: 0,  minimal_price: 0 },
+  org:       { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+  hr:        { total: -1, percent20: -1, first_wave_price: 0,  minimal_price: 0 },
+  volunteer: { total: 5,  percent20: 5,  first_wave_price: 0,  minimal_price: 0 },
 },
 ```
 
@@ -75,7 +75,7 @@ limits: {
 - **`0`** — нет доступа (кнопка в `/claim` не показывается)
 - **положительное число** — лимит на количество промокодов этого типа
 
-`total` — общий лимит на все типы. `percentage`, `first_wave_price`, `minimal_price` —
+`total` — общий лимит на все типы. `percent20`, `first_wave_price`, `minimal_price` —
 лимиты на конкретный тип. Проверка лимитов: сначала общий, потом на тип.
 
 Файл `app.config.ts` коммитится в git и общий для всех окружений (staging / production).
@@ -90,18 +90,18 @@ limits: {
 ```
 code,value,type
 HKFWGUFXX,800,first_wave_price
-SLKFGHXXX,20,percentage
+SLKFGHXXX,20,percent20
 HSODAHOAH,500,minimal_price
 ```
 
 ### XLSX
 Три колонки: `code` | `value` | `type`.
 
-Допустимые значения `type`: `percentage`, `first_wave_price`, `minimal_price`.
+Допустимые значения `type` — любое из `config.discountTypes` (id).
 Образец: `tests/sample.xlsx` (если есть).
 
 При загрузке файла, содержащего fixed-промокоды, старые неиспользованные
-fixed-коды этого типа автоматически архивируются. PERCENTAGE не архивируется никогда.
+fixed-коды этого типа автоматически архивируются. `percentage`-категория не архивируется никогда.
 
 ## Бизнес-метрики
 

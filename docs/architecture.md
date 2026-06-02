@@ -159,9 +159,9 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
     ├── db.getClaimsLastHours(24)
     ├── db.getUniqueUsersLastHours(24)
     ├── db.getTopClaimers(5) — общий топ
-    ├── db.getTopClaimers(3, PERCENTAGE)
-    ├── db.getTopClaimers(3, FIRST_WAVE_PRICE)
-    ├── db.getTopClaimers(3, MINIMAL_PRICE)
+    ├── db.getTopClaimers(3, 'percent20')
+    ├── db.getTopClaimers(3, 'first_wave_price')
+    ├── db.getTopClaimers(3, 'minimal_price')
     ├── db.getArchivedCount()
     └── db.getSummaryStats() → total free codes
  4. Форматирование текста → ответ (MarkdownV2)
@@ -196,35 +196,32 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 ## Модель данных (D1)
 
 ```
-code_type ───────────┐
-  id (PK)            │
-  title              │
-                     │
-code ────────────────┤
-  id (PK)            │
-  code (UNIQUE)      │
-  amount             │
-  type (FK)          │
-  created_by (FK)    │
-  create_dt          │
-  used_by (FK)       │
-  used_dt            │
-                     │
-user ────────────────┤
-  user_id (PK)       │
-  username           │
-  name               │
-  created_dt         │
-  updated_dt         │
-                     │
-log_code_usage ──────┤
-  id (PK)            │
-  user_id            │
-  code_id (FK→code)  │
-  code_type          │
-  claimed_dt         │
-                     │
-─────────────────────┘
+code
+  id (PK)
+  code (UNIQUE)
+  amount
+  type (TEXT)          ← 'percent20', 'first_wave_price', 'minimal_price', 'archived'
+  created_by (FK)
+  create_dt
+  used_by (FK)
+  used_dt
+
+user
+  user_id (PK)
+  username
+  name
+  created_dt
+  updated_dt
+
+log_code_usage
+  id (PK)
+  user_id
+  code_id (FK→code)
+  code_type (TEXT)     ← строковый идентификатор типа
+  claimed_dt
+```
+
+Отдельной таблицы `code_type` нет. Типы задаются из `config.discountTypes[i].id`.
 ```
 
 ---

@@ -56,7 +56,7 @@ src/
 ├── index.ts        # Точка входа Worker, grammY + webhook, инициализация
 ├── config.ts       # Загрузка и валидация конфигурации из wrangler env vars
 ├── texts.ts        # ВСЕ пользовательские тексты — строго в одном файле
-├── types.ts        # Типы и enum'ы (Person, DiscountType, LimitConfig, …)
+├── types.ts        # Типы (Person, LimitConfig, TimeseriesPoint, …)
 ├── db.ts           # Все D1-запросы (CRUD + инициализация схемы + логирование)
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
@@ -118,12 +118,12 @@ JSDoc-комментарий на русском языке.
  * - Иначе проверка общего лимита и лимита на тип
  *
  * @param person — пользователь с ролью (org / hr / volunteer)
- * @param discountType — тип запрашиваемого промокода
+ * @param typeId — идентификатор типа скидки из config.discountTypes
  * @param config — конфигурация приложения (содержит лимиты)
  * @param db — экземпляр Database для запросов
  * @returns true если выдача разрешена
  */
-export async function canClaim(person: Person, discountType: DiscountType, ...): Promise<boolean>
+export async function canClaim(person: Person, typeId: string, ...): Promise<boolean>
 ```
 
 Комментарии внутри тела функции — только для неочевидной логики.
@@ -133,7 +133,7 @@ export async function canClaim(person: Person, discountType: DiscountType, ...):
 
 Все строки, которые видит пользователь, находятся в `src/texts.ts`.
 Никакой другой файл не должен содержать пользовательских текстов.
-Исключение: названия кнопок скидок берутся из `config.discountNames`.
+Исключение: названия кнопок скидок берутся из `config.discountTypes[i].discountName`.
 
 ### 4.3 Лаконичность
 
@@ -314,9 +314,9 @@ type Role = 'org' | 'hr' | 'volunteer';
 
 ```json
 "limits": {
-  "org":       { "total": -1, "percentage": -1, "first_wave_price": -1, "minimal_price": -1 },
-  "hr":        { "total": -1, "percentage": -1, "first_wave_price": 0,  "minimal_price": 0 },
-  "volunteer": { "total": 5,  "percentage": 5,  "first_wave_price": 0,  "minimal_price": 0 }
+  "org":       { "total": -1, "percent20": -1, "first_wave_price": -1, "minimal_price": -1 },
+  "hr":        { "total": -1, "percent20": -1, "first_wave_price": 0,  "minimal_price": 0 },
+  "volunteer": { "total": 5,  "percent20": 5,  "first_wave_price": 0,  "minimal_price": 0 }
 }
 ```
 
@@ -328,39 +328,47 @@ type Role = 'org' | 'hr' | 'volunteer';
 **Алгоритм проверки (единый для всех ролей):**
 
 ```
-function canClaim(person, discountType):
+function canClaim(person, typeId):
   if (isAdmin) → true
 
   limits = config.limits[person.role]
-  typeKey = discountTypeToKey(discountType)
 
-  if (limits[typeKey] === 0) → false
-  if (limits[typeKey] === -1) → true
+  if (limits[typeId] === 0) → false
+  if (limits[typeId] === -1) → true
 
   totalClaimed = db.getTotalClaimed(userId)
   if (totalClaimed >= limits.total) → false
 
-  typeClaimed = db.getClaimedByType(userId, discountType)
-  if (typeClaimed >= limits[typeKey]) → false
+  typeClaimed = db.getClaimedByType(userId, typeId)
+  if (typeClaimed >= limits[typeId]) → false
 
   return true
 ```
 
 ### 9.4 Типы скидок
 
-| Enum | ID | Кнопка из конфига |
-|------|----|-------------------|
-| `PERCENTAGE` | 0 | `config.discountNames.percentage` |
-| `FIRST_WAVE_PRICE` | 1 | `config.discountNames.first_wave_price` |
-| `MINIMAL_PRICE` | 2 | `config.discountNames.minimal_price` |
-| `ARCHIVED` | -1 | — (технический, не показывается) |
+Типы скидок настраиваются в массиве `discountTypes` в `app.config.ts`:
+
+```typescript
+discountTypes: [
+  { id: 'percent20',        discountName: '20%',              category: 'percentage' as const },
+  { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' as const },
+  { id: 'minimal_price',    discountName: 'Минимальная цена',  category: 'fixed' as const },
+]
+```
+
+- `id` — уникальный строковый идентификатор (используется в лимитах, БД, callback data)
+- `discountName` — название на кнопке и в статистике
+- `category` — `'percentage'` (не архивируется) или `'fixed'` (архивируется при перезагрузке)
+
+Технический тип `'archived'` существует только в БД, не показывается пользователю.
 
 ### 9.5 /claim — выбор типа скидки
 
-Кнопки формируются динамически: для каждого DiscountType где `limits[typeKey] !== 0`
-показывается кнопка с текстом из `config.discountNames`.
+Кнопки формируются динамически: для каждого `discountTypes[i]` где `limits[dt.id] !== 0`
+показывается кнопка с текстом `dt.discountName`.
 
-Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_price`.
+Callback data: `claim:${dt.id}` (например `claim:percent20`, `claim:first_wave_price`, `claim:minimal_price`).
 
 ### 9.6 Выдача промокода
 
@@ -377,11 +385,11 @@ Callback data: `claim:percentage`, `claim:first_wave_price`, `claim:minimal_pric
 2. **waitUntil → Durable Object** (`file-processor.ts`):
    - DO запускает `import('xlsx')` (5-8ms cold start) для XLSX
    - Парсинг: CSV через `logic.parseCsv()`, XLSX через `logic.parseXlsx()`
-   - Валидация: code/value/type непустые, type ∈ {percentage, first_wave_price, minimal_price}
+   - Валидация: code/value/type непустые, type ∈ config.discountTypes (id)
 3. **D1 batch**:
-   - Архивизация fixed-типов (FIRST_WAVE_PRICE, MINIMAL_PRICE) при их наличии
+   - Архивизация fixed-типов, присутствующих в файле (`dt.category === 'fixed'`)
    - `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
-   - PERCENTAGE никогда не архивируется
+   - `'percentage'`-category никогда не архивируется
    - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
 4. **Ответ пользователю**: DO отправляет результат через Telegram API (raw fetch)
 
@@ -411,18 +419,19 @@ In-memory Map: `Map<number, number>` (user_id → timestamp последнего
 ## 10. База данных (D1)
 
 ```sql
-code_type (id INT PK, title TEXT)
--- Сидирование: (-1,'ARCHIVED'), (0,'PERCENTAGE'), (1,'FIRST_WAVE_PRICE'), (2,'MINIMAL_PRICE')
-
 user (user_id BIGINT PK, username TEXT, name TEXT, created_dt TEXT, updated_dt TEXT)
 
-code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type INT FK→code_type,
+code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type TEXT NOT NULL,
       created_by BIGINT FK→user, create_dt TEXT,
       used_by BIGINT FK→user, used_dt TEXT)
 
 log_code_usage (id INT PK AUTOINC, user_id BIGINT, code_id INT FK→code,
-                code_type INT, claimed_dt TEXT)
+                code_type TEXT, claimed_dt TEXT)
 ```
+
+Типы скидок — строки (`'percent20'`, `'first_wave_price'`, `'minimal_price'`, `'archived'`).
+Нет отдельной таблицы `code_type` и внешних ключей по type.
+`type` задаётся из `config.discountTypes[i].id`.
 
 Схема создаётся в `db.init()` с `IF NOT EXISTS`. Безопасна для многократного вызова.
 
