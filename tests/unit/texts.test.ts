@@ -53,6 +53,15 @@ describe('texts', () => {
     expect(TEXTS.pendingBlocked(5, '10200', 'fixed')).toContain('фиксированная скидка');
   });
 
+  it('pendingBlocked с неизвестной категорией', () => {
+    const text = TEXTS.pendingBlocked(3, '200', null);
+    expect(text).toContain('3');
+    expect(text).toContain('200');
+    expect(text).not.toContain('вероятно');
+    expect(text).not.toContain('фиксированная');
+    expect(text).toContain('Сначала выберите тип скидки');
+  });
+
   it('codesAdded с архивацией', () => {
     expect(TEXTS.codesAdded(5, '20%', 2)).toContain('5');
     expect(TEXTS.codesAdded(5, '20%', 2)).toContain('20%');

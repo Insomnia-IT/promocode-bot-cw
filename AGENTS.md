@@ -305,7 +305,7 @@ type Role = 'org' | 'hr' | 'volunteer';
    c. Ошибка сети / 500 → fallback на все hardcoded списки
 5. Hardcoded (API не настроен ИЛИ упал): org → hr → volunteer
 6. Не найден нигде → TEXTS.userNotFound
-7. Сохранение: db.upsertUser() + db.logActivity()
+7. Сохранение: db.upsertUser()
 ```
 
 ### 9.3 Лимиты — полностью из конфига

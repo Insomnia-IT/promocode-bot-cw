@@ -288,6 +288,27 @@ describe('/archive', () => {
     await findMw('command', 'archive')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
   });
+
+  it('ничего не делает если нет fixed-типов в конфиге', async () => {
+    setup({
+      discountTypes: [{ id: 'percent20', discountName: '20%', category: 'percentage' as const }],
+      limits: {
+        org: { total: -1, percent20: -1 },
+        hr: { total: -1, percent20: -1 },
+        volunteer: { total: 5, percent20: 3 },
+      },
+    });
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'archive')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.archiveNothing);
+  });
 });
 
 // ------------------------------------------------------------------
@@ -753,6 +774,21 @@ describe('confirm_type', () => {
       role: 'org',
     };
     ctx.match = ['confirm_type:nonexistent', 'nonexistent'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+
+  it('пустой typeId — unknownDiscountType', async () => {
+    setup({ admins: ['admin'] });
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    ctx.match = ['confirm_type:', ''];
 
     await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
     expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);

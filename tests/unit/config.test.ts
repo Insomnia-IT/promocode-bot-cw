@@ -121,4 +121,58 @@ describe('loadConfig', () => {
       )
     ).toThrow('категория');
   });
+
+  it('выбрасывает ошибку при отсутствии total в limits', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          limits: {
+            org: { percent20: -1, first_wave_price: -1, minimal_price: -1 } as Record<
+              string,
+              number
+            >,
+            hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+            volunteer: { total: 5, percent20: 3, first_wave_price: 0, minimal_price: 0 },
+          },
+        },
+        hardcodedLists
+      )
+    ).toThrow('отсутствует поле total');
+  });
+
+  it('выбрасывает ошибку при нецелом значении лимита', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          limits: {
+            org: { total: 1.5, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+            hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+            volunteer: { total: 5, percent20: 3, first_wave_price: 0, minimal_price: 0 },
+          },
+        },
+        hardcodedLists
+      )
+    ).toThrow('Некорректный лимит');
+  });
+
+  it('выбрасывает ошибку при значении лимита меньше -1', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          limits: {
+            org: { total: -2, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+            hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+            volunteer: { total: 5, percent20: 3, first_wave_price: 0, minimal_price: 0 },
+          },
+        },
+        hardcodedLists
+      )
+    ).toThrow('Некорректный лимит');
+  });
 });

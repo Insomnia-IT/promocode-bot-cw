@@ -489,6 +489,66 @@ describe('Database', () => {
     });
   });
 
+  describe('archiveFixedTypes', () => {
+    it('возвращает 0 при пустом массиве', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      const result = await db.archiveFixedTypes([]);
+      expect(result).toBe(0);
+    });
+
+    it('архивирует коды указанных типов', async () => {
+      const d1 = mockD1Database();
+      d1.prepare = vi.fn(() => ({
+        bind: vi.fn().mockReturnThis(),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 3 } }),
+      }));
+      const db = createDb(d1);
+      const result = await db.archiveFixedTypes(['first_wave_price', 'minimal_price']);
+      expect(result).toBe(6);
+      expect(d1.prepare).toHaveBeenCalledTimes(2);
+    });
+
+    it('суммирует изменения из нескольких типов', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().run = vi
+        .fn()
+        .mockResolvedValueOnce({ meta: { changes: 2 } })
+        .mockResolvedValueOnce({ meta: { changes: 4 } });
+      const db = createDb(d1);
+      const result = await db.archiveFixedTypes(['percent20', 'first_wave_price']);
+      expect(result).toBe(6);
+    });
+  });
+
+  describe('getUsedTypeIds', () => {
+    it('возвращает список typeId из log_code_usage', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({
+        results: [{ code_type: 'percent20' }, { code_type: 'first_wave_price' }],
+      });
+      const db = createDb(d1);
+      const result = await db.getUsedTypeIds();
+      expect(result).toEqual(['percent20', 'first_wave_price']);
+    });
+
+    it('возвращает пустой массив при пустых results', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({ results: [] });
+      const db = createDb(d1);
+      const result = await db.getUsedTypeIds();
+      expect(result).toEqual([]);
+    });
+
+    it('возвращает пустой массив при undefined results', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({});
+      const db = createDb(d1);
+      const result = await db.getUsedTypeIds();
+      expect(result).toEqual([]);
+    });
+  });
+
   describe('getClaimsLastHours', () => {
     it('возвращает количество выдач', async () => {
       const d1 = mockD1Database();
