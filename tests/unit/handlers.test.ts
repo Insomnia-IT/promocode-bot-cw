@@ -103,8 +103,13 @@ function makeDb() {
     getTotalClaimed: vi.fn().mockResolvedValue(0),
     getClaimedByType: vi.fn().mockResolvedValue(0),
     claimAndGetCode: vi.fn().mockResolvedValue(null),
-    archiveAndLoad: vi.fn().mockResolvedValue(undefined),
     archiveFixedTypes: vi.fn().mockResolvedValue(0),
+    clearPendingCodes: vi.fn().mockResolvedValue(undefined),
+    insertPendingCodes: vi.fn().mockResolvedValue(undefined),
+    getPendingCodes: vi.fn().mockResolvedValue([]),
+    getPendingCount: vi.fn().mockResolvedValue(0),
+    getPendingMetadata: vi.fn().mockResolvedValue(null),
+    confirmPendingCodes: vi.fn().mockResolvedValue({ added: 5, archived: 0 }),
     getUsedTypeIds: vi.fn().mockResolvedValue([]),
     getClaimStats: vi.fn().mockResolvedValue([]),
     getSummaryStats: vi.fn().mockResolvedValue([]),
@@ -656,5 +661,248 @@ describe('stale callback query', () => {
 
     await findMw('on', 'callback_query')?.fn(ctx);
     expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: TEXTS.staleCallback });
+  });
+});
+
+// ------------------------------------------------------------------
+// confirm_type — подтверждение типа из pending
+// ------------------------------------------------------------------
+describe('confirm_type', () => {
+  it('админ подтверждает тип из pending', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(5);
+    db.confirmPendingCodes.mockResolvedValue({ added: 5, archived: 2 });
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    ctx.match = ['confirm_type:percent20', 'percent20'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(db.confirmPendingCodes).toHaveBeenCalledWith('percent20', 1, false);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(
+      'Добавлено 5 промокодов типа 20%. Архивировано старых: 2.'
+    );
+  });
+
+  it('админ подтверждает fixed-тип — isFixed=true', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(3);
+    db.confirmPendingCodes.mockResolvedValue({ added: 3, archived: 0 });
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    ctx.match = ['confirm_type:first_wave_price', 'first_wave_price'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(db.confirmPendingCodes).toHaveBeenCalledWith('first_wave_price', 1, true);
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    ctx.match = ['confirm_type:percent20', 'percent20'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: TEXTS.notAllowed });
+  });
+
+  it('пустой pending — сообщает об этом', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(0);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    ctx.match = ['confirm_type:percent20', 'percent20'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith('Нет ожидающих загрузки промокодов.');
+  });
+
+  it('неизвестный тип — unknownDiscountType', async () => {
+    setup({ admins: ['admin'] });
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    ctx.match = ['confirm_type:nonexistent', 'nonexistent'];
+
+    await findMw('callbackQuery', /^confirm_type:(.+)/)?.fn(ctx);
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.unknownDiscountType);
+  });
+});
+
+// ------------------------------------------------------------------
+// cancel_pending — отмена загрузки
+// ------------------------------------------------------------------
+describe('cancel_pending', () => {
+  function findCancelPending(): MiddlewareEntry | undefined {
+    return middlewares.find(
+      (m) => m.type === 'callbackQuery' && (m.pattern as unknown as string) === 'cancel_pending'
+    );
+  }
+
+  it('админ отменяет pending', async () => {
+    const db = makeDb();
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findCancelPending()?.fn(ctx);
+    expect(db.clearPendingCodes).toHaveBeenCalled();
+    expect(ctx.editMessageText).toHaveBeenCalledWith(TEXTS.uploadCancelled);
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findCancelPending()?.fn(ctx);
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: TEXTS.notAllowed });
+  });
+});
+
+// ------------------------------------------------------------------
+// Pending guard middleware
+// ------------------------------------------------------------------
+describe('pending guard middleware', () => {
+  it('блокирует команду если есть pending', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(3);
+    db.getPendingMetadata.mockResolvedValue({ count: 3, rawValue: '10200', category: 'fixed' });
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    // pending guard — 4-й middleware (индекс 4, после anti-spam, auth, confirm_type, cancel_pending)
+    await middlewares[4]?.fn(ctx, next);
+    expect(ctx.reply).toHaveBeenCalled();
+    expect(ctx.reply.mock.calls[0]?.[0]).toContain('незавершённая загрузка');
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('пропускает если нет pending', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(0);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    await middlewares[4]?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('пропускает если пользователь не админ', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(3);
+    setupWithDb(db);
+
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    await middlewares[4]?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('пропускает confirm_type callback через pending guard', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(3);
+    db.getPendingMetadata.mockResolvedValue({ count: 3, rawValue: '10200', category: 'fixed' });
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({
+      from: { id: 1, username: 'admin', first_name: 'Admin' },
+      callbackQuery: { data: 'confirm_type:percent20' },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    await middlewares[4]?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('пропускает cancel_pending callback через pending guard', async () => {
+    const db = makeDb();
+    db.getPendingCount.mockResolvedValue(3);
+    db.getPendingMetadata.mockResolvedValue({ count: 3, rawValue: '10200', category: 'fixed' });
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({
+      from: { id: 1, username: 'admin', first_name: 'Admin' },
+      callbackQuery: { data: 'cancel_pending' },
+    });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+    const next = vi.fn().mockResolvedValue(undefined);
+
+    await middlewares[4]?.fn(ctx, next);
+    expect(next).toHaveBeenCalled();
   });
 });

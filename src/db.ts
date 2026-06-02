@@ -1,4 +1,4 @@
-import type { DiscountRow, SummaryStatRow, TopClaimer, UserStatRow } from './types';
+import type { PendingRow, SummaryStatRow, TopClaimer, UserStatRow } from './types';
 
 /**
  * Все запросы к базе данных D1.
@@ -12,6 +12,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "user" (user_id BIGINT PRIMARY KEY, username TEXT, name TEXT, created_dt TEXT NOT NULL, updated_dt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type TEXT NOT NULL, created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
   'CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS pending_code (code TEXT PRIMARY KEY, amount INTEGER NOT NULL, raw_value TEXT NOT NULL, is_percentage INTEGER NOT NULL DEFAULT 0, created_dt TEXT NOT NULL DEFAULT (datetime('now')))`,
 ];
 
 /** Оборачивает все операции с D1. */
@@ -136,70 +137,6 @@ export class Database {
   }
 
   /**
-   * Архивация + загрузка промокодов в одном batch.
-   *
-   * Archive UPDATE-ы и INSERT-ы выполняются в одном batch() — атомарно
-   * (все стейтменты коммитятся или откатываются вместе).
-   * Если общее число стейтментов > 99 — разбивается на несколько batch-ей.
-   *
-   * @param rows — новые промокоды для загрузки
-   * @param userId — ID админа, загружающего файл
-   * @param archiveTypes — типы, которые нужно архивировать (первым проходом)
-   */
-  async archiveAndLoad(
-    rows: DiscountRow[],
-    userId: number,
-    archiveTypes: string[]
-  ): Promise<{ archived: number }> {
-    const now = new Date().toISOString();
-    const all: D1PreparedStatement[] = [];
-
-    for (const codeType of archiveTypes) {
-      all.push(
-        this.db
-          .prepare(
-            `UPDATE code SET type = 'archived'
-             WHERE used_dt IS NULL AND type = ?1`
-          )
-          .bind(codeType)
-      );
-    }
-
-    const insertStmt = this.db.prepare(
-      `INSERT INTO code (code, amount, type, created_by, create_dt)
-       VALUES (?1, ?2, ?3, ?4, ?5)
-       ON CONFLICT(code) DO UPDATE SET
-         amount = excluded.amount,
-         type = excluded.type`
-    );
-
-    for (const row of rows) {
-      all.push(insertStmt.bind(row.code, row.amount, row.type, userId, now));
-    }
-
-    // D1 batch limit: 100 statements per call
-    let archived = 0;
-    let processed = 0;
-    const CHUNK_SIZE = 99;
-    for (let i = 0; i < all.length; i += CHUNK_SIZE) {
-      const chunk = all.slice(i, i + CHUNK_SIZE);
-      const results = await this.db.batch(chunk);
-      if (results.some((r) => !r.success)) {
-        throw new Error('Batch statement failed — см. логи Cloudflare');
-      }
-      for (let j = 0; j < results.length; j++) {
-        const stmtIdx = processed + j;
-        if (stmtIdx < archiveTypes.length) {
-          archived += results[j]?.meta?.changes ?? 0;
-        }
-      }
-      processed += chunk.length;
-    }
-
-    return { archived };
-  }
-
-  /**
    * Архивирует все неиспользованные промокоды указанных типов.
    * Используется командой /archive.
    *
@@ -221,6 +158,160 @@ export class Database {
     }
 
     return total;
+  }
+
+  // ============================================================================
+  // Pending-загрузка (ticketscloud)
+  // ============================================================================
+
+  /**
+   * Удаляет все записи из pending_code.
+   */
+  async clearPendingCodes(): Promise<void> {
+    await this.db.exec('DELETE FROM pending_code');
+  }
+
+  /**
+   * Вставляет массив PendingRow в pending_code батчами по 99.
+   * Конфликты (duplicate code) игнорируются (INSERT OR IGNORE).
+   */
+  async insertPendingCodes(rows: PendingRow[]): Promise<void> {
+    if (rows.length === 0) return;
+
+    const stmt = this.db.prepare(
+      `INSERT OR IGNORE INTO pending_code (code, amount, raw_value, is_percentage)
+       VALUES (?1, ?2, ?3, ?4)`
+    );
+
+    const CHUNK_SIZE = 99;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
+      const batch = chunk.map((r) =>
+        stmt.bind(r.code, r.amount, r.rawValue, r.isPercentage ? 1 : 0)
+      );
+      const results = await this.db.batch(batch);
+      if (results.some((r) => !r.success)) {
+        throw new Error('Batch insert failed — см. логи Cloudflare');
+      }
+    }
+  }
+
+  /**
+   * Возвращает все записи из pending_code.
+   */
+  async getPendingCodes(): Promise<PendingRow[]> {
+    const result = await this.db
+      .prepare('SELECT code, amount, raw_value, is_percentage FROM pending_code')
+      .all<{ code: string; amount: number; raw_value: string; is_percentage: number }>();
+
+    return (result.results ?? []).map((r) => ({
+      code: r.code,
+      amount: r.amount,
+      rawValue: r.raw_value,
+      isPercentage: r.is_percentage === 1,
+    }));
+  }
+
+  /**
+   * Возвращает количество записей в pending_code.
+   */
+  async getPendingCount(): Promise<number> {
+    const result = await this.db
+      .prepare('SELECT COUNT(*) as cnt FROM pending_code')
+      .first<{ cnt: number }>();
+    return result?.cnt ?? 0;
+  }
+
+  /**
+   * Возвращает агрегированную информацию о pending-загрузке.
+   *
+   * @returns PendingMetadata или null если pending_code пуст
+   */
+  async getPendingMetadata(): Promise<import('./types').PendingMetadata | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT
+           COUNT(*) as cnt,
+           MIN(raw_value) as rvMin,
+           MAX(raw_value) as rvMax,
+           MIN(is_percentage) as minPct,
+           MAX(is_percentage) as maxPct
+         FROM pending_code`
+      )
+      .first<{
+        cnt: number;
+        rvMin: string | null;
+        rvMax: string | null;
+        minPct: number | null;
+        maxPct: number | null;
+      }>();
+
+    if (!row || row.cnt === 0) return null;
+
+    let rawValue: string | null = null;
+    if (row.rvMin !== null && row.rvMin === row.rvMax) {
+      rawValue = row.rvMin;
+    }
+
+    let category: 'percentage' | 'fixed' | null = null;
+    if (row.minPct !== null && row.maxPct !== null) {
+      if (row.minPct === 1 && row.maxPct === 1) category = 'percentage';
+      else if (row.minPct === 0 && row.maxPct === 0) category = 'fixed';
+    }
+
+    return { count: row.cnt, rawValue, category };
+  }
+
+  /**
+   * Подтверждает тип скидки для pending-набора:
+   * 1. Копирует все записи из pending_code в code (с указанным typeId)
+   * 2. Если isFixed — архивирует неиспользованные промокоды этого типа
+   * 3. Удаляет все записи из pending_code
+   *
+   * @returns количество добавленных и архивированных промокодов
+   */
+  async confirmPendingCodes(
+    typeId: string,
+    userId: number,
+    isFixed: boolean
+  ): Promise<{ added: number; archived: number }> {
+    const now = new Date().toISOString();
+    const all: D1PreparedStatement[] = [];
+
+    // 1. INSERT ... SELECT из pending_code в code
+    const insertSql = this.db.prepare(
+      `INSERT INTO code (code, amount, type, created_by, create_dt)
+       SELECT code, amount, ?1, ?2, ?3 FROM pending_code
+       ON CONFLICT(code) DO UPDATE SET
+         amount = excluded.amount,
+         type = excluded.type`
+    );
+    all.push(insertSql.bind(typeId, userId, now));
+
+    // 2. Архивация unused fixed-типов (если нужно)
+    if (isFixed) {
+      all.push(
+        this.db
+          .prepare(
+            `UPDATE code SET type = 'archived'
+             WHERE used_dt IS NULL AND type = ?1`
+          )
+          .bind(typeId)
+      );
+    }
+
+    // 3. Очистка pending
+    all.push(this.db.prepare('DELETE FROM pending_code'));
+
+    const results = await this.db.batch(all);
+    if (results.some((r) => !r.success)) {
+      throw new Error('confirmPendingCodes batch failed — см. логи Cloudflare');
+    }
+
+    const added = results[0]?.meta?.changes ?? 0;
+    const archived = isFixed ? (results[1]?.meta?.changes ?? 0) : 0;
+
+    return { added, archived };
   }
 
   /**

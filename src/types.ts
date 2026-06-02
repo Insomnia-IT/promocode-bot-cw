@@ -19,15 +19,26 @@ export interface Person {
 }
 
 /**
- * Одна строка промокода из файла загрузки.
+ * Одна строка промокода из файла ticketscloud (2 колонки: code, amount).
  */
-export interface DiscountRow {
+export interface PendingRow {
   code: string;
-  value: string;
-  /** Нормализованный typeId из файла (percent20, first_wave_price, minimal_price) */
-  type: string;
-  /** Сумма скидки в целых единицах */
   amount: number;
+  /** Оригинальное значение amount (строка из файла: "0.2", "20%", "10200") */
+  rawValue: string;
+  /** true если категория вероятно 'percentage' */
+  isPercentage: boolean;
+}
+
+/**
+ * Метаданные для pending-загрузки (агрегат из pending_code).
+ */
+export interface PendingMetadata {
+  count: number;
+  /** Общее значение rawValue (NULL если не одинаковое) */
+  rawValue: string | null;
+  /** Предполагаемая категория */
+  category: 'percentage' | 'fixed' | null;
 }
 
 /**

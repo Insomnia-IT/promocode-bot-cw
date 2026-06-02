@@ -35,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(3);
+      expect(d1.exec).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -115,22 +115,183 @@ describe('Database', () => {
     });
   });
 
-  describe('archiveAndLoad', () => {
-    it('выполняет archive + insert в одном batch', async () => {
+  describe('clearPendingCodes', () => {
+    it('вызывает exec с DELETE', async () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
-      const rows = [{ code: 'C1', value: '20', type: 'percent20', amount: 20 }];
-      await db.archiveAndLoad(rows, 1, ['first_wave_price']);
+      await db.clearPendingCodes();
+      expect(d1.exec).toHaveBeenCalledWith('DELETE FROM pending_code');
+    });
+  });
+
+  describe('insertPendingCodes', () => {
+    it('батчит вставку по 99 строк', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      const rows = Array.from({ length: 150 }, (_, i) => ({
+        code: `C${i}`,
+        amount: 100,
+        rawValue: '100',
+        isPercentage: false,
+      }));
+      await db.insertPendingCodes(rows);
+      expect(d1.batch).toHaveBeenCalledTimes(2);
+    });
+
+    it('ничего не делает при пустом массиве', async () => {
+      const d1 = mockD1Database();
+      const db = createDb(d1);
+      await db.insertPendingCodes([]);
+      expect(d1.prepare).not.toHaveBeenCalled();
+    });
+
+    it('выбрасывает ошибку при batch result success: false', async () => {
+      const d1 = mockD1Database();
+      d1.batch = vi.fn().mockResolvedValue([{ success: false }]);
+      const db = createDb(d1);
+      await expect(
+        db.insertPendingCodes([{ code: 'C1', amount: 100, rawValue: '100', isPercentage: false }])
+      ).rejects.toThrow('Batch insert failed');
+    });
+  });
+
+  describe('getPendingCodes', () => {
+    it('возвращает массив PendingRow', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({
+        results: [
+          { code: 'C1', amount: 100, raw_value: '100', is_percentage: 0 },
+          { code: 'C2', amount: 20, raw_value: '0.2', is_percentage: 1 },
+        ],
+      });
+      const db = createDb(d1);
+      const result = await db.getPendingCodes();
+      expect(result).toHaveLength(2);
+      expect(result[0]?.code).toBe('C1');
+      expect(result[0]?.isPercentage).toBe(false);
+      expect(result[1]?.isPercentage).toBe(true);
+    });
+
+    it('возвращает пустой массив при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().all = vi.fn().mockResolvedValue({});
+      const db = createDb(d1);
+      const result = await db.getPendingCodes();
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('getPendingCount', () => {
+    it('возвращает количество', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({ cnt: 5 });
+      const db = createDb(d1);
+      const result = await db.getPendingCount();
+      expect(result).toBe(5);
+    });
+
+    it('возвращает 0 при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getPendingCount();
+      expect(result).toBe(0);
+    });
+  });
+
+  describe('getPendingMetadata', () => {
+    it('возвращает metadata для однородных значений', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({
+        cnt: 10,
+        rvMin: '10200',
+        rvMax: '10200',
+        minPct: 0,
+        maxPct: 0,
+      });
+      const db = createDb(d1);
+      const result = await db.getPendingMetadata();
+      expect(result).not.toBeNull();
+      expect(result?.count).toBe(10);
+      expect(result?.rawValue).toBe('10200');
+      expect(result?.category).toBe('fixed');
+    });
+
+    it('возвращает category=percentage для однородных процентов', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({
+        cnt: 10,
+        rvMin: '0.2',
+        rvMax: '0.2',
+        minPct: 1,
+        maxPct: 1,
+      });
+      const db = createDb(d1);
+      const result = await db.getPendingMetadata();
+      expect(result?.category).toBe('percentage');
+    });
+
+    it('возвращает null при отсутствии записей', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue(null);
+      const db = createDb(d1);
+      const result = await db.getPendingMetadata();
+      expect(result).toBeNull();
+    });
+
+    it('возвращает rawValue=null для разнородных значений', async () => {
+      const d1 = mockD1Database();
+      d1.prepare().first = vi.fn().mockResolvedValue({
+        cnt: 10,
+        rvMin: '100',
+        rvMax: '200',
+        minPct: 0,
+        maxPct: 1,
+      });
+      const db = createDb(d1);
+      const result = await db.getPendingMetadata();
+      expect(result?.rawValue).toBeNull();
+      expect(result?.category).toBeNull();
+    });
+  });
+
+  describe('confirmPendingCodes', () => {
+    it('выполняет batch: insert + (archive) + delete', async () => {
+      const d1 = mockD1Database();
+      d1.batch = vi
+        .fn()
+        .mockResolvedValue([
+          { success: true, meta: { changes: 5 } },
+          { success: true, meta: { changes: 3 } },
+          { success: true },
+        ]);
+      const db = createDb(d1);
+      const result = await db.confirmPendingCodes('percent20', 1, true);
+      expect(result.added).toBe(5);
+      expect(result.archived).toBe(3);
       expect(d1.batch).toHaveBeenCalled();
+      const calls = (d1.batch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+      expect(calls).toHaveLength(3);
+    });
+
+    it('не архивирует если isFixed=false', async () => {
+      const d1 = mockD1Database();
+      d1.batch = vi
+        .fn()
+        .mockResolvedValue([{ success: true, meta: { changes: 5 } }, { success: true }]);
+      const db = createDb(d1);
+      const result = await db.confirmPendingCodes('percent20', 1, false);
+      expect(result.archived).toBe(0);
+      const calls = (d1.batch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+      expect(calls).toHaveLength(2);
     });
 
     it('выбрасывает ошибку при batch result success: false', async () => {
       const d1 = mockD1Database();
       d1.batch = vi.fn().mockResolvedValue([{ success: false, meta: { changes: 0 } }]);
       const db = createDb(d1);
-      const rows = [{ code: 'C1', value: '20', type: 'percent20', amount: 20 }];
-      await expect(db.archiveAndLoad(rows, 1, ['first_wave_price'])).rejects.toThrow(
-        'Batch statement failed'
+      await expect(db.confirmPendingCodes('percent20', 1, false)).rejects.toThrow(
+        'confirmPendingCodes batch failed'
       );
     });
   });

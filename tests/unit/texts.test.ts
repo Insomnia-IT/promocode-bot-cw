@@ -16,17 +16,49 @@ describe('texts', () => {
     expect(text).toContain('/claim');
   });
 
-  it('fileSuccess без пропусков', () => {
-    expect(TEXTS.fileSuccess(10, 0, 0)).toBe('Данные успешно загружены. Загружено: 10.');
+  it('pendingTypeSelection с категорией percentage', () => {
+    const text = TEXTS.pendingTypeSelection(10, '0.2', 'percentage');
+    expect(text).toContain('Загружено 10');
+    expect(text).toContain('0.2');
+    expect(text).toContain('вероятно, проценты');
+    expect(text).toContain('Выберите тип скидки');
   });
 
-  it('fileSuccess с пропусками без деталей', () => {
-    expect(TEXTS.fileSuccess(10, 3, 3)).toContain('Пропущено: 3.');
+  it('pendingTypeSelection с категорией fixed', () => {
+    const text = TEXTS.pendingTypeSelection(5, '10200', 'fixed');
+    expect(text).toContain('Загружено 5');
+    expect(text).toContain('10200');
+    expect(text).toContain('фиксированная цена');
   });
 
-  it('fileSuccess с пропусками и деталями', () => {
-    const result = TEXTS.fileSuccess(10, 3, 2, 'строка 1: ошибка\nстрока 2: ошибка');
-    expect(result).toContain('Пропущено: 2.');
-    expect(result).toContain('строка 1: ошибка');
+  it('pendingTypeSelection с null категорией', () => {
+    const text = TEXTS.pendingTypeSelection(3, '200', null);
+    expect(text).toContain('Загружено 3');
+    expect(text).not.toContain('вероятно');
+    expect(text).not.toContain('фиксированная');
+  });
+
+  it('pendingTypeSelection с null rawValue', () => {
+    const text = TEXTS.pendingTypeSelection(3, null, null);
+    expect(text).toBe('Загружено 3 промокодов.\n\nВыберите тип скидки, чтобы завершить загрузку, или нажмите «Отмена»:');
+  });
+
+  it('pendingBlocked содержит количество', () => {
+    expect(TEXTS.pendingBlocked(7)).toContain('7');
+    expect(TEXTS.pendingBlocked(7)).toContain('незавершённая загрузка');
+  });
+
+  it('codesAdded с архивацией', () => {
+    expect(TEXTS.codesAdded(5, '20%', 2)).toContain('5');
+    expect(TEXTS.codesAdded(5, '20%', 2)).toContain('20%');
+    expect(TEXTS.codesAdded(5, '20%', 2)).toContain('Архивировано старых: 2');
+  });
+
+  it('codesAdded без архивации', () => {
+    expect(TEXTS.codesAdded(5, 'Цена первой волны', 0)).not.toContain('Архивировано');
+  });
+
+  it('uploadCancelled', () => {
+    expect(TEXTS.uploadCancelled).toBe('Загрузка отменена.');
   });
 });

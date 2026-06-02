@@ -1,6 +1,6 @@
 /**
  * @vitest-environment node
- * @see src/logic.ts — canClaim, authenticateUser, issueCode, loadPromocodes,
+ * @see src/logic.ts — canClaim, authenticateUser, issueCode, detectPercentage,
  *                       getAvailableDiscountTypes, parseAmount, buildStatText
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,6 @@ import {
   canClaim,
   getAvailableDiscountTypes,
   issueCode,
-  loadPromocodes,
   parseAmount,
 } from '../../src/logic';
 import type { Role } from '../../src/types';
@@ -268,25 +267,36 @@ describe('issueCode', () => {
 });
 
 // ============================================================================
-// parseXlsx
+// parseXlsx (ticketscloud: 2 columns, real files)
 // ============================================================================
 
-const validTypeIds = new Set(['percent20', 'first_wave_price', 'minimal_price']);
-
 describe('parseXlsx', () => {
-  it('парсит sample.xlsx', async () => {
+  it('парсит promocodes.xlsx (fixed: amount=10200)', async () => {
     const { parseXlsx } = await import('../../src/logic');
     const fs = await import('node:fs');
-    // sample.xlsx uses 'percentage' — add to validTypeIds for backward compat
-    const sampleValidTypes = new Set([...validTypeIds, 'percentage']);
-    const buffer = fs.readFileSync('tests/sample.xlsx').buffer;
-    const result = await parseXlsx(buffer, sampleValidTypes);
-    expect(result.rows).toHaveLength(5);
-    expect(result.rows[0]?.code).toBe('Я НИЩЕБРОД');
-    expect(result.rows[0]?.type).toBe('first_wave_price');
-    expect(result.rows[0]?.amount).toBe(400);
-    expect(result.rows[4]?.code).toBe('SECRET_CODE');
-    expect(result.rows[4]?.type).toBe('minimal_price');
+    const buffer = fs.readFileSync('tests/promocodes.xlsx').buffer;
+    const result = await parseXlsx(buffer);
+    expect(result.rows.length).toBeGreaterThan(0);
+    for (const row of result.rows) {
+      expect(row.code).toBeTruthy();
+      expect(row.amount).toBe(10200);
+      expect(row.isPercentage).toBe(false);
+      expect(row.rawValue).toBe('10200');
+    }
+  });
+
+  it('парсит promocodes-5.xlsx (percentage: amount=20)', async () => {
+    const { parseXlsx } = await import('../../src/logic');
+    const fs = await import('node:fs');
+    const buffer = fs.readFileSync('tests/promocodes-5.xlsx').buffer;
+    const result = await parseXlsx(buffer);
+    expect(result.rows.length).toBeGreaterThan(0);
+    for (const row of result.rows) {
+      expect(row.code).toBeTruthy();
+      expect(row.amount).toBe(20);
+      expect(row.isPercentage).toBe(true);
+      expect(row.rawValue).toBe('0.2');
+    }
   });
 
   it('обрабатывает пустой файл без ошибок', async () => {
@@ -295,146 +305,51 @@ describe('parseXlsx', () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer, validTypeIds);
+    const result = await parseXlsx(buf.buffer);
     expect(result.rows).toEqual([]);
-  });
-
-  it('пропускает строки с недостаточным количеством колонок в XLSX', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      wb,
-      XLSX.utils.aoa_to_sheet([
-        ['CODE1', '800'], // недостаточно колонок
-        ['CODE2', '20', 'percent20'],
-      ]),
-      'Sheet1'
-    );
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer, validTypeIds);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]?.code).toBe('CODE2');
-  });
-
-  it('пропускает неизвестный тип скидки в XLSX', async () => {
-    const { parseXlsx } = await import('../../src/logic');
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      wb,
-      XLSX.utils.aoa_to_sheet([
-        ['CODE1', '800', 'unknown_type'],
-        ['CODE2', '20', 'percent20'],
-      ]),
-      'Sheet1'
-    );
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer, validTypeIds);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]?.code).toBe('CODE2');
   });
 
   it('compactSheetRange обрезает !ref до реальных данных (LibreOffice bug)', async () => {
     const { parseXlsx } = await import('../../src/logic');
     const XLSX = await import('xlsx');
     const ws = XLSX.utils.aoa_to_sheet([
-      ['code', 'value', 'type'],
-      ['C1', '20', 'percent20'],
+      ['code', 'amount'],
+      ['C1', '20'],
     ]);
-    ws['!ref'] = 'A1:C1048576';
+    ws['!ref'] = 'A1:B1048576';
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const result = await parseXlsx(buf.buffer, validTypeIds);
+    const result = await parseXlsx(buf.buffer);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('C1');
   });
 });
 
 // ============================================================================
-// parseCsv — краевые случаи
+// parseCsv — краевые случаи (ticketscloud: 2 columns)
 // ============================================================================
 
 describe('parseCsv edge cases extended', () => {
   it('обрабатывает trailing comma в конце строки', async () => {
     const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('CODE1,800,percent20,', validTypeIds);
-    expect(result.rows).toHaveLength(1);
+    const result = await parseCsv('CODE1,800,\nCODE2,20');
+    expect(result.rows).toHaveLength(2);
     expect(result.rows[0]?.code).toBe('CODE1');
   });
 
   it('пропускает пустые строки между данными', async () => {
     const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('CODE1,800,first_wave_price\n\nCODE2,20,percent20', validTypeIds);
+    const result = await parseCsv('CODE1,800\n\nCODE2,20');
     expect(result.rows).toHaveLength(2);
   });
 
   it('игнорирует лишние пробелы вокруг значений', async () => {
     const { parseCsv } = await import('../../src/logic');
-    const result = await parseCsv('  CODE1 , 800 , percent20  ', validTypeIds);
+    const result = await parseCsv('  CODE1 , 800  ');
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('CODE1');
-    expect(result.rows[0]?.type).toBe('percent20');
-  });
-});
-
-// ============================================================================
-// loadPromocodes — полная матрица архивации
-// ============================================================================
-
-describe('loadPromocodes', () => {
-  it('возвращает false для пустого списка — archiveAndLoad не вызван', async () => {
-    const archiveLoadFn = vi.fn();
-    const db = mockDb({ archiveAndLoad: archiveLoadFn });
-    const result = await loadPromocodes({ rows: [], skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(false);
-    expect(archiveLoadFn).not.toHaveBeenCalled();
-  });
-
-  it('только percent20 в файле — archiveTypes пустой', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
-    const db = mockDb({ archiveAndLoad: archiveLoadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: 'percent20', amount: 20 },
-      { code: 'P2', value: '30', type: 'percent20', amount: 30 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveLoadFn).toHaveBeenCalledWith(rows, 1, []);
-  });
-
-  it('FIRST_WAVE_PRICE в файле — archiveTypes содержит его', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
-    const db = mockDb({ archiveAndLoad: archiveLoadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: 'percent20', amount: 20 },
-      { code: 'F1', value: '800', type: 'first_wave_price', amount: 800 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveLoadFn).toHaveBeenCalledWith(rows, 1, ['first_wave_price']);
-  });
-
-  it('все типы в файле — archiveTypes содержит оба fixed', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
-    const db = mockDb({ archiveAndLoad: archiveLoadFn });
-    const rows = [
-      { code: 'P1', value: '20', type: 'percent20', amount: 20 },
-      { code: 'F1', value: '800', type: 'first_wave_price', amount: 800 },
-      { code: 'M1', value: '500', type: 'minimal_price', amount: 500 },
-    ];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(true);
-    expect(archiveLoadFn).toHaveBeenCalledWith(rows, 1, ['first_wave_price', 'minimal_price']);
-  });
-
-  it('archive + load в одном batch — гарантируется сигнатурой archiveAndLoad', async () => {
-    const archiveLoadFn = vi.fn().mockResolvedValue({ archived: 0 });
-    const db = mockDb({ archiveAndLoad: archiveLoadFn });
-    const rows = [{ code: 'F1', value: '800', type: 'first_wave_price', amount: 800 }];
-    await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(archiveLoadFn).toHaveBeenCalledOnce();
+    expect(result.rows[0]?.amount).toBe(800);
   });
 });
 
@@ -509,26 +424,6 @@ describe('parseAmount', () => {
     expect(result).toBe(800);
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
-  });
-});
-
-// ============================================================================
-// parseCsv — граничные случаи
-// ============================================================================
-
-// ============================================================================
-// loadPromocodes — error path
-// ============================================================================
-
-describe('loadPromocodes error', () => {
-  it('возвращает false при ошибке БД', async () => {
-    const db = mockDb({
-      archiveAndLoad: vi.fn().mockRejectedValue(new Error('DB error')),
-    });
-    // first_wave_price есть в файле → archiveAndLoad вызывается → падает
-    const rows = [{ code: 'C1', value: '800', type: 'first_wave_price', amount: 800 }];
-    const result = await loadPromocodes({ rows, skipped: [] }, 1, mockConfig(), db);
-    expect(result.success).toBe(false);
   });
 });
 

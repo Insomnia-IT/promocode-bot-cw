@@ -6,7 +6,7 @@ import { Database } from './db';
 import { FileProcessor } from './file-processor';
 import { registerHandlers } from './handlers';
 import type { CustomContext } from './handlers';
-import { authenticateUser, loadPromocodes } from './logic';
+import { authenticateUser } from './logic';
 import type { ParseResult } from './logic';
 import { MetricsService } from './metrics';
 import { TEXTS } from './texts';
@@ -65,11 +65,18 @@ let cachedBotHandler: ((request: Request) => Response | Promise<Response>) | nul
  * Отправляет сообщение в Telegram через raw API (без grammY).
  * Используется внутри waitUntil для отправки ответов на загрузку файлов.
  */
-async function sendTelegramMessage(chatId: number, text: string, botToken: string): Promise<void> {
+async function sendTelegramMessage(
+  chatId: number,
+  text: string,
+  botToken: string,
+  replyMarkup?: Record<string, unknown>
+): Promise<void> {
+  const body: Record<string, unknown> = { chat_id: chatId, text };
+  if (replyMarkup) body.reply_markup = replyMarkup;
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify(body),
   }).catch(() => {});
 }
 
@@ -208,41 +215,62 @@ export default {
                 const buffer = await fileBody.arrayBuffer();
                 metrics?.timing('downloaded', Date.now() - t0);
 
+                // Проверяем, нет ли уже pending-загрузки
+                const existingPending = await db.getPendingCount();
+                if (existingPending > 0) {
+                  const meta = await db.getPendingMetadata();
+                  const keyboard = {
+                    inline_keyboard: config.discountTypes.map((dt) => [
+                      { text: dt.discountName, callback_data: `confirm_type:${dt.id}` },
+                    ]),
+                  };
+                  keyboard.inline_keyboard.push([
+                    { text: '🚫 Отмена', callback_data: 'cancel_pending' },
+                  ]);
+                  await sendTelegramMessage(
+                    chatId,
+                    TEXTS.pendingBlocked(meta?.count ?? existingPending),
+                    config.botToken,
+                    keyboard
+                  );
+                  return;
+                }
+
                 // Отправляем буфер в DO для парсинга (DO имеет 30s CPU budget)
                 const doId = env.FILE_PROCESSOR.idFromName('file-processor');
                 const doStub = env.FILE_PROCESSOR.get(doId);
-                const validTypeIds = config.discountTypes.map((dt) => dt.id).join(',');
                 const doResponse = await doStub.fetch('https://do/', {
                   method: 'POST',
                   body: buffer,
                   headers: {
                     'X-Mime-Type': (doc.mime_type as string) ?? '',
                     'X-File-Name': (doc.file_name as string) ?? '',
-                    'X-Valid-Type-Ids': validTypeIds,
                   },
                 });
                 const parseResult: ParseResult = await doResponse.json();
                 metrics?.timing('parsed', Date.now() - t0);
 
-                // Загружаем в D1 (I/O)
-                const result = await loadPromocodes(parseResult, auth.person.userId, config, db);
-                metrics?.timing('db_batch', Date.now() - t0);
+                // Cохраняем в pending_code (I/O)
+                await db.clearPendingCodes();
+                await db.insertPendingCodes(parseResult.rows);
+                metrics?.timing('db_pending', Date.now() - t0);
 
-                // Отвечаем админу (I/O)
-                if (result.success) {
-                  const details = result.skipped.length > 0 ? result.skipped.join('\n') : undefined;
-                  metrics?.fileUpload(auth.person.userId, 'xlsx', 'success', result.loaded);
-                  const replyText = TEXTS.fileSuccess(
-                    result.loaded,
-                    result.archived,
-                    result.skipped.length,
-                    details
-                  );
-                  await sendTelegramMessage(chatId, replyText, config.botToken);
-                } else {
-                  metrics?.fileUpload(auth.person.userId, 'xlsx', 'fail');
-                  await sendTelegramMessage(chatId, TEXTS.fileFail, config.botToken);
-                }
+                // Отвечаем админу с предложением выбрать тип (I/O)
+                const meta = await db.getPendingMetadata();
+                const keyboard = {
+                  inline_keyboard: config.discountTypes.map((dt) => [
+                    { text: dt.discountName, callback_data: `confirm_type:${dt.id}` },
+                  ]),
+                };
+                keyboard.inline_keyboard.push([
+                  { text: '🚫 Отмена', callback_data: 'cancel_pending' },
+                ]);
+                const replyText = TEXTS.pendingTypeSelection(
+                  meta?.count ?? parseResult.rows.length,
+                  meta?.rawValue ?? null,
+                  meta?.category ?? null
+                );
+                await sendTelegramMessage(chatId, replyText, config.botToken, keyboard);
               } catch (e) {
                 const errorMsg = e instanceof Error ? e.message : String(e);
                 console.error(JSON.stringify({ event: 'quick_ack_error', error: errorMsg }));

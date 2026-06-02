@@ -3,7 +3,7 @@ import type { AppConfig } from './config';
 import type { Database } from './db';
 import type { MetricsService } from './metrics';
 import { TEXTS } from './texts';
-import type { AgreemodContact, DiscountRow, Person, Role, TopClaimer } from './types';
+import type { AgreemodContact, PendingRow, Person, Role, TopClaimer } from './types';
 
 /**
  * Ядро бизнес-логики бота.
@@ -283,37 +283,50 @@ export async function issueCode(
 // Парсинг CSV/XLSX
 // ============================================================================
 
-/** Результат парсинга файла промокодов */
+/** Результат парсинга файла промокодов (ticketscloud: 2 колонки) */
 export interface ParseResult {
-  rows: DiscountRow[];
-  skipped: string[];
-}
-
-/** Результат загрузки промокодов в базу */
-export interface LoadResult {
-  success: boolean;
-  loaded: number;
-  archived: number;
+  rows: PendingRow[];
   skipped: string[];
 }
 
 /**
- * Общая логика валидации строк промокодов (CSV и XLSX).
- * Принимает сырые строки из sheet_to_json, возвращает ParseResult.
+ * Определяет, является ли raw-значение вероятным процентом.
  *
- * Использует for...of для обхода массива, чтобы избежать 1M+ итераций
- * по sparse-array (LibreOffice XLSX с row-индексами ~1048576).
+ * Алгоритм (третий уровень):
+ * 1. Содержит `%` → true
+ * 2. Содержит `₽`, `р`, `руб` → false
+ * 3. Число ≤ 1 → true
+ * 4. Число ≤ 100 → true (третий уровень — админ всё равно подтверждает)
+ * 5. Иначе → false
  */
-function parseSheetRows(
-  data: unknown[][],
-  sourceName: string,
-  validTypeIds: Set<string>
-): ParseResult {
+export function detectPercentage(raw: string): boolean {
+  const s = raw.trim();
+  if (s.includes('%')) return true;
+  if (s.includes('₽') || /руб/i.test(s)) return false;
+  const num = Number.parseFloat(s.replace(',', '.'));
+  if (Number.isNaN(num)) return false;
+  if (num <= 1) return true;
+  if (num <= 100) return true;
+  return false;
+}
+
+/**
+ * Парсит строки из ticketscloud (2 колонки: code, amount).
+ *
+ * Колонка A (index 0) — code
+ * Колонка B (index 1) — raw value (amount)
+ *
+ * Has-header detection: первая строка начинается с 'code' (case-insensitive).
+ * Использует for...of для safe обхода sparse-array (LibreOffice bug #149856).
+ *
+ * @returns ParseResult с PendingRow[] (никогда null)
+ */
+function parseTicketsheetRows(data: unknown[][], sourceName: string): ParseResult {
   const firstRow = data[0];
   const hasHeader =
     firstRow && typeof firstRow[0] === 'string' && firstRow[0].toLowerCase() === 'code';
 
-  const rows: DiscountRow[] = [];
+  const rows: PendingRow[] = [];
   const skipped: string[] = [];
   let lineIndex = 0;
 
@@ -330,34 +343,28 @@ function parseSheetRows(
 
     lineIndex++;
 
-    if (row.length < 3) {
+    if (row.length < 2) {
       skipped.push(`Строка ${lineIndex}: недостаточно колонок`);
       continue;
     }
 
     const code = String(row[0] ?? '').trim();
-    const value = String(row[1] ?? '').trim();
-    const typeStr = String(row[2] ?? '')
-      .trim()
-      .toLowerCase();
+    const rawValue = String(row[1] ?? '').trim();
 
-    if (!code || !value || !typeStr) {
+    if (!code || !rawValue) {
       skipped.push(`Строка ${lineIndex}: пустые поля`);
       continue;
     }
 
-    if (!validTypeIds.has(typeStr)) {
-      skipped.push(`${code}: неизвестный тип "${typeStr}"`);
-      continue;
-    }
-
-    const amount = parseAmount(value);
+    const amount = parseAmount(rawValue);
     if (amount === null) {
-      skipped.push(`${code}: невалидное значение "${value}"`);
+      skipped.push(`${code}: невалидное значение "${rawValue}"`);
       continue;
     }
 
-    rows.push({ code, value, type: typeStr, amount });
+    const isPercentage = detectPercentage(rawValue);
+
+    rows.push({ code, amount, rawValue, isPercentage });
   }
 
   if (skipped.length > 0) {
@@ -373,34 +380,28 @@ function parseSheetRows(
 }
 
 /**
- * Парсит CSV через SheetJS (поддержка quoted fields, BOM, \\r\\n).
+ * Парсит CSV через SheetJS (ticketscloud: 2 колонки code, amount).
  */
-export async function parseCsv(
-  csvContent: string,
-  validTypeIds: Set<string>
-): Promise<ParseResult> {
+export async function parseCsv(csvContent: string): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(csvContent, { type: 'string' });
   const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'csv', validTypeIds);
+  return parseTicketsheetRows(data as unknown[][], 'csv');
 }
 
 /**
- * Парсит XLSX-буфер через SheetJS.
+ * Парсит XLSX-буфер через SheetJS (ticketscloud: 2 колонки code, amount).
  */
-export async function parseXlsx(
-  buffer: ArrayBuffer,
-  validTypeIds: Set<string>
-): Promise<ParseResult> {
+export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = getFirstSheet(wb);
   if (!sheet) return { rows: [], skipped: [] };
   compactSheetRange(XLSX, sheet);
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  return parseSheetRows(data as unknown[][], 'xlsx', validTypeIds);
+  return parseTicketsheetRows(data as unknown[][], 'xlsx');
 }
 
 /**
@@ -466,48 +467,6 @@ export function parseAmount(value: string): number | null {
   }
 
   return Math.round(number);
-}
-
-// ============================================================================
-// Загрузка промокодов
-// ============================================================================
-
-/**
- * Загружает промокоды из распарсенных строк в базу.
- *
- * Логика архивации:
- * - Fixed-типы (category === 'fixed') архивируются, только если есть в загружаемом файле
- * - Percentage-типы (category === 'percentage') НИКОГДА не архивируются
- * - Дубликаты (тот же code) перезаписывают amount и type, сохраняя историю выдачи
- * - Удаление промокодов не предусмотрено — только перевод в ARCHIVED
- */
-export async function loadPromocodes(
-  parseResult: ParseResult,
-  userId: number,
-  config: AppConfig,
-  db: Database
-): Promise<LoadResult> {
-  const { rows, skipped } = parseResult;
-  if (rows.length === 0) return { success: false, loaded: 0, archived: 0, skipped };
-
-  try {
-    // Архивация: только fixed-типы, только если есть в файле
-    const fixedIds = config.discountTypes
-      .filter((dt) => dt.category === 'fixed')
-      .map((dt) => dt.id);
-    const archiveTypes = fixedIds.filter((typeId) => rows.some((r) => r.type === typeId));
-
-    const { archived } = await db.archiveAndLoad(rows, userId, archiveTypes);
-    return { success: true, loaded: rows.length, archived, skipped };
-  } catch (e) {
-    console.error(
-      JSON.stringify({
-        event: 'load_promocodes_error',
-        error: e instanceof Error ? e.message : String(e),
-      })
-    );
-    return { success: false, loaded: 0, archived: 0, skipped };
-  }
 }
 
 // ============================================================================

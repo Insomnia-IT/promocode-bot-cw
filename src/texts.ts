@@ -44,23 +44,39 @@ export const TEXTS = {
   /** Промокод выдан */
   codeIssued: (code: string): string => `Промокод: ${code}`,
 
-  /** Загрузка файла — ошибка скачивания */
-  fileDownloadError: (status: number): string => `Ошибка скачивания: ${status}`,
-
-  /** Загрузка файла — ошибка парсинга */
-  fileError: (error: string): string => `Ошибка! ${error}`,
-
-  /** Загрузка файла — успех */
-  fileSuccess: (loaded: number, archived: number, skipped: number, details?: string): string => {
-    let base = `Данные успешно загружены. Загружено: ${loaded}.`;
-    if (archived > 0) base += ` Архивировано старых: ${archived}.`;
-    if (skipped === 0) return base;
-    const skipMsg = `Пропущено: ${skipped}.`;
-    return details ? `${base} ${skipMsg}\n${details}` : `${base} ${skipMsg}`;
+  /** Pending-загрузка: подсказка для выбора типа скидки */
+  pendingTypeSelection: (
+    count: number,
+    rawValue: string | null,
+    category: string | null
+  ): string => {
+    let text = `Загружено ${count} промокодов.`;
+    if (rawValue !== null) {
+      if (category === 'percentage') {
+        text += `\nВсе коды: ${rawValue} (вероятно, проценты)`;
+      } else if (category === 'fixed') {
+        text += `\nВсе коды: ${rawValue} (фиксированная цена)`;
+      } else {
+        text += `\nВсе коды: ${rawValue}`;
+      }
+    }
+    text += '\n\nВыберите тип скидки, чтобы завершить загрузку, или нажмите «Отмена»:';
+    return text;
   },
 
-  /** Загрузка файла — провал */
-  fileFail: '❌ Ошибка! Данные не загружены!',
+  /** Pending-загрузка: блокировка команд */
+  pendingBlocked: (count: number): string =>
+    `У вас есть незавершённая загрузка (${count} промокодов). Сначала выберите тип скидки или отмените загрузку:`,
+
+  /** Pending-загрузка: успех */
+  codesAdded: (added: number, typeName: string, archived: number): string => {
+    let text = `Добавлено ${added} промокодов типа ${typeName}.`;
+    if (archived > 0) text += ` Архивировано старых: ${archived}.`;
+    return text;
+  },
+
+  /** Pending-загрузка: отмена */
+  uploadCancelled: 'Загрузка отменена.',
 
   /** У пользователя не настроен @username в Telegram */
   noUsername:

@@ -117,6 +117,99 @@ export function registerHandlers(
     return next();
   });
 
+  // --- Клавиатура для выбора типа из pending ---
+  function buildPendingKeyboard(cfg: AppConfig): InlineKeyboard {
+    const kb = new InlineKeyboard();
+    for (const dt of cfg.discountTypes) {
+      kb.text(dt.discountName, `confirm_type:${dt.id}`).row();
+    }
+    kb.text('🚫 Отмена', 'cancel_pending');
+    return kb;
+  }
+
+  // --- confirm_type:X — подтверждение типа скидки для pending-набора ---
+  // Должен быть ДО pending guard, чтобы не блокироваться
+  bot.callbackQuery(/^confirm_type:(.+)/, async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.answerCallbackQuery({ text: TEXTS.notAllowed });
+      return;
+    }
+
+    await ctx.answerCallbackQuery();
+
+    const typeId = ctx.match[1];
+    if (!typeId) {
+      await ctx.editMessageText(TEXTS.unknownDiscountType);
+      return;
+    }
+
+    const dt = config.discountTypes.find((t) => t.id === typeId);
+    if (!dt) {
+      await ctx.editMessageText(TEXTS.unknownDiscountType);
+      return;
+    }
+
+    const pendingCount = await db.getPendingCount();
+    if (pendingCount === 0) {
+      await ctx.editMessageText('Нет ожидающих загрузки промокодов.');
+      return;
+    }
+
+    const isFixed = dt.category === 'fixed';
+    const { added, archived } = await db.confirmPendingCodes(typeId, person.userId, isFixed);
+
+    await ctx.editMessageText(TEXTS.codesAdded(added, dt.discountName, archived));
+  });
+
+  // --- cancel_pending — отмена pending-загрузки ---
+  // Должен быть ДО pending guard, чтобы не блокироваться
+  bot.callbackQuery('cancel_pending', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.answerCallbackQuery({ text: TEXTS.notAllowed });
+      return;
+    }
+
+    await ctx.answerCallbackQuery();
+    await db.clearPendingCodes();
+    await ctx.editMessageText(TEXTS.uploadCancelled);
+  });
+
+  // --- Pending guard: блокирует ВСЕ команды, пока есть pending-загрузка ---
+  // Должен быть после confirm_type/cancel_pending callbacks, но до всех команд
+  // Пропускает confirm_type и cancel_pending (их callback data не блокируется)
+  bot.use(async (ctx, next) => {
+    const person = getPerson(ctx);
+    if (!person) return next();
+    if (!config.admins.includes(person.username.toLowerCase())) return next();
+
+    const pendingCount = await db.getPendingCount();
+    if (pendingCount === 0) return next();
+
+    const meta = await db.getPendingMetadata();
+    if (!meta) return next();
+
+    // Пропускаем confirm_type и cancel_pending — их обрабатывают callback handlers выше
+    if (ctx.callbackQuery?.data) {
+      if (
+        ctx.callbackQuery.data.startsWith('confirm_type:') ||
+        ctx.callbackQuery.data === 'cancel_pending'
+      ) {
+        return next();
+      }
+      // Остальные callback data — блокируем без сообщения
+      return ctx.answerCallbackQuery();
+    }
+
+    // Блокируем команды — отправляем клавиатуру выбора типа
+    await ctx.reply(TEXTS.pendingBlocked(meta.count), {
+      reply_markup: buildPendingKeyboard(config),
+    });
+  });
+
   // --- /start ---
   bot.command('start', async (ctx) => {
     const person = getPerson(ctx);
