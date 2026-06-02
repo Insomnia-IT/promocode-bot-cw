@@ -621,8 +621,8 @@ export async function buildMetricsText(db: Database, config: AppConfig): Promise
   const lines: string[] = [];
   lines.push('📊 *Бизнес\\-метрики*');
   lines.push('━━━━━━━━━━━━━━━━━━━');
-  lines.push(`Выдач:  ${totalClaims}`);
-  lines.push(`Пользователей: ${totalUsers}`);
+  lines.push(`Выдач \\(24ч\\):  ${totalClaims}`);
+  lines.push(`Пользователей \\(24ч\\): ${totalUsers}`);
   lines.push(`Свободно кодов: ${totalFree}`);
   if (archivedCount > 0) {
     lines.push(`Архивировано:  ${archivedCount}`);
