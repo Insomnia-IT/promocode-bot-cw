@@ -703,7 +703,7 @@ describe('buildStatText', () => {
     expect(last).toContain('claim_count');
     expect(last).toContain('free_left');
     expect(last).toContain('20%');
-    expect(last).toContain('FP');
+    expect(last).toContain('Цена первой волны');
   });
 
   it('показывает ARCHIVED строку в сводке если есть архивированные коды', async () => {
@@ -746,8 +746,8 @@ describe('buildStatText', () => {
     const last = messages.at(-1) as string;
     expect(last).toContain('Лидеры 20%:');
     expect(last).toContain('@alice (5)');
-    expect(last).toContain('Лидеры FP:');
-    expect(last).not.toContain('Лидеры MP:');
+    expect(last).toContain('Лидеры Цена первой волны:');
+    expect(last).not.toContain('Лидеры Минимальная цена:');
   });
 
   it('разделяет footer в отдельное сообщение при превышении 4000 символов', async () => {
@@ -775,8 +775,8 @@ describe('buildStatText', () => {
     expect(messages.length).toBe(2);
     expect(messages[0]).toContain('Статистика');
     expect(messages[1]).toContain('Лидеры 20%:');
-    expect(messages[1]).toContain('Лидеры FP:');
-    expect(messages[1]).toContain('Лидеры MP:');
+    expect(messages[1]).toContain('Лидеры Цена первой волны:');
+    expect(messages[1]).toContain('Лидеры Минимальная цена:');
     expect(messages[1]).toContain(`@${longName}`);
   });
 });

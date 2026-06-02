@@ -20,8 +20,8 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     hrDirectionUuid: '',
     discountTypes: [
       { id: 'percent20', discountName: '20%', category: 'percentage' },
-      { id: 'first_wave_price', discountName: 'FP', category: 'fixed' },
-      { id: 'minimal_price', discountName: 'MP', category: 'fixed' },
+      { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
+      { id: 'minimal_price', discountName: 'Минимальная цена', category: 'fixed' },
     ],
     limits: {
       org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
