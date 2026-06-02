@@ -67,7 +67,7 @@ src/
   agreemod.ts     # HTTP-клиент Agreemod API
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов
-  types.ts        # Типы и enum'ы
+  types.ts        # Типы и интерфейсы
   metrics.ts      # Сервис бизнес-метрик (Analytics Engine, fire-and-forget)
   api.ts          # REST API для дашборда (4 эндпоинта, прокси Analytics Engine SQL API)
   file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
@@ -239,12 +239,13 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 
 Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`, dataset `promocode_bot_metrics`).
 
-**5 типов событий:**
+**6 типов событий:**
 - `claim` — выдача промокода (success / limit_exceeded / no_codes)
 - `auth` — аутентификация (success, denied, not_found, no_username, error)
 - `file_upload` — загрузка файла (success, fail)
 - `command` — любая команда (с именем команды)
 - `spam` — антиспам сработал
+- `timing` — время выполнения операции (processing_ms)
 
 **Для локальной разработки** метрики не пишутся без binding `ANALYTICS` — сервис корректно
 работает и без них. При деплое binding подставляется автоматически из `wrangler.jsonc`.

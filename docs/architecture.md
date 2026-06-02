@@ -20,7 +20,8 @@
 │  │                  │              │                                 │   │
 │  │              texts.ts      config.ts                              │   │
 │  │                  │              │                                 │   │
-│  │              metrics.ts ──► api.ts ──► Analytics Engine (metrics) │   │
+ │  │      metrics.ts ──► Analytics Engine (write)                      │
+ │  │      api.ts ◄── Analytics Engine (read)                           │   │
 │  └───────────────────────────────────────────────────────────────────┘   │
 │                              │                                           │
 │                              ▼                                           │
@@ -95,7 +96,7 @@ docs/
 Worker обрабатывает три типа запросов:
 
 1. **`/api/*`** — передаются в `MetricsApi.handle()` (4 эндпоинта для дашборда)
-2. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждые 5 минут, предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
+2. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
 3. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
 API-эндпоинты проксируют SQL-запросы к Analytics Engine через `api.cloudflare.com/client/v4/accounts/{id}/analytics_engine/sql`.
@@ -186,7 +187,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 | Поле | Тип | Описание |
 |---|---|---|
 | `index1` | string | `user_id` (ключ семплирования) |
-| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam` |
+| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam`, `timing` |
 | `blob2` | string | `role`: `org`, `hr`, `volunteer`, `admin` |
 | `blob3` | string | `detail`: discount_type / auth_source / command / file_type |
 | `blob4` | string | `result`: `success`, `fail`, `denied`, `not_found`, `error`, `limit_exceeded`, `no_codes` |
@@ -253,4 +254,5 @@ pending_code
 - Админские команды (/stat, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - API метрик (`/api/metrics/*`) защищён токеном `CF_ANALYTICS_TOKEN` (сервер-сервер, не публичный)
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
+- **FileProcessor DO** имеет доступ к D1 через `env.DB`, но не имеет прямого доступа в интернет — общается только через D1 и `ctx.waitUntil()` к внутренним сервисам
 - Типы биндингов генерируются автоматически через `npm run gen:types` перед typecheck

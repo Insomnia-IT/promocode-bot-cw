@@ -148,7 +148,9 @@ export async function canClaim(person: Person, typeId: string, ...): Promise<boo
 
 ### 4.5 Конфиг валидируется при старте
 
-Если в app.config.ts некорректная структура limits — TypeScript проверка типов не даст скомпилироваться.
+TypeScript проверка типов не даст скомпилироваться при несоответствии типам `AppPublicConfig`.
+Дополнительная runtime-валидация (дублирующиеся id, отсутствующие ключи в limits для всех ролей,
+некорректные категории, пустой `discountTypes`) выполняется в `loadConfig()`.
 
 ---
 
@@ -433,6 +435,9 @@ code (id INT PK AUTOINC, code TEXT UNIQUE, amount INT, type TEXT NOT NULL,
 
 log_code_usage (id INT PK AUTOINC, user_id BIGINT, code_id INT FK→code,
                 code_type TEXT, claimed_dt TEXT)
+
+pending_code (code TEXT PK, amount INT, raw_value TEXT,
+              is_percentage INT, created_dt TEXT)
 ```
 
 Типы скидок — строки (`'percent20'`, `'first_wave_price'`, `'minimal_price'`, `'archived'`).

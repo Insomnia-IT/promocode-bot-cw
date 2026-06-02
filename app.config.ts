@@ -39,4 +39,10 @@ const appConfig: AppPublicConfig = {
   },
 };
 
+/**
+ * Экспорт публичной конфигурации для typecheck и runtime-использования.
+ *
+ * Компилируется в бандл Worker при деплое (не env var, не секрет).
+ * Все изменения требуют передеплоя.
+ */
 export default appConfig;
