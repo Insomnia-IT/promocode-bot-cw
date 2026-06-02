@@ -253,36 +253,40 @@ URL Worker задаётся через переменную окружения `
 
 ### Мониторинг вручную (через wrangler D1)
 
+> Замените `{env}` на `staging` или `production` в командах ниже.
+
 ```bash
 # Сколько промокодов каждого типа
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT c.type, COUNT(*) FROM code c GROUP BY c.type"
 
 # Свободные промокоды
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT code, amount, c.type FROM code c WHERE used_dt IS NULL AND c.type != 'archived'"
 
 # Детализация по пользователям
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT u.username, u.user_id, COUNT(lcu.id) as cnt, lcu.code_type FROM user u JOIN log_code_usage lcu ON u.user_id = lcu.user_id GROUP BY u.user_id, lcu.code_type ORDER BY cnt DESC"
 
 # Кто получил конкретный промокод
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT c.code, c.amount, c.type, u.username, c.used_dt FROM code c LEFT JOIN user u ON u.user_id = c.used_by WHERE c.used_dt IS NOT NULL ORDER BY c.used_dt DESC"
 
 # Количество архивированных промокодов
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT COUNT(*) AS archived FROM code WHERE type = 'archived'"
 ```
 
 ### Бэкап D1
 
+> Замените `{env}` на `staging` или `production` в командах ниже.
+
 ```bash
 # Экспорт всей базы в SQL-файл
-npx wrangler d1 export promocode-bot-db-staging --remote --output backup.sql
+npx wrangler d1 export promocode-bot-db-{env} --remote --output backup.sql
 
 # Экспорт всех данных одной таблицы (JSON)
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT * FROM code" --json > codes.json
 
 # Импорт в новую базу

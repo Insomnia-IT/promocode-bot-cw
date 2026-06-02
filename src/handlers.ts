@@ -229,7 +229,7 @@ export function registerHandlers(
       return;
     }
 
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, config);
     for (const text of messages) {
       await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }

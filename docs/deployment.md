@@ -17,6 +17,9 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 - **staging** — `promocode-bot-staging` (ручной деплой)
 - **production** — `promocode-bot-production` (ручной деплой)
 
+Везде далее: `{env}` — плейсхолдер, заменяемый на `staging` или `production`.
+Команды с `staging` — пример, для production замените соответствующие имена.
+
 ---
 
 ## Первичная настройка
@@ -246,15 +249,15 @@ curl "https://api.telegram.org/bot{PROD_BOT_TOKEN}/setWebhook?url=https://promoc
 ## Обновление hardcoded-списков
 
 1. Отредактировать нужные `.txt` файлы
-2. Выполнить `npm run deploy:staging` (или `npm run deploy:production`)
+2. Выполнить `npm run deploy:{env}` (заменить `{env}` на `staging` или `production`)
 
 Списки вшиваются в JS-бандл при сборке. Одна команда — сборка + деплой.
 
 ## Обновление секретов
 
 ```bash
-vim .stage.vars    # отредактировать значение
-npm run deploy:staging   # задеплоить с обновлёнными секретами
+vim .{env}.vars    # отредактировать значение (заменить {env} на stage или prod)
+npm run deploy:{env}   # задеплоить с обновлёнными секретами
 ```
 
 ## Настройка HR-волонтёров в Agreemod API
@@ -289,15 +292,17 @@ Staging и production — это **разные боты** с разными т�
 
 ## Бэкапы базы данных D1
 
+> Замените `{env}` на `staging` или `production` в командах ниже.
+
 ```bash
 # Экспорт всей базы в SQL-файл
-npx wrangler d1 export promocode-bot-db-staging --remote --output backup.sql
+npx wrangler d1 export promocode-bot-db-{env} --remote --output backup.sql
 
 # Импорт из бэкапа (в новую базу)
 npx wrangler d1 execute new-database --file=backup.sql
 
 # Экспорт отдельной таблицы
-npx wrangler d1 execute promocode-bot-db-staging --remote \
+npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT * FROM code" --json > codes.json
 ```
 

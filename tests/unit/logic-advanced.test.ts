@@ -559,16 +559,16 @@ describe('buildMetricsText', () => {
       getArchivedCount: vi.fn().mockResolvedValue(30),
     });
     const text = await buildMetricsText(db, cfg);
-    expect(text).toContain('Business Metrics');
+    expect(text).toContain('Бизнес\\-метрики');
     expect(text).toContain('10');
     expect(text).toContain('5');
     expect(text).toContain('65');
     expect(text).toContain('alice');
     expect(text).toContain('bob');
-    expect(text).toContain('Top Claimers');
-    expect(text).toContain('By Type');
-    expect(text).toContain('Use /stat');
-    expect(text).toContain('Archived codes');
+    expect(text).toContain('Лидеры');
+    expect(text).toContain('По типам');
+    expect(text).toContain('Подробнее: /stat');
+    expect(text).toContain('Архивировано');
     expect(text).toContain('30');
     expect(db.getTopClaimers).toHaveBeenCalledWith(5);
     expect(db.getTopClaimers).toHaveBeenCalledWith(3, 'percent20');
@@ -596,7 +596,7 @@ describe('buildMetricsText', () => {
     const text = await buildMetricsText(db, cfg);
     expect(text).toContain('some\\_user');
     expect(text).toContain('another\\_one');
-    expect(text).not.toContain('Archived codes');
+    expect(text).not.toContain('Архивировано');
   });
 
   it('показывает прочерк для типа без лидеров', async () => {
@@ -609,10 +609,10 @@ describe('buildMetricsText', () => {
       getSummaryStats: vi.fn().mockResolvedValue([]),
     });
     const text = await buildMetricsText(db, cfg);
-    expect(text).toContain('Business Metrics');
+    expect(text).toContain('Бизнес\\-метрики');
     expect(text).toContain('—');
     expect(text).toContain('0');
-    expect(text).not.toContain('Archived codes');
+    expect(text).not.toContain('Архивировано');
   });
 });
 
@@ -633,7 +633,7 @@ describe('buildStatText pagination', () => {
       getSummaryStats: vi.fn().mockResolvedValue([]),
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, mockConfig());
     // 100 строк / 20 = 5 сообщений
     expect(messages.length).toBe(5);
   });
@@ -644,13 +644,15 @@ describe('buildStatText pagination', () => {
 // ============================================================================
 
 describe('buildStatText', () => {
+  const cfg = mockConfig();
+
   it('показывает "Нет выданных промокодов" при пустой статистике', async () => {
     const db = mockDb({
       getClaimStats: vi.fn().mockResolvedValue([]),
       getSummaryStats: vi.fn().mockResolvedValue([]),
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     expect(messages[0]).toContain('Нет выданных промокодов.');
   });
 
@@ -664,7 +666,7 @@ describe('buildStatText', () => {
       getSummaryStats: vi.fn().mockResolvedValue([]),
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     expect(messages[0]).toContain('Статистика');
   });
 
@@ -677,10 +679,10 @@ describe('buildStatText', () => {
       getSummaryStats: vi.fn().mockResolvedValue([]),
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     expect(messages[0]).toContain('alice');
     expect(messages[0]).toContain('bob');
-    expect(messages[0]).toContain('percent20');
+    expect(messages[0]).toContain('20%');
   });
 
   it('форматирует сводку использовано/свободно в последнем сообщении', async () => {
@@ -696,12 +698,12 @@ describe('buildStatText', () => {
       ]),
       getTopUsers: vi.fn().mockResolvedValue([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     const last = messages.at(-1) as string;
     expect(last).toContain('claim_count');
     expect(last).toContain('free_left');
-    expect(last).toContain('percent20');
-    expect(last).toContain('first_wave_price');
+    expect(last).toContain('20%');
+    expect(last).toContain('FP');
   });
 
   it('показывает ARCHIVED строку в сводке если есть архивированные коды', async () => {
@@ -715,7 +717,7 @@ describe('buildStatText', () => {
       getTopUsers: vi.fn().mockResolvedValue([]),
       getArchivedCount: vi.fn().mockResolvedValue(15),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     const last = messages.at(-1) as string;
     expect(last).toContain('ARCHIVED');
     expect(last).toContain('15');
@@ -740,12 +742,12 @@ describe('buildStatText', () => {
         .mockResolvedValueOnce([{ username: 'charlie', count: 2 }])
         .mockResolvedValueOnce([]),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     const last = messages.at(-1) as string;
-    expect(last).toContain('Лидеры percent20:');
+    expect(last).toContain('Лидеры 20%:');
     expect(last).toContain('@alice (5)');
-    expect(last).toContain('Лидеры first_wave_price:');
-    expect(last).not.toContain('Лидеры minimal_price:');
+    expect(last).toContain('Лидеры FP:');
+    expect(last).not.toContain('Лидеры MP:');
   });
 
   it('разделяет footer в отдельное сообщение при превышении 4000 символов', async () => {
@@ -769,12 +771,12 @@ describe('buildStatText', () => {
         .mockResolvedValueOnce(topUsers),
       getArchivedCount: vi.fn().mockResolvedValue(0),
     });
-    const messages = await buildStatText(db);
+    const messages = await buildStatText(db, cfg);
     expect(messages.length).toBe(2);
     expect(messages[0]).toContain('Статистика');
-    expect(messages[1]).toContain('Лидеры percent20:');
-    expect(messages[1]).toContain('Лидеры first_wave_price:');
-    expect(messages[1]).toContain('Лидеры minimal_price:');
+    expect(messages[1]).toContain('Лидеры 20%:');
+    expect(messages[1]).toContain('Лидеры FP:');
+    expect(messages[1]).toContain('Лидеры MP:');
     expect(messages[1]).toContain(`@${longName}`);
   });
 });

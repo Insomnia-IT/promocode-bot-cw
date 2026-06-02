@@ -180,13 +180,19 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 ### 5. Деплой
 
 ```bash
+# staging (тестирование)
 npm run deploy:staging
+
+# Для production: npm run deploy:production
 ```
 
 ### 6. Установить webhook
 
 ```bash
-curl "https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={WEBHOOK_SECRET}"
+# staging
+curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={STAGING_WEBHOOK_SECRET}"
+
+# Для production замените URL и токен
 ```
 
 ## Подробные инструкции

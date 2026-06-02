@@ -208,7 +208,7 @@ describe('/metrics', () => {
 
     await findMw('command', 'metrics')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(
-      expect.stringContaining('Business Metrics'),
+      expect.stringContaining('Бизнес\\-метрики'),
       expect.objectContaining({ parse_mode: 'MarkdownV2' })
     );
     expect(db.getTotalClaims).toHaveBeenCalledWith();

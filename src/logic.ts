@@ -520,11 +520,18 @@ export async function loadPromocodes(
  * Возвращает массив сообщений (пагинация как в старом боте):
  * - Детализация по пользователям — чанками по 20 строк
  * - Сводка использовано/свободно + топ-7 лидеров — в последнем сообщении
+ *
+ * Типы скидок отображаются русскими названиями из config.discountTypes.
  */
-export async function buildStatText(db: Database): Promise<string[]> {
+export async function buildStatText(db: Database, config: AppConfig): Promise<string[]> {
+  const typeNameMap = new Map(config.discountTypes.map((dt) => [dt.id, dt.discountName]));
+  const typeName = (id: string) => typeNameMap.get(id) ?? id;
+
+  const columnWidth = 20;
+  const header = `${'username'.padEnd(17)} | ${'user_id'.padEnd(14)} | ${'claim_count'.padEnd(11)} | ${'code_type'.padEnd(columnWidth)}`;
+  const separator = `${'-'.repeat(17)} | ${'-'.repeat(14)} | ${'-'.repeat(11)} | ${'-'.repeat(columnWidth)}`;
+
   const messages: string[] = [];
-  const header = 'username          | user_id        | claim_count | code_type';
-  const separator = '------------------|----------------|-------------|------------------';
 
   // --- Секция 1: Детализация по пользователям (чанки по 20 строк) ---
   const stats = await db.getClaimStats();
@@ -542,10 +549,9 @@ export async function buildStatText(db: Database): Promise<string[]> {
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
     const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);
-    const type = (row.code_type ?? '?').padEnd(16);
+    const type = typeName(row.code_type ?? '?').padEnd(columnWidth);
     chunk.push(`${username} | ${userId} | ${count} | ${type}`);
 
-    // Каждые 20 строк (или последнюю) — отправляем чанк
     if (chunk.length >= linesPerChunk || i === stats.length - 1) {
       messages.push(`Статистика\n\n${header}\n${separator}\n${chunk.join('\n')}`);
       chunk = [];
@@ -557,24 +563,25 @@ export async function buildStatText(db: Database): Promise<string[]> {
   const footer: string[] = [];
 
   footer.push('');
-  footer.push('code_type         | claim_count | free_left');
-  footer.push('------------------|-------------|----------');
+  const summarySep = `${'-'.repeat(columnWidth)} | ${'-'.repeat(11)} | ${'-'.repeat(8)}`;
+  footer.push(`${'code_type'.padEnd(columnWidth)} | claim_count | free_left`);
+  footer.push(summarySep);
 
   for (const row of summary) {
-    const title = (row.title ?? '?').padEnd(17).substring(0, 17);
+    const title = typeName(row.title ?? '?').padEnd(columnWidth);
     const used = String(row.used).padEnd(11);
     const free = String(row.free).padEnd(8);
     footer.push(`${title} | ${used} | ${free}`);
   }
 
   if (archivedCount > 0) {
-    const title = 'ARCHIVED'.padEnd(17);
+    const title = 'ARCHIVED'.padEnd(columnWidth);
     const used = '0'.padEnd(11);
     const free = String(archivedCount).padEnd(8);
     footer.push(`${title} | ${used} | ${free}`);
   }
 
-  // Лидеры по каждому типу (без хардкода)
+  // Лидеры по каждому типу
   const allTypeIds = await db.getUsedTypeIds();
 
   footer.push('');
@@ -582,10 +589,9 @@ export async function buildStatText(db: Database): Promise<string[]> {
     const top = await db.getTopUsers(typeId, 7);
     if (top.length === 0) continue;
     const leaders = top.map((u) => `@${u.username} (${u.count})`).join(', ');
-    footer.push(`Лидеры ${typeId}: ${leaders}`);
+    footer.push(`Лидеры ${typeName(typeId)}: ${leaders}`);
   }
 
-  // Добавляем сводку к последнему сообщению (или отдельным, если > 4000)
   const footerText = footer.join('\n');
   const last = messages[messages.length - 1] as string;
   if (last.length + footerText.length + 1 > 4000) {
@@ -613,17 +619,17 @@ export async function buildMetricsText(db: Database, config: AppConfig): Promise
   const totalFree = summaryStats.reduce((acc, r) => acc + r.free, 0);
 
   const lines: string[] = [];
-  lines.push('📊 *Business Metrics*');
+  lines.push('📊 *Бизнес\\-метрики*');
   lines.push('━━━━━━━━━━━━━━━━━━━');
-  lines.push(`Claims:  ${totalClaims}`);
-  lines.push(`Users:   ${totalUsers}`);
-  lines.push(`Codes remaining: ${totalFree}`);
+  lines.push(`Выдач:  ${totalClaims}`);
+  lines.push(`Пользователей: ${totalUsers}`);
+  lines.push(`Свободно кодов: ${totalFree}`);
   if (archivedCount > 0) {
-    lines.push(`Archived codes:  ${archivedCount}`);
+    lines.push(`Архивировано:  ${archivedCount}`);
   }
   lines.push('━━━━━━━━━━━━━━━━━━━');
 
-  lines.push('🏆 *Top Claimers \\(overall\\)*');
+  lines.push('🏆 *Лидеры \\(общий\\)*');
   for (const c of topOverall) {
     lines.push(`  @${escapeMarkdownV2(c.username)}\\: ${c.claims}`);
   }
@@ -637,7 +643,7 @@ export async function buildMetricsText(db: Database, config: AppConfig): Promise
   );
 
   lines.push('');
-  lines.push('🏆 *By Type*');
+  lines.push('🏆 *По типам*');
   for (const tl of typeLeaders) {
     const safeLabel = escapeMarkdownV2(tl.label);
     lines.push(`  ${safeLabel}\\: ${fmtLeaders(tl.top)}`);
@@ -645,7 +651,7 @@ export async function buildMetricsText(db: Database, config: AppConfig): Promise
 
   lines.push('');
   lines.push('━━━━━━━━━━━━━━━━━━━');
-  lines.push('_Use /stat for detailed breakdown_');
+  lines.push('_Подробнее: /stat_');
 
   return lines.join('\n');
 }
