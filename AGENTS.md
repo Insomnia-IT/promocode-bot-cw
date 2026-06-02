@@ -377,21 +377,27 @@ Callback data: `claim:${dt.id}` (например `claim:percent20`, `claim:firs
 
 ### 9.7 Загрузка промокодов (CSV / XLSX)
 
-Только админы. Обработка по схеме quick-ack + Durable Object.
+Только админы. Двухколоночный формат ticketscloud: колонка A (code), колонка B (amount).
+Колонка `type` отсутствует — тип скидки выбирается админом после загрузки.
+Обработка по схеме quick-ack + Durable Object + pending flow.
 
 1. **Guard в index.ts** (перехват ДО grammY, raw fetch без grammY):
    - Быстрая проверка: admin ли пользователь
+   - Проверка: нет ли уже pending-загрузки (если есть — блокировка с клавиатурой)
    - Синхронный ответ Telegram: "⏳ файл обрабатывается..."
 2. **waitUntil → Durable Object** (`file-processor.ts`):
    - DO запускает `import('xlsx')` (5-8ms cold start) для XLSX
    - Парсинг: CSV через `logic.parseCsv()`, XLSX через `logic.parseXlsx()`
-   - Валидация: code/value/type непустые, type ∈ config.discountTypes (id)
-3. **D1 batch**:
-   - Архивизация fixed-типов, присутствующих в файле (`dt.category === 'fixed'`)
-   - `db.loadPromocodes()` (INSERT ON CONFLICT UPDATE)
+   - Валидация: code/amount непустые, amount парсится в число
+3. **D1 pending**:
+   - `db.clearPendingCodes()` — очистка от предыдущих pending-записей
+   - `db.insertPendingCodes()` — INSERT OR IGNORE в `pending_code`
+4. **Ответ пользователю**: inline-клавиатура с типами скидок + подсказка категории
+5. **Подтверждение** (`confirm_type:X`):
+   - `db.confirmPendingCodes()` — INSERT INTO code + опциональная архивация fixed + DELETE pending
    - `'percentage'`-category никогда не архивируется
    - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
-4. **Ответ пользователю**: DO отправляет результат через Telegram API (raw fetch)
+6. **Отмена** (`cancel_pending`): `db.clearPendingCodes()` — без сохранения
 
 ### 9.8 /stat
 

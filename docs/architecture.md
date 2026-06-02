@@ -130,12 +130,24 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  8. db.claimCode() → ответ пользователю
 ```
 
-### Поток загрузки файла (quick-ack, через DO)
+### Поток загрузки файла (quick-ack, через DO, с pending-флоу)
 
 Все файлы перехватываются ДО grammY (quick-ack в index.ts).
 Парсинг XLSX/CSV выполняется в Durable Object — он имеет 30s CPU budget,
 что даёт запас для `import('xlsx')` (5-8ms cold start) и файлов с сотнями строк
 на бесплатном плане Worker (10ms CPU).
+
+Файл принимается в двухколоночном формате ticketscloud: колонка A (code), колонка B (amount).
+После парсинга в DO результат сохраняется в таблицу `pending_code`.
+Админу отправляется inline-клавиатура с типами скидок для выбора (`confirm_type:X`).
+
+При выборе типа:
+1. Записи из `pending_code` копируются в `code` с указанным typeId
+2. Если тип категории `fixed` — неиспользованные промокоды этого типа архивируются
+3. `pending_code` очищается
+
+При отмене (`cancel_pending`) — `pending_code` очищается без сохранения.
+На время pending-загрузки все команды бота блокируются через pending guard middleware.
 
 ### Поток /stat
 
@@ -217,9 +229,19 @@ log_code_usage
   code_id (FK→code)
   code_type (TEXT)     ← строковый идентификатор типа
   claimed_dt
+
+pending_code
+  code (PK)
+  amount
+  raw_value (TEXT)     ← оригинальное значение из файла
+  is_percentage (INT)  ← 1 если вероятный процент
+  created_dt
 ```
 
 Отдельной таблицы `code_type` нет. Типы задаются из `config.discountTypes[i].id`.
+
+Таблица `pending_code` создаётся при инициализации схемы (4-й стейтмент в SCHEMA_STATEMENTS).
+Используется только для временного хранения промокодов ticketscloud до подтверждения админом.
 ```
 
 ---
