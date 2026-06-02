@@ -36,6 +36,7 @@ function makeMockBot() {
     on: vi.fn().mockImplementation((filter: string, fn: unknown) => {
       middlewares.push({ type: 'on', filter, fn: fn as (ctx: unknown) => Promise<void> });
     }),
+    catch: vi.fn(),
     api: { getFile: vi.fn() },
   };
 }

@@ -295,7 +295,15 @@ export default {
         cachedBotHandler = webhookCallback(bot, 'cloudflare-mod');
       }
 
-      return cachedBotHandler(request);
+      return Promise.resolve(cachedBotHandler(request)).catch((err: unknown) => {
+        console.error(
+          JSON.stringify({
+            event: 'webhook_rejected',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+        return new Response('OK');
+      });
     } catch (e) {
       console.error(
         JSON.stringify({

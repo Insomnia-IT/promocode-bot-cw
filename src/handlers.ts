@@ -140,7 +140,7 @@ export function registerHandlers(
       return;
     }
 
-    await ctx.answerCallbackQuery();
+    await ctx.answerCallbackQuery().catch(() => {});
 
     const typeId = ctx.match[1];
     if (!typeId) {
@@ -176,7 +176,7 @@ export function registerHandlers(
       return;
     }
 
-    await ctx.answerCallbackQuery();
+    await ctx.answerCallbackQuery().catch(() => {});
     await db.clearPendingCodes();
     await ctx.editMessageText(TEXTS.uploadCancelled);
   });
@@ -346,6 +346,17 @@ export function registerHandlers(
 
   // --- Обработка нераспознанных callback query (устаревшие кнопки) ---
   bot.on('callback_query', async (ctx) => {
-    await ctx.answerCallbackQuery({ text: TEXTS.staleCallback });
+    await ctx.answerCallbackQuery({ text: TEXTS.staleCallback }).catch(() => {});
+  });
+
+  // --- Глобальный перехватчик ошибок grammY (предотвращает unhandled rejection) ---
+  bot.catch((err) => {
+    console.error(
+      JSON.stringify({
+        event: 'grammy_error',
+        error: err.message,
+        stack: err.stack,
+      })
+    );
   });
 }
