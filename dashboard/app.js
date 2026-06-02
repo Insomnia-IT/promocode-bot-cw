@@ -10,6 +10,7 @@
 let currentPeriod = '7d';
 let claimsChart = null;
 let typeChart = null;
+let typeLabels = {};
 
 const API_BASE = '/api/metrics';
 
@@ -83,7 +84,7 @@ function renderClaimsChart(data) {
   const datasets = types.map((type, i) => {
     const color = CHART_COLORS[i % CHART_COLORS.length];
     return {
-      label: typeLabel(type, {}),
+      label: typeLabel(type, typeLabels),
       data: points.map((p) => p[type] || 0),
       borderColor: color.border,
       backgroundColor: color.bg,
@@ -126,7 +127,7 @@ function renderTypeChart(data) {
   typeChart = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: types.map((t) => typeLabel(t, {})),
+      labels: types.map((t) => typeLabel(t, typeLabels)),
       datasets: [
         {
           data: totals,
@@ -222,6 +223,7 @@ async function loadAll() {
       fetchJson(`${API_BASE}/health`),
     ]);
 
+    typeLabels = summary.typeLabels || {};
     const healthVal = fmtNumber(health.agreemodErrors + health.spamTriggers + health.authFailures);
     updateCards(summary, healthVal);
     renderClaimsChart(timeseries);
