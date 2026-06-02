@@ -146,7 +146,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
     ├── db.getClaimStats()
     ├── db.getSummaryStats()
     ├── db.getArchivedCount()
-    └── db.getTopUsers() × 3
+    └── db.getTopUsers() per type (из getUsedTypeIds)
  4. Форматирование текста → ответ (MarkdownV2)
 ```
 
@@ -155,13 +155,11 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 ```
  1. Админ → /metrics
  2. handlers.ts: проверка роли админа
- 3. logic.buildMetricsText() →
+  3. logic.buildMetricsText() →
     ├── db.getClaimsLastHours(24)
     ├── db.getUniqueUsersLastHours(24)
     ├── db.getTopClaimers(5) — общий топ
-    ├── db.getTopClaimers(3, 'percent20')
-    ├── db.getTopClaimers(3, 'first_wave_price')
-    ├── db.getTopClaimers(3, 'minimal_price')
+    ├── for each dt in config.discountTypes: db.getTopClaimers(3, dt.id)
     ├── db.getArchivedCount()
     └── db.getSummaryStats() → total free codes
  4. Форматирование текста → ответ (MarkdownV2)

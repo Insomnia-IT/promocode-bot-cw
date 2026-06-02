@@ -185,8 +185,8 @@ beforeEach(() => {
 describe('/metrics', () => {
   it('админ получает бизнес-метрики', async () => {
     const db = makeDb();
-    db.getTotalClaims.mockResolvedValue(10);
-    db.getTotalUniqueUsers.mockResolvedValue(5);
+    db.getClaimsLastHours.mockResolvedValue(10);
+    db.getUniqueUsersLastHours.mockResolvedValue(5);
     db.getTopClaimers.mockResolvedValue([{ username: 'alice', user_id: 1, claims: 3 }]);
     db.getClaimStats = vi
       .fn()
@@ -211,7 +211,7 @@ describe('/metrics', () => {
       expect.stringContaining('Бизнес\\-метрики'),
       expect.objectContaining({ parse_mode: 'MarkdownV2' })
     );
-    expect(db.getTotalClaims).toHaveBeenCalledWith();
+    expect(db.getClaimsLastHours).toHaveBeenCalledWith(24);
     expect(db.getTopClaimers).toHaveBeenCalledWith(5);
   });
 

@@ -541,8 +541,8 @@ describe('buildMetricsText', () => {
     const { buildMetricsText } = await import('../../src/logic');
     const cfg = mockConfig();
     const db = mockDb({
-      getTotalClaims: vi.fn().mockResolvedValue(10),
-      getTotalUniqueUsers: vi.fn().mockResolvedValue(5),
+      getClaimsLastHours: vi.fn().mockResolvedValue(10),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
       getTopClaimers: vi
         .fn()
         .mockResolvedValueOnce([
@@ -580,8 +580,8 @@ describe('buildMetricsText', () => {
     const { buildMetricsText } = await import('../../src/logic');
     const cfg = mockConfig();
     const db = mockDb({
-      getTotalClaims: vi.fn().mockResolvedValue(10),
-      getTotalUniqueUsers: vi.fn().mockResolvedValue(5),
+      getClaimsLastHours: vi.fn().mockResolvedValue(10),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(5),
       getTopClaimers: vi
         .fn()
         .mockResolvedValueOnce([
@@ -603,8 +603,8 @@ describe('buildMetricsText', () => {
     const { buildMetricsText } = await import('../../src/logic');
     const cfg = mockConfig();
     const db = mockDb({
-      getTotalClaims: vi.fn().mockResolvedValue(0),
-      getTotalUniqueUsers: vi.fn().mockResolvedValue(0),
+      getClaimsLastHours: vi.fn().mockResolvedValue(0),
+      getUniqueUsersLastHours: vi.fn().mockResolvedValue(0),
       getTopClaimers: vi.fn().mockResolvedValue([]),
       getSummaryStats: vi.fn().mockResolvedValue([]),
     });

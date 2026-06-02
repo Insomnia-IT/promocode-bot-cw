@@ -605,12 +605,12 @@ export async function buildStatText(db: Database, config: AppConfig): Promise<st
 
 /**
  * Формирует текст для команды /metrics (текстовая сводка).
- * Использует точные данные из D1 (log_code_usage) за всё время.
+ * Использует точные данные из D1 (log_code_usage) за последние 24 часа.
  */
 export async function buildMetricsText(db: Database, config: AppConfig): Promise<string> {
   const [totalClaims, totalUsers, topOverall, archivedCount] = await Promise.all([
-    db.getTotalClaims(),
-    db.getTotalUniqueUsers(),
+    db.getClaimsLastHours(24),
+    db.getUniqueUsersLastHours(24),
     db.getTopClaimers(5),
     db.getArchivedCount(),
   ]);

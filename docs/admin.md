@@ -92,23 +92,23 @@
 1. **Детализация по пользователям** — username / user_id / кол-во полученных кодов / тип:
    ```
     username          | user_id        | claim_count | code_type
-    ------------------|----------------|-------------|------------------
-    alice             | 12345          | 5           | percent20
-    bob               | 67890          | 3           | percent20
+    ------------------|----------------|-------------|--------------------
+    alice             | 12345          | 5           | 20%
+    bob               | 67890          | 3           | 20%
    ```
    Пагинация по 20 строк. Если не помещается в одно сообщение — разбивается на несколько.
 
 2. **Сводка использовано / свободно** по каждому типу (включая ARCHIVED):
    ```
     code_type         | claim_count | free_left
-    percent20         | 10          | 50
-    first_wave_price  | 5           | 15
+    20%               | 10          | 50
+    Цена первой волны | 5           | 15
     archived          | 0           | 30
    ```
 
 3. **Топ-7 лидеров** по каждому типу:
    ```
-   Лидеры PERCENTAGE: @alice (5), @bob (3), …
+   Лидеры 20%: @alice (5), @bob (3), …
    ```
 
 #### `/metrics` — бизнес-метрики
@@ -116,24 +116,24 @@
 Текстовая сводка за последние 24 часа:
 
 ```
-📊 Business Metrics
+📊 *Бизнес\-метрики*
 ━━━━━━━━━━━━━━━━━━━
-Claims (24h):  25
-Users (24h):   12
-Codes remaining: 140
-Archived codes:  30
+Выдач:  25
+Пользователей: 12
+Свободно кодов: 140
+Архивировано:  30
 ━━━━━━━━━━━━━━━━━━━
-🏆 Top Claimers (overall)
+🏆 *Лидеры \(общий\)*
   @alice: 5
   @bob: 3
   @charlie: 2
 
-  🏆 By Type
-    percent20:      @alice 5, @bob 3
-    first_wave:     @dave 2
-    minimal_price:  —
+  🏆 *По типам*
+    20%:              @alice 5, @bob 3
+    Цена первой волны: @dave 2
+    Минимальная цена:  —
 ━━━━━━━━━━━━━━━━━━━
-Use /stat for detailed breakdown
+_Подробнее: /stat_
 ```
 
 Строка `Archived codes` показывается только если есть архивированные промокоды.
@@ -152,7 +152,7 @@ Use /stat for detailed breakdown
 ```
 code,value,type
 HKFWGUFXX,800,first_wave_price
-SLKFGHXXX,20,percentage
+SLKFGHXXX,20,percent20
 HSODAHOAH,500,minimal_price
 ```
 
@@ -313,7 +313,7 @@ npx wrangler d1 execute new-database --file=backup.sql
 6. Новая партия fixed-промокодов:
    - Отправить файл боту
    - Старые неиспользованные fixed-коды архивируются автоматически
-   - PERCENTAGE-коды сохраняются
+   - 'percentage'-категория сохраняется
 7. Периодически — бэкап D1
 ```
 

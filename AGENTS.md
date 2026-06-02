@@ -404,7 +404,7 @@ Callback data: `claim:${dt.id}` (например `claim:percent20`, `claim:firs
    code_type | claim_count (used) | free_left.
    Только для type != ARCHIVED. В последнем сообщении.
 3. **Топ-7 лидеров по каждому типу (текстом):**
-   `Лидеры PERCENTAGE: @alice (5), @bob (4), …`
+   `Лидеры 20%: @alice (5), @bob (4), …`
    В последнем сообщении.
 
 Форматирование в `logic.buildStatText()`.
