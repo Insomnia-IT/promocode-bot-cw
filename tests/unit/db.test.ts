@@ -258,14 +258,12 @@ describe('Database', () => {
   describe('confirmPendingCodes', () => {
     it('выполняет batch: update + insert + (archive) + delete', async () => {
       const d1 = mockD1Database();
-      d1.batch = vi
-        .fn()
-        .mockResolvedValue([
-          { success: true, meta: { changes: 3 } },  // UPDATE
-          { success: true, meta: { changes: 2 } },  // INSERT
-          { success: true, meta: { changes: 3 } },  // ARCHIVE
-          { success: true },                         // DELETE
-        ]);
+      d1.batch = vi.fn().mockResolvedValue([
+        { success: true, meta: { changes: 3 } }, // UPDATE
+        { success: true, meta: { changes: 2 } }, // INSERT
+        { success: true, meta: { changes: 3 } }, // ARCHIVE
+        { success: true }, // DELETE
+      ]);
       const db = createDb(d1);
       const result = await db.confirmPendingCodes('percent20', 1, true);
       expect(result.added).toBe(5);
@@ -277,18 +275,37 @@ describe('Database', () => {
 
     it('не архивирует если isFixed=false', async () => {
       const d1 = mockD1Database();
-      d1.batch = vi
-        .fn()
-        .mockResolvedValue([
-          { success: true, meta: { changes: 3 } },  // UPDATE
-          { success: true, meta: { changes: 2 } },  // INSERT
-          { success: true },                         // DELETE
-        ]);
+      d1.batch = vi.fn().mockResolvedValue([
+        { success: true, meta: { changes: 3 } }, // UPDATE
+        { success: true, meta: { changes: 2 } }, // INSERT
+        { success: true }, // DELETE
+      ]);
       const db = createDb(d1);
       const result = await db.confirmPendingCodes('percent20', 1, false);
       expect(result.archived).toBe(0);
       const calls = (d1.batch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
       expect(calls).toHaveLength(3);
+    });
+
+    it('archive SQL исключает pending-коды', async () => {
+      const d1 = mockD1Database();
+      const captured: string[] = [];
+      d1.prepare = vi.fn((sql: string) => {
+        captured.push(sql);
+        return { bind: vi.fn().mockReturnThis(), first: vi.fn(), run: vi.fn(), all: vi.fn() };
+      });
+      d1.batch = vi
+        .fn()
+        .mockResolvedValue([
+          { success: true, meta: { changes: 3 } },
+          { success: true, meta: { changes: 2 } },
+          { success: true, meta: { changes: 0 } },
+          { success: true },
+        ]);
+      const db = createDb(d1);
+      await db.confirmPendingCodes('minimal_price', 1, true);
+      const archiveSql = captured[2];
+      expect(archiveSql).toContain('NOT IN (SELECT code FROM pending_code)');
     });
 
     it('выбрасывает ошибку при batch result success: false', async () => {

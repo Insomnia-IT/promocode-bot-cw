@@ -291,9 +291,7 @@ export class MetricsApi {
     `);
 
     // Типы из config.discountTypes, а не из D1 code_type
-    const typeNames: string[] = this.config.discountTypes
-      .filter((dt) => dt.id !== 'archived')
-      .map((dt) => dt.id);
+    const typeNames: string[] = this.config.discountTypes.map((dt) => dt.id);
 
     const byTypeResults = await Promise.all(
       typeNames.map((tn) => {

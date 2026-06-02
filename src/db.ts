@@ -305,7 +305,8 @@ export class Database {
         this.db
           .prepare(
             `UPDATE code SET type = 'archived'
-             WHERE used_dt IS NULL AND type = ?1`
+             WHERE used_dt IS NULL AND type = ?1
+             AND code NOT IN (SELECT code FROM pending_code)`
           )
           .bind(typeId)
       );

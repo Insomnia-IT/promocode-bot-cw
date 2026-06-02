@@ -394,7 +394,7 @@ Callback data: `claim:${dt.id}` (например `claim:percent20`, `claim:firs
    - `db.insertPendingCodes()` — INSERT OR IGNORE в `pending_code`
 4. **Ответ пользователю**: inline-клавиатура с типами скидок + подсказка категории
 5. **Подтверждение** (`confirm_type:X`):
-   - `db.confirmPendingCodes()` — INSERT INTO code + опциональная архивация fixed + DELETE pending
+   - `db.confirmPendingCodes()` — UPDATE существующих + INSERT новых + опциональная архивация **старых** fixed-кодов (не из pending) + DELETE pending
    - `'percentage'`-category никогда не архивируется
    - Дубликаты (тот же `code`) перезаписывают `amount` и `type`, сохраняя историю выдачи
 6. **Отмена** (`cancel_pending`): `db.clearPendingCodes()` — без сохранения
@@ -408,7 +408,7 @@ Callback data: `claim:${dt.id}` (например `claim:percent20`, `claim:firs
    Сортировка: claim_count DESC. Пагинация по 20 строк на сообщение.
 2. **Сводка использовано / свободно:**
    code_type | claim_count (used) | free_left.
-   Только для type != ARCHIVED. В последнем сообщении.
+   ARCHIVED показывается отдельной строкой если > 0. В последнем сообщении.
 3. **Топ-7 лидеров по каждому типу (текстом):**
    `Лидеры 20%: @alice (5), @bob (4), …`
    В последнем сообщении.

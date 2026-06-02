@@ -92,10 +92,11 @@ docs/
 
 ### Маршрутизация (index.ts)
 
-Worker обрабатывает два типа запросов:
+Worker обрабатывает три типа запросов:
 
 1. **`/api/*`** — передаются в `MetricsApi.handle()` (4 эндпоинта для дашборда)
-2. **Всё остальное** — webhook от Telegram, обрабатывается grammY
+2. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждые 5 минут, предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
+3. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
 API-эндпоинты проксируют SQL-запросы к Analytics Engine через `api.cloudflare.com/client/v4/accounts/{id}/analytics_engine/sql`.
 
@@ -147,7 +148,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 3. `pending_code` очищается
 
 При отмене (`cancel_pending`) — `pending_code` очищается без сохранения.
-На время pending-загрузки все команды бота блокируются через pending guard middleware.
+На время pending-загрузки все команды администратора блокируются через pending guard middleware.
 
 ### Поток /stat
 
