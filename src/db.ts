@@ -278,17 +278,28 @@ export class Database {
     const now = new Date().toISOString();
     const all: D1PreparedStatement[] = [];
 
-    // 1. INSERT ... SELECT из pending_code в code
-    const insertSql = this.db.prepare(
-      `INSERT INTO code (code, amount, type, created_by, create_dt)
-       SELECT code, amount, ?1, ?2, ?3 FROM pending_code
-       ON CONFLICT(code) DO UPDATE SET
-         amount = excluded.amount,
-         type = excluded.type`
+    // 1. Обновляем amount и type у существующих кодов
+    all.push(
+      this.db
+        .prepare(
+          `UPDATE code SET amount = (SELECT amount FROM pending_code WHERE pending_code.code = code.code), type = ?1
+           WHERE code IN (SELECT code FROM pending_code)`
+        )
+        .bind(typeId)
     );
-    all.push(insertSql.bind(typeId, userId, now));
 
-    // 2. Архивация unused fixed-типов (если нужно)
+    // 2. Вставляем новые коды (которых ещё нет в code)
+    all.push(
+      this.db
+        .prepare(
+          `INSERT INTO code (code, amount, type, created_by, create_dt)
+           SELECT p.code, p.amount, ?1, ?2, ?3 FROM pending_code p
+           WHERE NOT EXISTS (SELECT 1 FROM code c WHERE c.code = p.code)`
+        )
+        .bind(typeId, userId, now)
+    );
+
+    // 3. Архивация unused fixed-типов (если нужно)
     if (isFixed) {
       all.push(
         this.db
@@ -300,7 +311,7 @@ export class Database {
       );
     }
 
-    // 3. Очистка pending
+    // 4. Очистка pending
     all.push(this.db.prepare('DELETE FROM pending_code'));
 
     const results = await this.db.batch(all);
@@ -308,8 +319,10 @@ export class Database {
       throw new Error('confirmPendingCodes batch failed — см. логи Cloudflare');
     }
 
-    const added = results[0]?.meta?.changes ?? 0;
-    const archived = isFixed ? (results[1]?.meta?.changes ?? 0) : 0;
+    const updated = results[0]?.meta?.changes ?? 0;
+    const inserted = results[1]?.meta?.changes ?? 0;
+    const added = updated + inserted;
+    const archived = isFixed ? (results[2]?.meta?.changes ?? 0) : 0;
 
     return { added, archived };
   }

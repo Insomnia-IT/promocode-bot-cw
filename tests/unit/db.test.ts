@@ -256,14 +256,15 @@ describe('Database', () => {
   });
 
   describe('confirmPendingCodes', () => {
-    it('выполняет batch: insert + (archive) + delete', async () => {
+    it('выполняет batch: update + insert + (archive) + delete', async () => {
       const d1 = mockD1Database();
       d1.batch = vi
         .fn()
         .mockResolvedValue([
-          { success: true, meta: { changes: 5 } },
-          { success: true, meta: { changes: 3 } },
-          { success: true },
+          { success: true, meta: { changes: 3 } },  // UPDATE
+          { success: true, meta: { changes: 2 } },  // INSERT
+          { success: true, meta: { changes: 3 } },  // ARCHIVE
+          { success: true },                         // DELETE
         ]);
       const db = createDb(d1);
       const result = await db.confirmPendingCodes('percent20', 1, true);
@@ -271,19 +272,23 @@ describe('Database', () => {
       expect(result.archived).toBe(3);
       expect(d1.batch).toHaveBeenCalled();
       const calls = (d1.batch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-      expect(calls).toHaveLength(3);
+      expect(calls).toHaveLength(4);
     });
 
     it('не архивирует если isFixed=false', async () => {
       const d1 = mockD1Database();
       d1.batch = vi
         .fn()
-        .mockResolvedValue([{ success: true, meta: { changes: 5 } }, { success: true }]);
+        .mockResolvedValue([
+          { success: true, meta: { changes: 3 } },  // UPDATE
+          { success: true, meta: { changes: 2 } },  // INSERT
+          { success: true },                         // DELETE
+        ]);
       const db = createDb(d1);
       const result = await db.confirmPendingCodes('percent20', 1, false);
       expect(result.archived).toBe(0);
       const calls = (d1.batch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
     });
 
     it('выбрасывает ошибку при batch result success: false', async () => {
