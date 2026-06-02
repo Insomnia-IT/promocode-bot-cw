@@ -229,7 +229,11 @@ export default {
                   ]);
                   await sendTelegramMessage(
                     chatId,
-                    TEXTS.pendingBlocked(meta?.count ?? existingPending),
+                    TEXTS.pendingBlocked(
+                      meta?.count ?? existingPending,
+                      meta?.rawValue ?? null,
+                      meta?.category ?? null
+                    ),
                     config.botToken,
                     keyboard
                   );

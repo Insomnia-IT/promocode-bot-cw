@@ -59,6 +59,9 @@ export function registerHandlers(
     const userId = ctx.from?.id;
     if (!userId) return next();
 
+    // Callback-запросы (кнопки) идемпотентны — не блокируем антиспамом
+    if (ctx.callbackQuery) return next();
+
     const now = Date.now();
     // Ленивая очистка записей старше 10 секунд (каждые 100 запросов)
     antiSpamCleanupCounter++;
@@ -205,7 +208,7 @@ export function registerHandlers(
     }
 
     // Блокируем команды — отправляем клавиатуру выбора типа
-    await ctx.reply(TEXTS.pendingBlocked(meta.count), {
+    await ctx.reply(TEXTS.pendingBlocked(meta.count, meta.rawValue, meta.category), {
       reply_markup: buildPendingKeyboard(config),
     });
   });

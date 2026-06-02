@@ -55,7 +55,7 @@ export const TEXTS = {
       if (category === 'percentage') {
         text += `\nВсе коды: ${rawValue} (вероятно, проценты)`;
       } else if (category === 'fixed') {
-        text += `\nВсе коды: ${rawValue} (фиксированная цена)`;
+        text += `\nВсе коды: ${rawValue} (фиксированная скидка)`;
       } else {
         text += `\nВсе коды: ${rawValue}`;
       }
@@ -65,8 +65,20 @@ export const TEXTS = {
   },
 
   /** Pending-загрузка: блокировка команд */
-  pendingBlocked: (count: number): string =>
-    `У вас есть незавершённая загрузка (${count} промокодов). Сначала выберите тип скидки или отмените загрузку:`,
+  pendingBlocked: (count: number, rawValue: string | null, category: string | null): string => {
+    let text = `У вас есть незавершённая загрузка (${count} промокодов).`;
+    if (rawValue !== null) {
+      if (category === 'percentage') {
+        text += `\nВсе коды: ${rawValue} (вероятно, проценты)`;
+      } else if (category === 'fixed') {
+        text += `\nВсе коды: ${rawValue} (фиксированная скидка)`;
+      } else {
+        text += `\nВсе коды: ${rawValue}`;
+      }
+    }
+    text += '\n\nСначала выберите тип скидки или отмените загрузку:';
+    return text;
+  },
 
   /** Pending-загрузка: успех */
   codesAdded: (added: number, typeName: string, archived: number): string => {

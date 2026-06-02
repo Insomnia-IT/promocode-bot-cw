@@ -28,7 +28,7 @@ describe('texts', () => {
     const text = TEXTS.pendingTypeSelection(5, '10200', 'fixed');
     expect(text).toContain('Загружено 5');
     expect(text).toContain('10200');
-    expect(text).toContain('фиксированная цена');
+    expect(text).toContain('фиксированная скидка');
   });
 
   it('pendingTypeSelection с null категорией', () => {
@@ -45,9 +45,12 @@ describe('texts', () => {
     );
   });
 
-  it('pendingBlocked содержит количество', () => {
-    expect(TEXTS.pendingBlocked(7)).toContain('7');
-    expect(TEXTS.pendingBlocked(7)).toContain('незавершённая загрузка');
+  it('pendingBlocked содержит количество и подсказку', () => {
+    expect(TEXTS.pendingBlocked(7, null, null)).toContain('7');
+    expect(TEXTS.pendingBlocked(7, null, null)).toContain('незавершённая загрузка');
+    expect(TEXTS.pendingBlocked(5, '0.2', 'percentage')).toContain('0.2');
+    expect(TEXTS.pendingBlocked(5, '0.2', 'percentage')).toContain('вероятно, проценты');
+    expect(TEXTS.pendingBlocked(5, '10200', 'fixed')).toContain('фиксированная скидка');
   });
 
   it('codesAdded с архивацией', () => {
