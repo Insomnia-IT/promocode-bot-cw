@@ -78,9 +78,9 @@ const appConfig: AppPublicConfig = {
    *   зам. руководителя (лидер службы)                         26 уч.  → org
    *   лидер нефед. локации (лидер ветвей дерева)               17 уч.  → org
    *   волонтёр                                               1361 уч.  → volunteer
-   *   медик                                                    11 уч.  → ❓ на усмотрение админа
-   *   лектор                                                   14 уч.  → ❓ на усмотрение админа
-   *   волонтёр нефед. локации (ветви дерева, нет доступа)     184 уч.  → no access
+   *   медик                                                    11 уч.  → volunteer
+   *   лектор                                                   14 уч.  → volunteer
+   *   волонтёр нефед. локации (ветви дерева, нет доступа)     184 уч.  → volunteer
    *   свои (плюсодин)                                          14 уч.  → no access
    *
    * == РОЛИ ИЗ ПРОШЛЫХ ЛЕТ (могут появиться снова) =======================
@@ -103,7 +103,7 @@ const appConfig: AppPublicConfig = {
    * - иначе → volunteer
    * Регистр при сравнении не учитывается.
    */
-  volunteerStatuses: ['волонтёр'],
+  volunteerStatuses: ['волонтёр', 'волонтёр нефед. локации', 'медик', 'лектор'],
 
   /**
    * Типы скидок — единый источник истины.
@@ -142,7 +142,7 @@ const appConfig: AppPublicConfig = {
   limits: {
     org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
     hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
-    volunteer: { total: 5, percent20: 5, first_wave_price: 0, minimal_price: 0 },
+    volunteer: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
   },
 };
 

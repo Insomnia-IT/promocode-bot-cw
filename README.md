@@ -68,7 +68,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 limits: {
   org:       { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
   hr:        { total: -1, percent20: -1, first_wave_price: 0,  minimal_price: 0 },
-  volunteer: { total: 5,  percent20: 5,  first_wave_price: 0,  minimal_price: 0 },
+  volunteer: { total: -1, percent20: -1, first_wave_price: 0,  minimal_price: 0 },
 },
 ```
 
