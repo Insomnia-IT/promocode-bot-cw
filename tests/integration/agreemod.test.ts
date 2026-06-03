@@ -4,7 +4,7 @@
  * Три группы:
  *   1. Структурные — проверяют контракт ответа (работают с любым пользователем)
  *   2. Per-user — проверяют authenticateUser pipeline для всех тестовых пользователей
- *   3. Формат vol/organize — проверяют что entries — строки (любого формата)
+ *   3. participations — проверяют формат и наличие direction_uuid
  *
  * Запуск:
  *   AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
@@ -76,6 +76,9 @@ function makeConfig(user: TestUserFixture): AppConfig {
     agreemodLogin: '',
     agreemodPassword: '',
     hrDirectionUuid: HR_DIRECTION_UUID,
+    currentYear: 2026,
+    orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
+    volunteerStatuses: ['волонтёр'],
     limits: {
       org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
       hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
@@ -118,13 +121,13 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
       expect(UUID_RE.test((result as AgreemodContact).uuid)).toBe(true);
     }, 15000);
 
-    it('И4: volunteer — массив', async () => {
+    it('И4: volunteer — массив (строки)', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
       expect(Array.isArray((result as AgreemodContact).volunteer)).toBe(true);
     }, 15000);
 
-    it('И5: organize — массив', async () => {
+    it('И5: organize — массив (строки)', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
       expect(Array.isArray((result as AgreemodContact).organize)).toBe(true);
@@ -143,6 +146,12 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
       expect(['организатор', 'волонтёр', null]).toContain((result as AgreemodContact).role);
+    }, 15000);
+
+    it('participations — массив', async () => {
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      expect(Array.isArray((result as AgreemodContact).participations)).toBe(true);
     }, 15000);
   });
 
@@ -165,44 +174,52 @@ describe.skipIf(!shouldRun)('Agreemod API — интеграционные те�
     }
   });
 
-  // ─── Группа 3: Формат volunteer/organize ───
+  // ─── Группа 3: participations — формат direction_uuid ───
 
-  describe('Группа 3: volunteer/organize entries — строки (любой формат)', () => {
-    it('volunteer содержит строки', async () => {
+  describe('Группа 3: participations — формат и роль', () => {
+    it('participations[].year — число', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
-      for (const entry of (result as AgreemodContact).volunteer) {
-        expect(typeof entry).toBe('string');
-        expect(entry.length).toBeGreaterThan(0);
+      for (const p of (result as AgreemodContact).participations) {
+        expect(typeof p.year).toBe('number');
       }
     }, 15000);
 
-    it('organize содержит строки', async () => {
+    it('participations[].direction_uuid — валидный UUID (если есть)', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
-      for (const entry of (result as AgreemodContact).organize) {
-        expect(typeof entry).toBe('string');
-        expect(entry.length).toBeGreaterThan(0);
+      for (const p of (result as AgreemodContact).participations) {
+        if (p.direction_uuid) {
+          expect(UUID_RE.test(p.direction_uuid)).toBe(true);
+        }
       }
     }, 15000);
 
-    it('canary: если vol/org стали UUID — обнови код и тесты', async () => {
+    it('participations[].role — непустая строка', async () => {
       const result = await client.getPerson(firstUser.username);
       expect(result).not.toBeNull();
-      const allEntries = [
-        ...(result as AgreemodContact).volunteer,
-        ...(result as AgreemodContact).organize,
-      ];
-      const someAreUuid = allEntries.length > 0 && allEntries.every((e) => UUID_RE.test(e));
+      for (const p of (result as AgreemodContact).participations) {
+        expect(typeof p.role).toBe('string');
+        expect(p.role.length).toBeGreaterThan(0);
+      }
+    }, 15000);
 
-      if (someAreUuid) {
+    it('А4: canary — participations-based HR-детекция', async () => {
+      const result = await client.getPerson(firstUser.username);
+      expect(result).not.toBeNull();
+      const contact = result as AgreemodContact;
+      const hasHrUuid = contact.participations.some(
+        (p) => p.direction_uuid?.toLowerCase() === HR_DIRECTION_UUID.toLowerCase()
+      );
+
+      if (hasHrUuid) {
+        console.warn('API вернул direction_uuid — direction-based HR-детекция возможна');
+      } else {
         console.warn(
-          '⚠️  vol/org теперь содержат UUID — API починили! ' +
-            'Обнови roleFromAgreemod и тесты для полноценной direction-based HR-детекции.'
+          'participations не содержат HR UUID — HR будет определяться через hardcoded-списки'
         );
       }
 
-      // Не падает — только предупреждает
       expect(true).toBe(true);
     }, 15000);
   });

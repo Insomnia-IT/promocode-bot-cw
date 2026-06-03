@@ -9,7 +9,9 @@ import { mockConfig } from '../helpers';
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
 
 describe('roleFromAgreemod', () => {
-  const contact = (role: string | null, volunteer: string[] = [], organize: string[] = []) => ({
+  const makeContact = (
+    participations: { role: string; direction_uuid?: string; year?: number }[]
+  ) => ({
     uuid: 'test',
     nickname: 'test',
     lastname: '',
@@ -18,46 +20,83 @@ describe('roleFromAgreemod', () => {
     email: null,
     second_email: null,
     phone_number: null,
-    role,
-    volunteer,
-    organize,
+    role: null,
+    volunteer: [],
+    organize: [],
+    participations: participations.map((p) => ({
+      year: p.year ?? 2026,
+      direction_uuid: p.direction_uuid ?? '',
+      role: p.role,
+    })),
   });
 
-  it('возвращает org для организатора', () => {
-    expect(roleFromAgreemod(contact('организатор'), mockConfig())).toBe('org');
+  it('возвращает null при пустых participations', () => {
+    expect(roleFromAgreemod(makeContact([]), mockConfig())).toBeNull();
   });
 
-  it('возвращает volunteer для волонтёра без hr-признаков', () => {
-    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe(
-      'volunteer'
+  it('возвращает org для участия с ролью "организатор"', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'организатор' }]), mockConfig())).toBe('org');
+  });
+
+  it('возвращает org для участия с ролью "бригадир"', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'бригадир' }]), mockConfig())).toBe('org');
+  });
+
+  it('возвращает org для участия с ролью "зам. руководителя"', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'зам. руководителя' }]), mockConfig())).toBe(
+      'org'
     );
   });
 
-  it('возвращает hr по UUID направления', () => {
+  it('возвращает org для участия с ролью "лидер нефед. локации"', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'лидер нефед. локации' }]), mockConfig())).toBe(
+      'org'
+    );
+  });
+
+  it('возвращает hr для волонтёра с совпадающим hrDirectionUuid', () => {
     expect(
       roleFromAgreemod(
-        contact('волонтёр', ['5597c445-8212-4852-a73a-237fe0afb812']),
+        makeContact([{ role: 'волонтёр', direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812' }]),
         mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
       )
     ).toBe('hr');
   });
 
-  it('возвращает volunteer если UUID направления не совпадает', () => {
-    expect(roleFromAgreemod(contact('волонтёр', ['OTHER_DIRECTION']), mockConfig())).toBe(
-      'volunteer'
-    );
+  it('возвращает volunteer для волонтёра с другим direction_uuid', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([{ role: 'волонтёр', direction_uuid: 'OTHER_DIRECTION' }]),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
+      )
+    ).toBe('volunteer');
   });
 
-  it('возвращает volunteer если hrDirectionUuid пуст', () => {
-    expect(roleFromAgreemod(contact('волонтёр', ['HR_SERVICE']), mockConfig())).toBe('volunteer');
+  it('возвращает volunteer для волонтёра если hrDirectionUuid пуст', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'волонтёр' }]), mockConfig())).toBe('volunteer');
   });
 
-  it('возвращает null при неизвестной роли', () => {
-    expect(roleFromAgreemod(contact('неизвестно'), mockConfig())).toBeNull();
+  it('возвращает null для неизвестной роли', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'медик' }]), mockConfig())).toBeNull();
   });
 
-  it('возвращает null при role = null', () => {
-    expect(roleFromAgreemod(contact(null), mockConfig())).toBeNull();
+  it('org приоритетнее volunteer при смешанных участиях', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([{ role: 'волонтёр', direction_uuid: 'OTHER' }, { role: 'организатор' }]),
+        mockConfig()
+      )
+    ).toBe('org');
+  });
+
+  it('возвращает null если participations только за другой год', () => {
+    expect(
+      roleFromAgreemod(makeContact([{ role: 'волонтёр', year: 2025 }]), mockConfig())
+    ).toBeNull();
+  });
+
+  it('игнорирует регистр статусов', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'Организатор' }]), mockConfig())).toBe('org');
   });
 });
 

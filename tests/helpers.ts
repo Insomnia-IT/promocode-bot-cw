@@ -18,6 +18,9 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     cfAccountId: '',
     cfAnalyticsToken: '',
     hrDirectionUuid: '',
+    currentYear: 2026,
+    orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
+    volunteerStatuses: ['волонтёр'],
     discountTypes: [
       { id: 'percent20', discountName: '20%', category: 'percentage' },
       { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },

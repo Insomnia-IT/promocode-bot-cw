@@ -8,6 +8,9 @@ import { type AppPublicConfig, loadConfig } from '../../src/config';
 const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.1,
   hrDirectionUuid: '',
+  currentYear: 2026,
+  orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
+  volunteerStatuses: ['волонтёр'],
   discountTypes: [
     { id: 'percent20', discountName: '20%', category: 'percentage' },
     { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
@@ -174,5 +177,45 @@ describe('loadConfig', () => {
         hardcodedLists
       )
     ).toThrow('Некорректный лимит');
+  });
+
+  // ─── Валидация orgStatuses / volunteerStatuses ───
+
+  it('выбрасывает ошибку при пустом orgStatuses', () => {
+    expect(() => loadConfig(baseEnv, { ...appConfig, orgStatuses: [] }, hardcodedLists)).toThrow(
+      'orgStatuses'
+    );
+  });
+
+  it('выбрасывает ошибку при пустом volunteerStatuses', () => {
+    expect(() =>
+      loadConfig(baseEnv, { ...appConfig, volunteerStatuses: [] }, hardcodedLists)
+    ).toThrow('volunteerStatuses');
+  });
+
+  it('выбрасывает ошибку при пустой строке в orgStatuses', () => {
+    expect(() =>
+      loadConfig(baseEnv, { ...appConfig, orgStatuses: ['организатор', ''] }, hardcodedLists)
+    ).toThrow('orgStatuses');
+  });
+
+  it('выбрасывает ошибку при пустой строке в volunteerStatuses', () => {
+    expect(() =>
+      loadConfig(baseEnv, { ...appConfig, volunteerStatuses: [''] }, hardcodedLists)
+    ).toThrow('volunteerStatuses');
+  });
+
+  it('выбрасывает ошибку при пересечении orgStatuses и volunteerStatuses', () => {
+    expect(() =>
+      loadConfig(
+        baseEnv,
+        {
+          ...appConfig,
+          orgStatuses: ['организатор', 'волонтёр'],
+          volunteerStatuses: ['волонтёр'],
+        },
+        hardcodedLists
+      )
+    ).toThrow('одновременно');
   });
 });

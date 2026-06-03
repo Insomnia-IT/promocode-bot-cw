@@ -21,6 +21,7 @@
   },
   {
     "username": "user5",
+    "description": "Пользователь без участий за currentYear или с неизвестной ролью — доступ запрещён",
     "expectedRole": null,
     "hardcodedGroups": []
   }

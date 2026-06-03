@@ -1,4 +1,4 @@
-import type { AgreemodContact } from './types';
+import type { AgreemodContact, ParticipationShort } from './types';
 
 /**
  * HTTP-клиент для Agreemod API.
@@ -44,14 +44,16 @@ export class AgreemodClient {
    * Ищет пользователя по Telegram @username.
    *
    * @param telegram — никнейм (без @)
+   * @param year — опциональный год участия для фильтрации
    * @returns данные пользователя или null если не найден
    * @throws {AgreemodError} при ошибке сети или невалидном ответе
    */
-  async getPerson(telegram: string): Promise<AgreemodContact | null> {
+  async getPerson(telegram: string, year?: number): Promise<AgreemodContact | null> {
     const auth = btoa(`${this.login}:${this.password}`);
 
     const url = new URL('contacts/search', this.baseUrl);
     url.searchParams.set('telegram', telegram);
+    if (year !== undefined) url.searchParams.set('year', String(year));
 
     const response = await fetch(url.toString(), {
       headers: { Authorization: `Basic ${auth}` },
@@ -88,6 +90,11 @@ export class AgreemodClient {
       return null;
     }
 
+    const rawParts = contact.participations;
+    const participations: ParticipationShort[] = Array.isArray(rawParts)
+      ? (rawParts as ParticipationShort[])
+      : [];
+
     return {
       uuid: contact.uuid as string,
       nickname: (contact.nickname as string) ?? '',
@@ -100,6 +107,7 @@ export class AgreemodClient {
       role: (contact.role as string | null) ?? null,
       volunteer: Array.isArray(contact.volunteer) ? (contact.volunteer as string[]) : [],
       organize: Array.isArray(contact.organize) ? (contact.organize as string[]) : [],
+      participations,
     };
   }
 }

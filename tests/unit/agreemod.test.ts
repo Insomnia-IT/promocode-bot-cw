@@ -55,6 +55,9 @@ describe('AgreemodClient', () => {
       role: 'волонтёр',
       volunteer: ['HR_SERVICE'],
       organize: [],
+      participations: [
+        { year: 2025, direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812', role: 'волонтёр' },
+      ],
     };
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
     const result = await client.getPerson('user');
@@ -62,6 +65,27 @@ describe('AgreemodClient', () => {
     expect(result?.uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
     expect(result?.role).toBe('волонтёр');
     expect(result?.volunteer).toEqual(['HR_SERVICE']);
+    expect(result?.participations).toHaveLength(1);
+    expect(result?.participations[0]?.direction_uuid).toBe('5597c445-8212-4852-a73a-237fe0afb812');
+  });
+
+  it('парсит пустой participations как []', async () => {
+    const apiResponse = {
+      uuid: '550e8400-e29b-41d4-a716-446655440000',
+      nickname: 'test',
+      lastname: '',
+      name: 'Test User',
+      telegram: null,
+      email: null,
+      second_email: null,
+      phone_number: null,
+      role: 'волонтёр',
+      volunteer: [],
+      organize: [],
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
+    const result = await client.getPerson('user');
+    expect(result?.participations).toEqual([]);
   });
 
   it('выбрасывает AgreemodError при ошибке сети', async () => {
@@ -100,6 +124,7 @@ describe('AgreemodClient', () => {
       role: null,
       volunteer: [],
       organize: [],
+      participations: [],
     };
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
     await client.getPerson('test_user');
@@ -107,5 +132,47 @@ describe('AgreemodClient', () => {
     expect(fetchCall[0]).toContain('test_user');
     expect(fetchCall[1]?.headers.Authorization).toBeDefined();
     expect(fetchCall[1]?.headers.Authorization).toContain('Basic');
+  });
+
+  it('передаёт year в URL если указан', async () => {
+    const apiResponse = {
+      uuid: '550e8400-e29b-41d4-a716-446655440000',
+      nickname: 'test',
+      lastname: '',
+      name: 'Test',
+      telegram: null,
+      email: null,
+      second_email: null,
+      phone_number: null,
+      role: null,
+      volunteer: [],
+      organize: [],
+      participations: [],
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
+    await client.getPerson('test_user', 2026);
+    const fetchCall = mockFetch.mock.calls[0];
+    expect(fetchCall[0]).toContain('year=2026');
+  });
+
+  it('не добавляет year в URL если не указан', async () => {
+    const apiResponse = {
+      uuid: '550e8400-e29b-41d4-a716-446655440000',
+      nickname: 'test',
+      lastname: '',
+      name: 'Test',
+      telegram: null,
+      email: null,
+      second_email: null,
+      phone_number: null,
+      role: null,
+      volunteer: [],
+      organize: [],
+      participations: [],
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(apiResponse) });
+    await client.getPerson('test_user');
+    const fetchCall = mockFetch.mock.calls[0];
+    expect(fetchCall[0]).not.toContain('year=');
   });
 });

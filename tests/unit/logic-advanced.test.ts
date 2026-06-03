@@ -136,6 +136,7 @@ describe('authenticateUser', () => {
         role: 'волонтёр',
         volunteer: [],
         organize: [],
+        participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
       }),
     } as unknown as AgreemodClient;
     const result = await authenticateUser('testuser', 'Test', 1, cfg, agreemod);
@@ -181,6 +182,7 @@ describe('authenticateUser', () => {
         role: 'волонтёр',
         volunteer: [],
         organize: [],
+        participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
       }),
     } as unknown as AgreemodClient;
     const c = mockConfig({ hrList: ['testuser'] });
@@ -202,9 +204,100 @@ describe('authenticateUser', () => {
         role: 'волонтёр',
         volunteer: [],
         organize: [],
+        participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
       }),
     } as unknown as AgreemodClient;
     const c = mockConfig({ hrList: ['someother'] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person?.role).toBe('volunteer');
+  });
+
+  it('возвращает org по participations с ролью из orgStatuses', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'Organizer',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'организатор',
+        volunteer: [],
+        organize: [],
+        participations: [{ year: 2026, direction_uuid: '', role: 'бригадир' }],
+      }),
+    } as unknown as AgreemodClient;
+    const result = await authenticateUser('orguser', 'Org', 1, cfg, agreemod);
+    expect(result.person).toBeDefined();
+    expect(result.person?.role).toBe('org');
+  });
+
+  it('отказывает при пустых participations (нет участий за текущий год)', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'No Participation',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: [],
+        organize: [],
+        participations: [],
+      }),
+    } as unknown as AgreemodClient;
+    const result = await authenticateUser('noparts', 'No Parts', 1, cfg, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBeDefined();
+  });
+
+  it('повышает волонтёра до HR по participations.direction_uuid', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'Volunteer',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: [],
+        organize: [],
+        participations: [
+          { year: 2026, direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812', role: 'волонтёр' },
+        ],
+      }),
+    } as unknown as AgreemodClient;
+    const c = mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person?.role).toBe('hr');
+  });
+
+  it('не повышает до HR если participations не содержит hrDirectionUuid', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'Volunteer',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: [],
+        organize: [],
+        participations: [{ year: 2026, direction_uuid: 'OTHER_DIRECTION', role: 'волонтёр' }],
+      }),
+    } as unknown as AgreemodClient;
+    const c = mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' });
     const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
     expect(result.person?.role).toBe('volunteer');
   });
@@ -223,6 +316,7 @@ describe('authenticateUser', () => {
         role: 'медик',
         volunteer: ['медик'],
         organize: [],
+        participations: [{ year: 2026, direction_uuid: '', role: 'медик' }],
       }),
     } as unknown as AgreemodClient;
     const result = await authenticateUser('medic', 'Medic', 1, cfg, agreemod);

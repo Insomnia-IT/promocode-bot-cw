@@ -107,18 +107,21 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  1. Telegram → webhook → index.ts
  2. grammY middleware: антиспам (in-memory Map)
     └── metrics?.spam() при срабатывании
- 3. grammY middleware: аутентификация
-    ├── admin → always pass
-    ├── agreemod.ts.getPerson(username)
-    │   ├── успех → logic.roleFromAgreemod()
-    │   │   ├── 'организатор' → org
-    │   │   ├── 'волонтёр':
-    │   │   │   ├── hrDirectionUuid в vol/org → hr
-    │   │   │   ├── hardcoded HR → hr (fallback на время бага API)
-    │   │   │   └── иначе → volunteer
-    │   │   └── role null → отказ (Agreemod авторитетен)
-    │   ├── not found → отказ
-    │   └── ошибка сети / 500 → logic.roleFromHardcoded()
+  3. grammY middleware: аутентификация
+     ├── admin → always pass
+     ├── agreemod.ts.getPerson(username, config.currentYear)
+     │   ├── успех → logic.roleFromAgreemod()
+     │   │   ├── filter participations by year === currentYear
+     │   │   │   ├── нет участий → отказ
+     │   │   │   └── есть участия → проверка ролей:
+     │   │   │       ├── роль в config.orgStatuses → org
+     │   │   │       ├── роль в config.volunteerStatuses:
+     │   │   │       │   ├── direction_uuid === hrDirectionUuid → hr
+     │   │   │       │   └── иначе → volunteer
+     │   │   │       └── роль не из списков → отказ
+     │   │   └── hardcoded HR fallback (volunteer + hardcoded hrList → hr)
+     │   ├── not found → отказ
+     │   └── ошибка сети / 500 → logic.roleFromHardcoded()
     ├── metrics?.auth() на каждом исходе
     └── Результат → Person { userId, username, name, role }
  4. db.upsertUser()

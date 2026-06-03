@@ -23,30 +23,46 @@ import type { AgreemodContact, PendingRow, Person, Role, TopClaimer } from './ty
 /**
  * Определяет роль пользователя из данных Agreemod API.
  *
- * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
- * в массивах volunteer/organize ответа API.
- *
- * На текущий момент API возвращает названия ролей вместо UUID направлений
- * (баг agreemod_v2). После фикса API UUID-проверка заработает автоматически.
+ * Использует только поле participations из ответа API.
+ * Алгоритм:
+ * 1. Фильтр participations по currentYear
+ * 2. Если нет participations за текущий год → null (доступ запрещён)
+ * 3. Проверка статусов из config.orgStatuses (приоритет org)
+ * 4. Проверка статусов из config.volunteerStatuses + direction_uuid
  *
  * @param contact — контакт из Agreemod API
- * @param config — конфигурация приложения (hrDirectionUuid)
+ * @param config — конфигурация приложения (orgStatuses, volunteerStatuses, hrDirectionUuid, currentYear)
  * @returns роль или null если не определена
  */
 export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {
-  if (contact.role === 'организатор') return 'org';
+  // 1. Фильтр participations за текущий год
+  const thisYearParts = contact.participations.filter((p) => p.year === config.currentYear);
 
-  if (contact.role === 'волонтёр') {
-    const allEntries = [
-      ...contact.volunteer.map((s) => s.toLowerCase()),
-      ...contact.organize.map((s) => s.toLowerCase()),
-    ];
+  // 2. Нет участий за текущий год — доступ запрещён
+  if (thisYearParts.length === 0) return null;
 
-    if (config.hrDirectionUuid && allEntries.includes(config.hrDirectionUuid)) {
-      return 'hr';
+  // 3. lowercased статусы для case-insensitive сравнения
+  const orgSet = new Set(config.orgStatuses.map((s) => s.toLowerCase()));
+  const volSet = new Set(config.volunteerStatuses.map((s) => s.toLowerCase()));
+
+  // 4. Приоритет org: если хоть одна роль из orgStatuses → org
+  for (const p of thisYearParts) {
+    if (orgSet.has(p.role?.toLowerCase() ?? '')) {
+      return 'org';
     }
+  }
 
-    return 'volunteer';
+  // 5. Волонтёр: проверяем role + direction_uuid для HR
+  for (const p of thisYearParts) {
+    if (volSet.has(p.role?.toLowerCase() ?? '')) {
+      if (
+        config.hrDirectionUuid &&
+        p.direction_uuid?.toLowerCase() === config.hrDirectionUuid.toLowerCase()
+      ) {
+        return 'hr';
+      }
+      return 'volunteer';
+    }
   }
 
   return null;
@@ -86,14 +102,18 @@ export function roleFromHardcoded(
 /**
  * Основной метод аутентификации: Agreemod → fallback hardcoded.
  *
+ * Роль определяется из participations Agreemod API:
+ * - Статусы из config.orgStatuses → org
+ * - Статусы из config.volunteerStatuses + direction_uuid → hr или volunteer
+ * - Нет participations за currentYear → доступ запрещён
+ *
  * После Agreemod API для роли 'volunteer' дополнительно проверяет
- * hardcoded-список HR (fallback на время бага API, когда UUID направлений
- * не возвращаются).
+ * hardcoded-список HR (fallback на случай если direction_uuid не заполнен).
  *
  * @param username — Telegram @username (без @)
  * @param fullName — имя из Telegram (first_name + last_name)
  * @param userId — Telegram user_id
- * @param config — конфигурация приложения
+ * @param config — конфигурация приложения (currentYear, orgStatuses, volunteerStatuses)
  * @param agreemod — клиент Agreemod API
  * @returns объект Person или текст ошибки для отправки пользователю
  */
@@ -126,7 +146,7 @@ export async function authenticateUser(
   // Agreemod API — только если настроен URL
   if (config.agreemodUrl) {
     try {
-      const contact = await agreemod.getPerson(username);
+      const contact = await agreemod.getPerson(username, config.currentYear);
       if (contact) {
         const role = roleFromAgreemod(contact, config);
         if (role) {

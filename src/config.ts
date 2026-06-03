@@ -24,6 +24,11 @@ export interface DiscountTypeConfig {
 export interface AppPublicConfig {
   requestLimitSeconds: number;
   hrDirectionUuid: string;
+  currentYear: number;
+  /** Список статусов в Agreemod, которые бот считает организаторами */
+  orgStatuses: string[];
+  /** Список статусов в Agreemod, которые бот считает волонтёрами */
+  volunteerStatuses: string[];
   limits: Record<string, { total: number } & Record<string, number>>;
   discountTypes: DiscountTypeConfig[];
 }
@@ -91,6 +96,36 @@ export function loadConfig(
         `Некорректная категория "${dt.category}" для типа "${dt.id}". Допустимы: percentage, fixed`
       );
     }
+  }
+
+  // Валидация orgStatuses
+  if (!appConfig.orgStatuses || appConfig.orgStatuses.length === 0) {
+    throw new Error('orgStatuses не может быть пустым');
+  }
+  for (const s of appConfig.orgStatuses) {
+    if (!s || s.trim().length === 0) {
+      throw new Error('orgStatuses содержит пустую строку');
+    }
+  }
+
+  // Валидация volunteerStatuses
+  if (!appConfig.volunteerStatuses || appConfig.volunteerStatuses.length === 0) {
+    throw new Error('volunteerStatuses не может быть пустым');
+  }
+  for (const s of appConfig.volunteerStatuses) {
+    if (!s || s.trim().length === 0) {
+      throw new Error('volunteerStatuses содержит пустую строку');
+    }
+  }
+
+  // Проверка пересечения orgStatuses и volunteerStatuses
+  const orgLower = appConfig.orgStatuses.map((s) => s.toLowerCase());
+  const volLower = appConfig.volunteerStatuses.map((s) => s.toLowerCase());
+  const overlap = orgLower.filter((s) => volLower.includes(s));
+  if (overlap.length > 0) {
+    throw new Error(
+      `Статус(ы) "${overlap.join(', ')}" указаны одновременно в orgStatuses и volunteerStatuses`
+    );
   }
 
   // Валидация лимитов: каждый id из discountTypes должен быть в limits всех ролей

@@ -69,6 +69,9 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     cfAccountId: '',
     cfAnalyticsToken: '',
     hrDirectionUuid: '',
+    currentYear: 2026,
+    orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
+    volunteerStatuses: ['волонтёр'],
     discountTypes: [
       { id: 'percent20', discountName: '20%', category: 'percentage' },
       { id: 'first_wave_price', discountName: 'FP', category: 'fixed' },
@@ -365,6 +368,7 @@ describe('auth middleware', () => {
       role: 'волонтёр',
       volunteer: [],
       organize: [],
+      participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
     });
 
     const next = vi.fn().mockResolvedValue(undefined);
