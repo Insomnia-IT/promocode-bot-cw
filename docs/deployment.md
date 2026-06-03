@@ -111,7 +111,10 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
   `-1` = безлимит, `0` = нет доступа (кнопка не показывается),
   положительное число = лимит. Проверка: сначала общий лимит (`total`), потом на тип.
 - **`discountTypes`** — массив типов скидок: `{ id, discountName, category }`. `id` используется в лимитах, БД, callback data. `discountName` — на кнопках и в статистике. `category` — `'percentage'` (не архивируется) / `'fixed'` (архивируется при перезагрузке).
-- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Используется для direction-based HR-детекции. Пока API возвращает названия ролей вместо UUID (баг agreemod_v2) — не работает, используется fallback на hardcoded-списки.
+- **`orgStatuses`** — список статусов в Agreemod, которых бот считает организаторами. Если у пользователя хотя бы один такой статус → роль `org`. По умолчанию: организатор, бригадир, зам. руководителя, лидер нефед. локации.
+- **`volunteerStatuses`** — список статусов, которых бот считает волонтёрами. По умолчанию: волонтёр. Если UUID направления совпадает с `hrDirectionUuid` → `hr`, иначе `volunteer`.
+- **`currentYear`** — текущий год фестиваля. Учитываются только участия за этот год.
+- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Direction-based HR-детекция: если `participation.direction_uuid` совпадает — волонтёр становится HR. Если UUID не заполнен — fallback на `hardcoded_hr.txt`.
 - **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5).
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
@@ -265,7 +268,7 @@ npm run deploy:{env}   # задеплоить с обновлёнными сек
 Настраивается в `app.config.ts`:
 - **`hrDirectionUuid`** — UUID HR-направления (`5597c445-8212-4852-a73a-237fe0afb812`).
 
-Direction-based HR-детекция: проверяется наличие этого UUID в массивах `volunteer`/`organize` ответа API. На текущий момент API возвращает названия ролей вместо UUID (баг agreemod_v2), поэтому HR-волонтёры определяются через hardcoded-список (`hardcoded_hr.txt`) как fallback.
+Direction-based HR-детекция: проверяется `participations[].direction_uuid` на совпадение с этим UUID. Если совпадает — волонтёр становится HR. Если UUID не заполнен (API не вернул direction_uuid) — используется fallback на hardcoded-список (`hardcoded_hr.txt`).
 
 ## Переключение между staging и production ботами
 

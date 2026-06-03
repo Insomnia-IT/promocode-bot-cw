@@ -51,9 +51,9 @@ Telegram-бот для выдачи промокодов (скидочных к�
 
 | Роль | Источник аутентификации | Лимиты |
 |------|-------------------------|--------|
-| `org` (организатор) | Agreemod `role=организатор` / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
-| `hr` (HR-волонтёр) | Agreemod волонтёр с направлением HR / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
-| `volunteer` (волонтёр) | Agreemod `role=волонтёр` / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
+| `org` (организатор) | Agreemod participations (статус из `config.orgStatuses`) / `hardcoded_org.txt` | Конфиг в `app.config.ts` |
+| `hr` (HR-волонтёр) | Agreemod participations (статус из `config.volunteerStatuses` + UUID направления = HR) / `hardcoded_hr.txt` | Конфиг в `app.config.ts` |
+| `volunteer` (волонтёр) | Agreemod participations (статус из `config.volunteerStatuses`, без HR UUID) / `hardcoded_volunteer.txt` | Конфиг в `app.config.ts` |
 | `admin` (админ) | Указан в секрете `ADMINS` | Всегда безлимит (не зависит от конфига) |
 
 Приоритет при дублировании в hardcoded-списках: org > hr > volunteer.
@@ -240,6 +240,6 @@ AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
 Три группы тестов:
 - **Структура ответа (7)** — проверяют контракт ответа API (всегда pass)
 - **authenticateUser pipeline** — для каждого пользователя из фикстуры тестируется полный цикл аутентификации
-- **volunteer/organize entries (3)** — проверяют формат полей, canary-тест на UUID
+- **participations — формат и роль (4)** — проверяют year, direction_uuid, role и canary-тест на HR UUID
 
 Без кредов или фикстуры тесты пропускаются.

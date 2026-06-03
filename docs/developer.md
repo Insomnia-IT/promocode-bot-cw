@@ -196,10 +196,10 @@ functions: 75%, lines: 65%). Не блокируют CI, используютс�
 ```typescript
 /**
  * Определяет роль пользователя из данных Agreemod API.
- * Direction-based HR-детекция: проверяет наличие hrDirectionUuid
- * в массивах volunteer/organize ответа API.
+ * Использует participations: фильтр по currentYear → orgStatuses
+ * → volunteerStatuses + direction_uuid для HR.
  * @param contact — контакт из Agreemod API
- * @param config — конфигурация (hrDirectionUuid)
+ * @param config — конфигурация (orgStatuses, volunteerStatuses, hrDirectionUuid, currentYear)
  * @returns роль ('org', 'hr', 'volunteer') или null если не определена
  */
 export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): Role | null {

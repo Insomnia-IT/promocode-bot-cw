@@ -73,7 +73,7 @@ export interface ParticipationShort {
  * Ответ Agreemod API (контракт /contacts/search).
  *
  * Поля volunteer и organize — массивы строк (названия ролей).
- * Поле participations содержит UUID направлений из participation_direction.
+ * Поле participations — массив участий: year, direction_uuid, role.
  */
 export interface AgreemodContact {
   uuid: string;
