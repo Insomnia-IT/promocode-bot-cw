@@ -238,11 +238,10 @@ HR UUID: 5597c445-8212-4852-a73a-237fe0afb812
   • Минимальная цена (fixed) — архивируется
 
 Лимиты (limits):
-  org        ∞          ∞          ∞                 ∞
-  hr         ∞          ∞          0                 0
-  volunteer  ∞          ∞          0                 0
-             total      percent20  first_wave_price  minimal_price
-             ∞=безлимит  0=нет доступа  N>0=лимит
+  org: total=∞  percent20=∞  first_wave_price=∞  minimal_price=∞
+  hr: total=∞  percent20=∞  first_wave_price=0  minimal_price=0
+  volunteer: total=∞  percent20=∞  first_wave_price=0  minimal_price=0
+  (∞=безлимит  0=нет доступа  N>0=лимит)
 ```
 
 Полезно для быстрой проверки текущих настроек без чтения файла `app.config.ts`.

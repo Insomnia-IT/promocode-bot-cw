@@ -345,21 +345,15 @@ export function buildConfigText(config: AppConfig): string {
   }
   lines.push('');
 
-  const typeIds = config.discountTypes.map((dt) => dt.id);
   lines.push('Лимиты (limits):');
-  const headerParts = ['total', ...typeIds];
-  const colWidth = Math.max(...headerParts.map((s) => s.length), 6);
-  const fmtCell = (val: number): string => {
-    if (val === -1) return INF;
-    if (val === 0) return '0';
-    return String(val);
-  };
+  const fmtVal = (val: number): string => (val === -1 ? INF : val === 0 ? '0' : String(val));
   for (const [role, limits] of Object.entries(config.limits)) {
-    const cells = headerParts.map((key) => fmtCell(limits[key] ?? -2).padEnd(colWidth));
-    lines.push(`  ${role.padEnd(10)} ${cells.join(' ')}`);
+    const parts = ['total', ...config.discountTypes.map((dt) => dt.id)].map(
+      (key) => `${key}=${fmtVal(limits[key] ?? -2)}`
+    );
+    lines.push(`  ${role}: ${parts.join('  ')}`);
   }
-  lines.push(`  ${' '.repeat(10)} ${headerParts.map((s) => s.padEnd(colWidth)).join(' ')}`);
-  lines.push(`  ${' '.repeat(10)} ∞=безлимит  0=нет доступа  N>0=лимит`);
+  lines.push('  (∞=безлимит  0=нет доступа  N>0=лимит)');
 
   // Пустая строка в конце для красоты
   lines.push('');

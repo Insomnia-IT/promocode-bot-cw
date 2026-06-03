@@ -278,15 +278,17 @@ describe('buildConfigText', () => {
     expect(text).toContain('fixed');
   });
 
-  it('содержит таблицу лимитов', () => {
+  it('содержит лимиты в формате ключ=значение', () => {
     const cfg = mockConfig();
     const text = buildConfigText(cfg);
     expect(text).toContain('Лимиты (limits)');
-    // Проверяем формат строки лимитов: роль + значения
-    expect(text).toContain('org');
-    expect(text).toContain('hr');
-    expect(text).toContain('volunteer');
-    expect(text).toContain('∞'); // -1 → ∞
-    expect(text).toContain('0'); // 0 → 0
+    // Каждая роль — строка вида:  role: total=∞  percent20=∞  ...
+    expect(text).toMatch(/org:.*total=∞.*percent20=∞/);
+    expect(text).toMatch(/hr:.*total=∞.*percent20=∞.*first_wave_price=0/);
+    // volunteer в моке: total=5, percent20=3
+    expect(text).toMatch(/volunteer:.*total=5.*percent20=3.*first_wave_price=0/);
+    // Легенда значений
+    expect(text).toContain('∞=безлимит');
+    expect(text).toContain('0=нет доступа');
   });
 });
