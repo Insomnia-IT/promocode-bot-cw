@@ -4,6 +4,7 @@ import type { AppConfig } from './config';
 import type { Database } from './db';
 import {
   authenticateUser,
+  buildConfigText,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
@@ -246,6 +247,18 @@ export function registerHandlers(
     }
 
     await ctx.reply(TEXTS.chooseDiscountType, { reply_markup: keyboard });
+  });
+
+  // --- /showconfig — только админы ---
+  bot.command('showconfig', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    await ctx.reply(buildConfigText(config));
   });
 
   // --- /archive — только админы ---

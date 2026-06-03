@@ -3,7 +3,13 @@
  * @see src/logic.ts — roleFromAgreemod, roleFromHardcoded, parseCsv, detectPercentage
  */
 import { describe, expect, it } from 'vitest';
-import { detectPercentage, parseCsv, roleFromAgreemod, roleFromHardcoded } from '../../src/logic';
+import {
+  buildConfigText,
+  detectPercentage,
+  parseCsv,
+  roleFromAgreemod,
+  roleFromHardcoded,
+} from '../../src/logic';
 import { mockConfig } from '../helpers';
 
 /** Минимальная мок-конфигурация для тестов roleFromAgreemod */
@@ -223,5 +229,64 @@ describe('parseCsv', () => {
   it('возвращает пустой результат для пустого CSV', async () => {
     const result = await parseCsv('');
     expect(result.rows).toEqual([]);
+  });
+});
+
+// ============================================================================
+// buildConfigText
+// ============================================================================
+
+describe('buildConfigText', () => {
+  it('содержит текущий год', () => {
+    const cfg = mockConfig({ currentYear: 2026 });
+    const text = buildConfigText(cfg);
+    expect(text).toContain('2026');
+  });
+
+  it('содержит orgStatuses как список с bullet', () => {
+    const cfg = mockConfig({
+      orgStatuses: ['организатор', 'бригадир'],
+      volunteerStatuses: ['волонтёр'],
+    });
+    const text = buildConfigText(cfg);
+    expect(text).toContain('Организаторы (orgStatuses)');
+    // Каждый статус — отдельная строка с bullet
+    expect(text).toContain('• организатор');
+    expect(text).toContain('• бригадир');
+    // Не через запятую
+    expect(text).not.toMatch(/организатор, бригадир/);
+  });
+
+  it('содержит volunteerStatuses как список с bullet', () => {
+    const cfg = mockConfig({
+      orgStatuses: ['организатор'],
+      volunteerStatuses: ['волонтёр', 'медик'],
+    });
+    const text = buildConfigText(cfg);
+    expect(text).toContain('Волонтёры (volunteerStatuses)');
+    expect(text).toContain('• волонтёр');
+    expect(text).toContain('• медик');
+    expect(text).not.toMatch(/волонтёр, медик/);
+  });
+
+  it('содержит типы скидок с категорией', () => {
+    const cfg = mockConfig();
+    const text = buildConfigText(cfg);
+    expect(text).toContain('20%');
+    expect(text).toContain('percentage');
+    expect(text).toContain('Цена первой волны');
+    expect(text).toContain('fixed');
+  });
+
+  it('содержит таблицу лимитов', () => {
+    const cfg = mockConfig();
+    const text = buildConfigText(cfg);
+    expect(text).toContain('Лимиты (limits)');
+    // Проверяем формат строки лимитов: роль + значения
+    expect(text).toContain('org');
+    expect(text).toContain('hr');
+    expect(text).toContain('volunteer');
+    expect(text).toContain('∞'); // -1 → ∞
+    expect(text).toContain('0'); // 0 → 0
   });
 });

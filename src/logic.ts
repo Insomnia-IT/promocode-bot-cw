@@ -300,6 +300,74 @@ export async function issueCode(
 }
 
 // ============================================================================
+// Форматирование конфигурации
+// ============================================================================
+
+const INF = '\u221e';
+
+/**
+ * Форматирует конфигурацию бота для команды /showconfig.
+ *
+ * @param config — конфигурация приложения
+ * @returns отформатированный текст
+ */
+export function buildConfigText(config: AppConfig): string {
+  const lines: string[] = [];
+
+  lines.push('📋 Конфигурация бота');
+  lines.push('');
+
+  const categoryComment = (cat: 'percentage' | 'fixed'): string =>
+    cat === 'percentage' ? 'не архивируется' : 'архивируется';
+
+  lines.push(`Текущий год: ${config.currentYear}`);
+  lines.push(`Антиспам: ${config.requestLimitSeconds} с`);
+  if (config.hrDirectionUuid) {
+    lines.push(`HR UUID: ${config.hrDirectionUuid}`);
+  }
+  lines.push('');
+
+  lines.push('Организаторы (orgStatuses):');
+  for (const s of config.orgStatuses) {
+    lines.push(`  \u2022 ${s}`);
+  }
+  lines.push('');
+
+  lines.push('Волонтёры (volunteerStatuses):');
+  for (const s of config.volunteerStatuses) {
+    lines.push(`  \u2022 ${s}`);
+  }
+  lines.push('');
+
+  lines.push('Типы скидок (discountTypes):');
+  for (const dt of config.discountTypes) {
+    lines.push(`  \u2022 ${dt.discountName} (${dt.category}) — ${categoryComment(dt.category)}`);
+  }
+  lines.push('');
+
+  const typeIds = config.discountTypes.map((dt) => dt.id);
+  lines.push('Лимиты (limits):');
+  const headerParts = ['total', ...typeIds];
+  const colWidth = Math.max(...headerParts.map((s) => s.length), 6);
+  const fmtCell = (val: number): string => {
+    if (val === -1) return INF;
+    if (val === 0) return '0';
+    return String(val);
+  };
+  for (const [role, limits] of Object.entries(config.limits)) {
+    const cells = headerParts.map((key) => fmtCell(limits[key] ?? -2).padEnd(colWidth));
+    lines.push(`  ${role.padEnd(10)} ${cells.join(' ')}`);
+  }
+  lines.push(`  ${' '.repeat(10)} ${headerParts.map((s) => s.padEnd(colWidth)).join(' ')}`);
+  lines.push(`  ${' '.repeat(10)} ∞=безлимит  0=нет доступа  N>0=лимит`);
+
+  // Пустая строка в конце для красоты
+  lines.push('');
+
+  return lines.join('\n');
+}
+
+// ============================================================================
 // Парсинг CSV/XLSX
 // ============================================================================
 

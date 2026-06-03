@@ -315,6 +315,52 @@ describe('/archive', () => {
 });
 
 // ------------------------------------------------------------------
+// /showconfig
+// ------------------------------------------------------------------
+describe('/showconfig', () => {
+  it('админу показывает конфигурацию', async () => {
+    setup({ admins: ['admin'] });
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'showconfig')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledTimes(1);
+    const text: string = ctx.reply.mock.calls[0][0];
+    expect(text).toContain('2026');
+    expect(text).toContain('организатор');
+    expect(text).toContain('волонтёр');
+    expect(text).toContain('20%');
+    expect(text).toContain('limits');
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findMw('command', 'showconfig')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
+  });
+
+  it('ничего не делает если person не установлен', async () => {
+    setup();
+    const ctx = makeCtx();
+    await findMw('command', 'showconfig')?.fn(ctx);
+    expect(ctx.reply).not.toHaveBeenCalled();
+  });
+});
+
+// ------------------------------------------------------------------
 // Антиспам middleware (bot.use #1)
 // ------------------------------------------------------------------
 describe('anti-spam middleware', () => {

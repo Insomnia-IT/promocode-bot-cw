@@ -21,6 +21,7 @@ describe('texts', () => {
     const text = TEXTS.help('Bob', true);
     expect(text).toContain('/stat');
     expect(text).toContain('/metrics');
+    expect(text).toContain('/showconfig');
     expect(text).toContain('/archive');
     expect(text).toContain('XLSX');
     expect(text).toContain('CSV');
