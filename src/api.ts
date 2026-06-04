@@ -37,8 +37,9 @@ export class MetricsApi {
    *     @query period — '24h' | '7d' (default) | '30d' | 'all'
    *
    *   /api/metrics/timeseries?period=7d
-   *     — claims по дням и типам скидок
+   *     — claims по дням (24h — по часам) и типам скидок
    *     @query period — '24h' | '7d' (default) | '30d' | 'all'
+   *     @returns { types, points[], granularity: 'day'|'hour' }
    *
    *   /api/metrics/users?limit=15&period=7d&type=
    *     — топ пользователей по claims; per-type breakdown
@@ -125,6 +126,15 @@ export class MetricsApi {
         return "INTERVAL '1000' YEAR";
       default:
         return "INTERVAL '7' DAY";
+    }
+  }
+
+  private timeseriesStepInterval(period: string): string {
+    switch (period) {
+      case '24h':
+        return "INTERVAL '1' HOUR";
+      default:
+        return "INTERVAL '1' DAY";
     }
   }
 
@@ -216,10 +226,12 @@ export class MetricsApi {
 
   private async timeseries(period: string): Promise<Response> {
     const interval = this.intervalClause(period);
+    const stepInterval = this.timeseriesStepInterval(period);
+    const granularity = period === '24h' ? 'hour' : 'day';
 
     const rows = await this.queryAnalytics(`
       SELECT
-        toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day,
+        toStartOfInterval(timestamp, ${stepInterval}) AS day,
         blob3 AS discount_type,
         SUM(_sample_interval * double1) AS cnt
       FROM promocode_bot_metrics
@@ -238,25 +250,42 @@ export class MetricsApi {
     }
     const types = Array.from(allTypes).sort();
 
-    // Группируем по дням, в каждом дне — значения по типам
-    const byDate = new Map<string, Record<string, number>>();
+    // Группируем по временным слотам (час / день)
+    const bySlot = new Map<string, Record<string, number>>();
+    const slotLabels = new Map<string, string>();
     for (const row of rows as Record<string, unknown>[]) {
-      const day = String(row.day ?? '').substring(0, 10);
-      if (!day) continue;
-      if (!byDate.has(day)) {
-        byDate.set(day, {});
+      const raw = String(row.day ?? '');
+      if (!raw) continue;
+
+      let key: string;
+      let label: string;
+      if (granularity === 'hour') {
+        key = raw.substring(0, 13); // "2026-06-04 10"
+        label = raw.substring(0, 16).replace('T', ' '); // "2026-06-04 10:00"
+      } else {
+        key = raw.substring(0, 10); // "2026-06-04"
+        label = key;
       }
-      const entry = byDate.get(day) as Record<string, number>;
+
+      if (!bySlot.has(key)) {
+        bySlot.set(key, {});
+      }
+      const entry = bySlot.get(key) as Record<string, number>;
       const type = String(row.discount_type ?? '');
       const cnt = Math.round(Number(row.cnt ?? 0));
       entry[type] = (entry[type] ?? 0) + cnt;
+      slotLabels.set(key, label);
     }
 
-    const points = Array.from(byDate.entries())
+    const points = Array.from(bySlot.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, values]) => ({ date, ...values }));
+      .map(([date, values]) => ({
+        date,
+        label: slotLabels.get(date) ?? date,
+        ...values,
+      }));
 
-    return this.json(200, { types, points });
+    return this.json(200, { types, points, granularity });
   }
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {

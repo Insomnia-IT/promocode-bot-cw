@@ -72,12 +72,18 @@ function updateCards(summary, healthVal) {
   }
 }
 
-function renderClaimsChart(data) {
-  const { types, points } = data;
+function renderClaimsChart(data, period) {
+  const { types, points, granularity } = data;
   if (!types || types.length === 0) return;
 
-  const labels = points.map((p) => p.date);
+  const isHourly = granularity === 'hour' || period === '24h';
+  const labels = points.map((p) => p.label || p.date);
   const ctx = document.getElementById('claimsChart').getContext('2d');
+
+  const titleEl = document.getElementById('claimsChartTitle');
+  if (titleEl) {
+    titleEl.textContent = isHourly ? '\uD83D\uDCC8 Выдачи по часам' : '\uD83D\uDCC8 Выдачи по дням';
+  }
 
   if (claimsChart) claimsChart.destroy();
 
@@ -226,7 +232,7 @@ async function loadAll() {
     typeLabels = summary.typeLabels || {};
     const healthVal = fmtNumber(health.agreemodErrors + health.spamTriggers + health.authFailures);
     updateCards(summary, healthVal);
-    renderClaimsChart(timeseries);
+    renderClaimsChart(timeseries, currentPeriod);
     renderTypeChart(timeseries);
     renderTopUsers(users, summary);
     renderByTypeLeaders(users, summary);

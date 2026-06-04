@@ -200,7 +200,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 
 **API дашборда** (прокси к Analytics Engine SQL API):
 - `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, errors)
-- `GET /api/metrics/timeseries?period=7d` — claims по дням и типам
+- `GET /api/metrics/timeseries?period=7d` — claims по дням (24h — по часам) и типам
 - `GET /api/metrics/users?limit=15&period=7d&type=` — топ пользователей
 - `GET /api/metrics/health` — ошибки, спам, auth failures
 

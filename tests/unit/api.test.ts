@@ -184,12 +184,47 @@ describe('MetricsApi', () => {
         new Request('http://localhost/api/metrics/timeseries?period=7d')
       );
       const body = await res.json();
+      expect(body.granularity).toBe('day');
       expect(body.types).toEqual(['first_wave_price', 'percent20']);
       expect(body.points).toHaveLength(2);
       expect(body.points[0].date).toBe('2026-06-01');
+      expect(body.points[0].label).toBe('2026-06-01');
       expect(body.points[0].percent20).toBe(3);
       expect(body.points[1].date).toBe('2026-06-02');
+      expect(body.points[1].label).toBe('2026-06-02');
       expect(body.points[1].percent20).toBe(2);
+    });
+
+    it('возвращает почасовую гранулярность для 24h', async () => {
+      qaSpy.mockResolvedValueOnce([
+        { day: '2026-06-04 10:00:00', discount_type: 'percent20', cnt: 3 },
+        { day: '2026-06-04 11:00:00', discount_type: 'percent20', cnt: 2 },
+      ]);
+
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/timeseries?period=24h')
+      );
+      const body = await res.json();
+      expect(body.granularity).toBe('hour');
+      expect(body.points).toHaveLength(2);
+      expect(body.points[0].date).toBe('2026-06-04 10');
+      expect(body.points[0].label).toBe('2026-06-04 10:00');
+      expect(body.points[0].percent20).toBe(3);
+      expect(body.points[1].date).toBe('2026-06-04 11');
+      expect(body.points[1].label).toBe('2026-06-04 11:00');
+      expect(body.points[1].percent20).toBe(2);
+    });
+
+    it('использует INTERVAL 1 HOUR в SQL для 24h', async () => {
+      qaSpy.mockResolvedValueOnce([]);
+      await api.handle(new Request('http://localhost/api/metrics/timeseries?period=24h'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1' HOUR"));
+    });
+
+    it('использует INTERVAL 1 DAY в SQL для 7d', async () => {
+      qaSpy.mockResolvedValueOnce([]);
+      await api.handle(new Request('http://localhost/api/metrics/timeseries?period=7d'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1' DAY"));
     });
 
     it('возвращает пустой массив при отсутствии данных', async () => {
@@ -199,6 +234,7 @@ describe('MetricsApi', () => {
       const body = await res.json();
       expect(body.types).toEqual([]);
       expect(body.points).toEqual([]);
+      expect(body.granularity).toBe('day');
     });
   });
 

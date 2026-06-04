@@ -343,7 +343,7 @@ https://{project-name}.pages.dev
 #### Что показывает дашборд
 
 - **Карточки:** Claims, Users, Codes Remaining, Archived, Errors
-- **Графики:** выдачи по дням (stacked bar), по типам скидок (doughnut)
+- **Графики:** выдачи по дням / по часам (при 24ч), по типам скидок (doughnut)
 - **Топ пользователей:** таблица (username, кол-во выдач, любимый тип)
 - **Лидеры по типам:** топ-3 по каждому типу скидок
 - **Period switcher:** 24ч / 7д / 30д / Всё время
@@ -362,7 +362,7 @@ URL Worker задаётся через переменную окружения `
 | Эндпоинт | Параметры | Возвращает |
 |----------|-----------|-----------|
 | `GET /api/metrics/summary` | `period=7d` | totalClaims, uniqueUsers, claimsByType, codesRemaining, archived |
-| `GET /api/metrics/timeseries` | `period=7d` | claims по дням с разбивкой по типам |
+| `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
 | `GET /api/metrics/users` | `limit=15&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
 | `GET /api/metrics/health` | — | agreemodErrors, spamTriggers, authFailures за 24ч |
 
