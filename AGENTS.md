@@ -56,7 +56,7 @@ src/
 ├── index.ts        # Точка входа Worker, grammY + webhook, инициализация
 ├── config.ts       # Загрузка и валидация конфигурации из wrangler env vars
 ├── texts.ts        # ВСЕ пользовательские тексты — строго в одном файле
-├── types.ts        # Типы (Person, LimitConfig, TimeseriesPoint, …)
+├── types.ts        # Типы (Person, TimeseriesPoint, PendingRow, …)
 ├── db.ts           # Все D1-запросы (CRUD + инициализация схемы + логирование)
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
@@ -319,7 +319,7 @@ type Role = 'org' | 'hr' | 'volunteer';
 "limits": {
   "org":       { "total": -1, "percent20": -1, "first_wave_price": -1, "minimal_price": -1 },
   "hr":        { "total": -1, "percent20": -1, "first_wave_price": 0,  "minimal_price": 0 },
-  "volunteer": { "total": 5,  "percent20": 5,  "first_wave_price": 0,  "minimal_price": 0 }
+  "volunteer": { "total": -1, "percent20": -1, "first_wave_price": 0,  "minimal_price": 0 }
 }
 ```
 
