@@ -354,8 +354,8 @@ function canClaim(person, typeId):
 ```typescript
 discountTypes: [
   { id: 'percent20',        discountName: '20%',              category: 'percentage' as const },
-  { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' as const },
-  { id: 'minimal_price',    discountName: 'Минимальная цена',  category: 'fixed' as const },
+  { id: 'first_wave_price', discountName: 'Цена первой волны (4095)', category: 'fixed' as const },
+  { id: 'minimal_price',    discountName: 'Минимальная цена (1575)',  category: 'fixed' as const },
 ]
 ```
 

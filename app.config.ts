@@ -129,8 +129,8 @@ const appConfig: AppPublicConfig = {
    */
   discountTypes: [
     { id: 'percent20', discountName: '20%', category: 'percentage' },
-    { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
-    { id: 'minimal_price', discountName: 'Минимальная цена', category: 'fixed' },
+    { id: 'first_wave_price', discountName: 'Цена первой волны (4095)', category: 'fixed' },
+    { id: 'minimal_price', discountName: 'Минимальная цена (1575)', category: 'fixed' },
   ],
 
   /**
