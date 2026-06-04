@@ -221,8 +221,15 @@ _Подробнее: /stat_
 📋 Конфигурация бота
 
 Режим: Agreemod
+  Аутентификация через Agreemod API
+
+Agreemod URL: https://agreemod.example.com/api/v1/
 Agreemod: ✅ Доступен
-URL: https://agreemod.example.com/api/v1/
+
+⚠️ Hardcoded-списки не используются (режим Agreemod)
+Org-список: 0 аккаунтов
+HR-список: 0 аккаунтов
+Volunteer-список: 0 аккаунтов
 
 Текущий год: 2026
 Антиспам: 0.5 с
@@ -257,6 +264,12 @@ HR UUID: 5597c445-8212-4852-a73a-237fe0afb812
 📋 Конфигурация бота
 
 Режим: Hardcoded
+  Аутентификация через hardcoded-списки
+
+⚠️ Agreemod не используется (режим Hardcoded)
+Agreemod URL: (пусто)
+Agreemod: ⚠️ не настроен
+
 Org-список: 15 аккаунтов
 HR-список: 3 аккаунтов
 Volunteer-список: 50 аккаунтов

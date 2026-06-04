@@ -170,7 +170,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
-| `AGREEMOD_URL` | Нет | URL Agreemod API (без него — hardcoded-списки) |
+| `AGREEMOD_URL` | Нет | URL Agreemod API (без него — runtime-ошибка при useAgreemod: true; не нужен при false) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
 | `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID |

@@ -108,20 +108,20 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  2. grammY middleware: антиспам (in-memory Map)
     └── metrics?.spam() при срабатывании
   3. grammY middleware: аутентификация
-     ├── admin → always pass
-     ├── agreemod.ts.getPerson(username, config.currentYear)
-     │   ├── успех → logic.roleFromAgreemod()
-     │   │   ├── filter participations by year === currentYear
-     │   │   │   ├── нет участий → отказ
-     │   │   │   └── есть участия → проверка ролей:
-     │   │   │       ├── роль в config.orgStatuses → org
-     │   │   │       ├── роль в config.volunteerStatuses:
-     │   │   │       │   ├── direction_uuid === hrDirectionUuid → hr
-     │   │   │       │   └── иначе → volunteer
+      ├── admin → always pass
+      ├── useAgreemod: true → agreemod.ts.getPerson(username, config.currentYear)
+      │   ├── успех → logic.roleFromAgreemod()
+      │   │   ├── filter participations by year === currentYear
+      │   │   │   ├── нет участий → отказ
+      │   │   │   └── есть участия → проверка ролей:
+      │   │   │       ├── роль в config.orgStatuses → org
+      │   │   │       ├── роль в config.volunteerStatuses:
+      │   │   │       │   ├── direction_uuid === hrDirectionUuid → hr
+      │   │   │       │   └── иначе → volunteer
       │   │   │       └── роль не из списков → отказ
       │   ├── not found → отказ
-      │   ├── useAgreemod: false → roleFromHardcoded()
-      │   └── useAgreemod: true, ошибка сети/API → systemError
+      │   └── ошибка сети/API → systemError
+      └── useAgreemod: false → roleFromHardcoded()
     ├── metrics?.auth() на каждом исходе
     └── Результат → Person { userId, username, name, role }
  4. db.upsertUser()
