@@ -62,6 +62,7 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     botToken: 'test-token',
     webhookSecret: '',
     admins: ['admin'],
+    useAgreemod: true,
     requestLimitSeconds: 0.5,
     agreemodUrl: 'http://test',
     agreemodLogin: '',
@@ -156,7 +157,10 @@ function setup(config?: Record<string, unknown>) {
   const bot = new (BotMock as unknown as new (...args: unknown[]) => Record<string, unknown>)();
   const cfg = makeConfig(config);
   const db = makeDb();
-  const agreemod = { getPerson: vi.fn() };
+  const agreemod = {
+    getPerson: vi.fn(),
+    checkConnection: vi.fn().mockResolvedValue({ ok: true, status: 'Доступен' }),
+  };
   const metrics = makeMetrics();
   registerHandlers(
     bot as never,
@@ -172,7 +176,10 @@ function setupWithDb(db: ReturnType<typeof makeDb>, config?: Record<string, unkn
   middlewares.length = 0;
   const bot = new (BotMock as unknown as new (...args: unknown[]) => Record<string, unknown>)();
   const cfg = makeConfig(config);
-  const agreemod = { getPerson: vi.fn() };
+  const agreemod = {
+    getPerson: vi.fn(),
+    checkConnection: vi.fn().mockResolvedValue({ ok: true, status: 'Доступен' }),
+  };
   const metrics = makeMetrics();
   registerHandlers(
     bot as never,
@@ -318,7 +325,7 @@ describe('/archive', () => {
 // /showconfig
 // ------------------------------------------------------------------
 describe('/showconfig', () => {
-  it('админу показывает конфигурацию', async () => {
+  it('админу показывает конфигурацию с режимом Agreemod', async () => {
     setup({ admins: ['admin'] });
     const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
     (ctx as unknown as { person: unknown }).person = {
@@ -331,6 +338,8 @@ describe('/showconfig', () => {
     await findMw('command', 'showconfig')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledTimes(1);
     const text: string = ctx.reply.mock.calls[0][0];
+    expect(text).toContain('Режим: Agreemod');
+    expect(text).toContain('Доступен');
     expect(text).toContain('2026');
     expect(text).toContain('организатор');
     expect(text).toContain('волонтёр');
@@ -426,15 +435,14 @@ describe('auth middleware', () => {
     expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer');
   });
 
-  it('отвечает ошибкой и НЕ вызывает next при неудачной аутентификации', async () => {
+  it('отвечает системной ошибкой при недоступности Agreemod (без fallback)', async () => {
     const { agreemod } = setup();
     agreemod.getPerson.mockRejectedValue(new Error('fail'));
 
     const next = vi.fn().mockResolvedValue(undefined);
     const ctx = makeCtx();
     await middlewares[1]?.fn(ctx, next);
-    expect(ctx.reply).toHaveBeenCalled();
-    // fallback на hardcoded, но testuser не в списках — userNotFound
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.systemError);
     expect(next).not.toHaveBeenCalled();
   });
 

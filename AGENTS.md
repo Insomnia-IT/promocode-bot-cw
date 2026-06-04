@@ -282,32 +282,33 @@ type Role = 'org' | 'hr' | 'volunteer';
 
 | Роль | Признак | Источник |
 |------|---------|----------|
-| `org` | Организатор | Agreemod: `role === 'организатор'`. Hardcoded: `hardcoded_org.txt` |
-| `hr` | HR-волонтёр | Agreemod: волонтёр с `hrDirectionUuid` в направлениях (direction-based). Hardcoded: `hardcoded_hr.txt`. Fallback: при API-ответе 'волонтёр' дополнительно проверяется hardcoded HR. |
-| `volunteer` | Волонтёр | Agreemod: `role === 'волонтёр'` без UUID HR. Hardcoded: `hardcoded_volunteer.txt` |
+| `org` | Организатор | Agreemod: participations с ролью из `orgStatuses`. Hardcoded: `hardcoded_org.txt` |
+| `hr` | HR-волонтёр | Agreemod: волонтёр с `hrDirectionUuid` в participations direction_uuid (direction-based). Hardcoded: `hardcoded_hr.txt` |
+| `volunteer` | Волонтёр | Agreemod: participations с ролью из `volunteerStatuses` без HR UUID. Hardcoded: `hardcoded_volunteer.txt` |
 | `admin` | Администратор | username в массиве `ADMINS` из конфига |
 
 **Приоритет при дублировании в hardcoded-списках:** org > hr > volunteer.
-Пользователь, найденный в `hardcoded_org.txt` и `hardcoded_hr.txt`, получает роль `org`.
 
 ### 9.2 Аутентификация
+
+Режим определяется `config.useAgreemod`:
+- `true` — Agreemod API (по умолчанию). При ошибке — `systemError`, без fallback.
+- `false` — только hardcoded-списки. При пустых списках — `systemError`.
 
 ```
 1. Получить username из ctx.from
 2. Если нет username → TEXTS.noUsername
 3. admin → всегда org (проверяется ДО всех остальных)
-4. Попытка Agreemod API (только если AGREEMOD_URL задан):
-   a. Успех, пользователь найден:
-      - role='организатор' → org
-      - role='волонтёр':
-           hrDirectionUuid в volunteer+organize? → hr (direction-based; работает если API возвращает UUID)
-          иначе → проверить hardcoded HR → hr | volunteer
-      - role не определён (null/unknown) → отказ (Agreemod авторитетен)
-   b. Пользователь не найден → отказ
-   c. Ошибка сети / 500 → fallback на все hardcoded списки
-5. Hardcoded (API не настроен ИЛИ упал): org → hr → volunteer
-6. Не найден нигде → TEXTS.userNotFound
-7. Сохранение: db.upsertUser()
+4. Если useAgreemod:
+   a. Agreemod API (getPerson):
+      - Найден, есть participations за currentYear → roleFromAgreemod()
+      - Найден, нет participations → TEXTS.noParticipation
+      - Не найден → TEXTS.userNotFound
+      - Ошибка сети/API → TEXTS.systemError (НЕ hardcoded fallback)
+5. Если !useAgreemod (hardcoded):
+   a. Все три списка пусты → TEXTS.systemError
+   b. roleFromHardcoded(username) → person | userNotFound
+6. Сохранение: db.upsertUser()
 ```
 
 ### 9.3 Лимиты — полностью из конфига

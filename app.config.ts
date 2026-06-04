@@ -10,6 +10,17 @@ import type { AppPublicConfig } from './src/config';
 
 const appConfig: AppPublicConfig = {
   /**
+   * Режим аутентификации: true — Agreemod API, false — hardcoded-списки.
+   *
+   * true: бот обращается к Agreemod API для определения роли пользователя.
+   *   При ошибке сети/API пользователь получает systemError (НЕ fallback).
+   * false: бот использует только hardcoded-списки (orgList, hrList, volunteerList).
+   *   Если все три списка пусты — пользователь получает systemError.
+   * Администраторы (из ADMINS) всегда проходят независимо от режима.
+   */
+  useAgreemod: true,
+
+  /**
    * Интервал антиспама в секундах.
    *
    * Защита от двойного нажатия inline-кнопок пользователем.

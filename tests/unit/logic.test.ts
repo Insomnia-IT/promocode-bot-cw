@@ -237,57 +237,52 @@ describe('parseCsv', () => {
 // ============================================================================
 
 describe('buildConfigText', () => {
-  it('содержит текущий год', () => {
+  it('содержит текущий год', async () => {
     const cfg = mockConfig({ currentYear: 2026 });
-    const text = buildConfigText(cfg);
+    const text = await buildConfigText(cfg);
     expect(text).toContain('2026');
   });
 
-  it('содержит orgStatuses как список с bullet', () => {
+  it('содержит orgStatuses как список с bullet', async () => {
     const cfg = mockConfig({
       orgStatuses: ['организатор', 'бригадир'],
       volunteerStatuses: ['волонтёр'],
     });
-    const text = buildConfigText(cfg);
+    const text = await buildConfigText(cfg);
     expect(text).toContain('Организаторы (orgStatuses)');
-    // Каждый статус — отдельная строка с bullet
     expect(text).toContain('• организатор');
     expect(text).toContain('• бригадир');
-    // Не через запятую
     expect(text).not.toMatch(/организатор, бригадир/);
   });
 
-  it('содержит volunteerStatuses как список с bullet', () => {
+  it('содержит volunteerStatuses как список с bullet', async () => {
     const cfg = mockConfig({
       orgStatuses: ['организатор'],
       volunteerStatuses: ['волонтёр', 'медик'],
     });
-    const text = buildConfigText(cfg);
+    const text = await buildConfigText(cfg);
     expect(text).toContain('Волонтёры (volunteerStatuses)');
     expect(text).toContain('• волонтёр');
     expect(text).toContain('• медик');
     expect(text).not.toMatch(/волонтёр, медик/);
   });
 
-  it('содержит типы скидок с категорией', () => {
+  it('содержит типы скидок с категорией', async () => {
     const cfg = mockConfig();
-    const text = buildConfigText(cfg);
+    const text = await buildConfigText(cfg);
     expect(text).toContain('20%');
     expect(text).toContain('percentage');
     expect(text).toContain('Цена первой волны');
     expect(text).toContain('fixed');
   });
 
-  it('содержит лимиты в формате ключ=значение', () => {
+  it('содержит лимиты в формате ключ=значение', async () => {
     const cfg = mockConfig();
-    const text = buildConfigText(cfg);
+    const text = await buildConfigText(cfg);
     expect(text).toContain('Лимиты (limits)');
-    // Каждая роль — строка вида:  role: total=∞  percent20=∞  ...
     expect(text).toMatch(/org:.*total=∞.*percent20=∞/);
     expect(text).toMatch(/hr:.*total=∞.*percent20=∞.*first_wave_price=0/);
-    // volunteer в моке: total=5, percent20=3
     expect(text).toMatch(/volunteer:.*total=5.*percent20=3.*first_wave_price=0/);
-    // Легенда значений
     expect(text).toContain('∞=безлимит');
     expect(text).toContain('0=нет доступа');
   });

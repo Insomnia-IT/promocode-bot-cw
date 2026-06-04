@@ -1,4 +1,4 @@
-import type { AgreemodClient } from './agreemod';
+import type { AgreemodClient, AgreemodHealth } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
 import type { MetricsService } from './metrics';
@@ -9,7 +9,7 @@ import type { AgreemodContact, PendingRow, Person, Role, TopClaimer } from './ty
  * Ядро бизнес-логики бота.
  *
  * Содержит:
- * - Аутентификацию (Agreemod API → fallback hardcoded-списки)
+ * - Аутентификацию (Agreemod API или hardcoded-списки, без fallback)
  * - Определение роли пользователя
  * - Проверку лимитов (полностью из конфига)
  * - Выдачу промокода
@@ -100,20 +100,18 @@ export function roleFromHardcoded(
 }
 
 /**
- * Основной метод аутентификации: Agreemod → fallback hardcoded.
+ * Основной метод аутентификации: Agreemod API или hardcoded-списки (без fallback).
  *
- * Роль определяется из participations Agreemod API:
- * - Статусы из config.orgStatuses → org
- * - Статусы из config.volunteerStatuses + direction_uuid → hr или volunteer
- * - Нет participations за currentYear → доступ запрещён
+ * Режим определяется config.useAgreemod:
+ * - true: Agreemod API. При ошибке сети/API — systemError (без fallback).
+ * - false: только hardcoded-списки. При пустых списках — systemError.
  *
- * После Agreemod API для роли 'volunteer' дополнительно проверяет
- * hardcoded-список HR (fallback на случай если direction_uuid не заполнен).
+ * Администраторы всегда проходят независимо от режима.
  *
  * @param username — Telegram @username (без @)
  * @param fullName — имя из Telegram (first_name + last_name)
  * @param userId — Telegram user_id
- * @param config — конфигурация приложения (currentYear, orgStatuses, volunteerStatuses)
+ * @param config — конфигурация приложения
  * @param agreemod — клиент Agreemod API
  * @returns объект Person или текст ошибки для отправки пользователю
  */
@@ -143,12 +141,12 @@ export async function authenticateUser(
     };
   }
 
-  // Agreemod API — только если настроен URL
-  if (config.agreemodUrl) {
+  if (config.useAgreemod) {
+    // Режим Agreemod API
     try {
       const contact = await agreemod.getPerson(username, config.currentYear);
       if (contact) {
-        // Пользователь найден, но нет участий за текущий год — персонализированный отказ
+        // Пользователь найден, но нет участий за текущий год
         const hasCurrentParticipation = contact.participations.some(
           (p) => p.year === config.currentYear
         );
@@ -160,40 +158,46 @@ export async function authenticateUser(
 
         const role = roleFromAgreemod(contact, config);
         if (role) {
-          // Если Agreemod вернул волонтёра — проверяем hardcoded HR (fallback на время бага API)
-          let finalRole = role;
-          if (finalRole === 'volunteer' && config.hrList.includes(username.toLowerCase())) {
-            finalRole = 'hr';
-          }
-          metrics?.auth(userId, 'agreemod', 'success', finalRole);
+          metrics?.auth(userId, 'agreemod', 'success', role);
           return {
             person: {
               userId,
               username,
-              name: `${roleLabel(finalRole)} ${contact.name || fullName || username}`,
-              role: finalRole,
+              name: `${roleLabel(role)} ${contact.name || fullName || username}`,
+              role,
             },
           };
         }
-        // Agreemod ответил, но роль не волонтёр/организатор — отказ
+        // Agreemod ответил, но роль не волонтёр/организатор
         metrics?.auth(userId, 'agreemod', 'denied');
         return { person: null, errorText: TEXTS.claimDenied };
       }
-      // Agreemod ответил, пользователь не найден — отказ
+      // Agreemod ответил, пользователь не найден
       metrics?.auth(userId, 'agreemod', 'not_found');
       return { person: null, errorText: TEXTS.userNotFound };
     } catch (e) {
-      // Agreemod недоступен — fallback на hardcoded
+      // Agreemod недоступен — systemError (без fallback)
       console.error(
         JSON.stringify({
           event: 'agreemod_error',
           error: e instanceof Error ? e.message : String(e),
         })
       );
+      metrics?.auth(userId, 'agreemod', 'error');
+      return { person: null, errorText: TEXTS.systemError };
     }
   }
 
-  // Hardcoded-списки (Agreemod не настроен ИЛИ упал)
+  // Режим hardcoded-списков
+  if (
+    config.orgList.length === 0 &&
+    config.hrList.length === 0 &&
+    config.volunteerList.length === 0
+  ) {
+    metrics?.auth(userId, 'hardcoded', 'error');
+    return { person: null, errorText: TEXTS.systemError };
+  }
+
   const hardcodedRole = roleFromHardcoded(
     username,
     config.orgList,
@@ -318,10 +322,17 @@ const INF = '\u221e';
 /**
  * Форматирует конфигурацию бота для команды /showconfig.
  *
+ * В режиме Agreemod показывает статус соединения и URL.
+ * В режиме hardcoded показывает количество аккаунтов в каждом списке.
+ *
  * @param config — конфигурация приложения
+ * @param agreemod — опциональный клиент Agreemod API для проверки соединения
  * @returns отформатированный текст
  */
-export function buildConfigText(config: AppConfig): string {
+export async function buildConfigText(
+  config: AppConfig,
+  agreemod?: AgreemodClient
+): Promise<string> {
   const lines: string[] = [];
 
   lines.push('📋 Конфигурация бота');
@@ -329,6 +340,25 @@ export function buildConfigText(config: AppConfig): string {
 
   const categoryComment = (cat: 'percentage' | 'fixed'): string =>
     cat === 'percentage' ? 'не архивируется' : 'архивируется';
+
+  lines.push(`Режим: ${config.useAgreemod ? 'Agreemod' : 'Hardcoded'}`);
+
+  if (config.useAgreemod) {
+    let status = '—';
+    if (agreemod) {
+      const health: AgreemodHealth = await agreemod.checkConnection();
+      status = health.ok ? `✅ ${health.status}` : `❌ ${health.status}`;
+    }
+    lines.push(`Agreemod: ${status}`);
+    if (config.agreemodUrl) {
+      lines.push(`URL: ${config.agreemodUrl}`);
+    }
+  } else {
+    lines.push(`Org-список: ${config.orgList.length} аккаунтов`);
+    lines.push(`HR-список: ${config.hrList.length} аккаунтов`);
+    lines.push(`Volunteer-список: ${config.volunteerList.length} аккаунтов`);
+  }
+  lines.push('');
 
   lines.push(`Текущий год: ${config.currentYear}`);
   lines.push(`Антиспам: ${config.requestLimitSeconds} с`);
@@ -365,7 +395,6 @@ export function buildConfigText(config: AppConfig): string {
   }
   lines.push('  (∞=безлимит  0=нет доступа  N>0=лимит)');
 
-  // Пустая строка в конце для красоты
   lines.push('');
 
   return lines.join('\n');

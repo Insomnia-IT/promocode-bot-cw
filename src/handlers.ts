@@ -258,7 +258,7 @@ export function registerHandlers(
       return;
     }
 
-    await ctx.reply(buildConfigText(config));
+    await ctx.reply(await buildConfigText(config, agreemod));
   });
 
   // --- /archive — только админы ---

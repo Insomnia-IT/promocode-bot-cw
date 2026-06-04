@@ -13,6 +13,13 @@ import type { AgreemodContact, ParticipationShort } from './types';
  * @see tests/integration/agreemod.test.ts — мониторинг состояния API
  */
 
+/** Результат проверки соединения с Agreemod API. */
+export interface AgreemodHealth {
+  ok: boolean;
+  /** Человекочитаемый статус: 'Доступен', 'Ошибка авторизации', 'Недоступен: ...' */
+  status: string;
+}
+
 /** Ответ Agreemod API при ошибке или пустом результате. */
 export class AgreemodError extends Error {
   constructor(message: string) {
@@ -109,5 +116,40 @@ export class AgreemodClient {
       organize: Array.isArray(contact.organize) ? (contact.organize as string[]) : [],
       participations,
     };
+  }
+
+  /**
+   * Проверяет доступность Agreemod API.
+   *
+   * Выполняет запрос к contacts/search с параметром _hc_ (health check),
+   * чтобы избежать кеширования. Не требует валидного telegram-имени.
+   *
+   * @returns AgreemodHealth с ok и человекочитаемым статусом
+   */
+  async checkConnection(): Promise<AgreemodHealth> {
+    const auth = btoa(`${this.login}:${this.password}`);
+
+    const url = new URL('contacts/search', this.baseUrl);
+    url.searchParams.set('_hc_', '1');
+
+    try {
+      const response = await fetch(url.toString(), {
+        headers: { Authorization: `Basic ${auth}` },
+      });
+
+      if (response.status === 200) {
+        return { ok: true, status: 'Доступен' };
+      }
+      if (response.status === 401) {
+        return { ok: false, status: 'Ошибка авторизации' };
+      }
+
+      return { ok: false, status: `Недоступен: HTTP ${response.status}` };
+    } catch (e) {
+      return {
+        ok: false,
+        status: `Недоступен: ${e instanceof Error ? e.message : String(e)}`,
+      };
+    }
   }
 }

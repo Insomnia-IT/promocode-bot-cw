@@ -8,6 +8,7 @@ import type { AgreemodClient } from '../../src/agreemod';
 import { AgreemodError } from '../../src/agreemod';
 import {
   authenticateUser,
+  buildConfigText,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
@@ -16,7 +17,7 @@ import {
 } from '../../src/logic';
 import { TEXTS } from '../../src/texts';
 import type { Role } from '../../src/types';
-import { mockConfig, mockDb, mockPerson } from '../helpers';
+import { mockAgreemod, mockConfig, mockDb, mockPerson } from '../helpers';
 
 // ============================================================================
 // Mock helpers
@@ -145,17 +146,41 @@ describe('authenticateUser', () => {
     expect(result.person?.role).toBe('volunteer');
   });
 
-  it('возвращает person из hardcoded при ошибке Agreemod', async () => {
+  it('возвращает systemError при ошибке Agreemod (нет fallback)', async () => {
     const agreemod = {
       getPerson: vi.fn().mockRejectedValue(new AgreemodError('fail')),
     } as unknown as AgreemodClient;
-    const c = mockConfig({ orgList: ['testuser'] });
+    const c = mockConfig({ useAgreemod: true, orgList: ['testuser'] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBe(TEXTS.systemError);
+  });
+
+  it('возвращает person из hardcoded при useAgreemod=false', async () => {
+    const agreemod = {} as unknown as AgreemodClient;
+    const c = mockConfig({ useAgreemod: false, orgList: ['testuser'] });
     const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
     expect(result.person).toBeDefined();
     expect(result.person?.role).toBe('org');
   });
 
-  it('возвращает userNotFound если ни Agreemod ни hardcoded не нашли', async () => {
+  it('возвращает systemError при useAgreemod=false и пустых списках', async () => {
+    const agreemod = {} as unknown as AgreemodClient;
+    const c = mockConfig({ useAgreemod: false, orgList: [], hrList: [], volunteerList: [] });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBe(TEXTS.systemError);
+  });
+
+  it('возвращает userNotFound при useAgreemod=false, списки не пусты, пользователя нет', async () => {
+    const agreemod = {} as unknown as AgreemodClient;
+    const c = mockConfig({ useAgreemod: false, orgList: ['someother'] });
+    const result = await authenticateUser('unknown', 'Unknown', 1, c, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toBeDefined();
+  });
+
+  it('возвращает userNotFound если Agreemod не нашёл пользователя', async () => {
     const agreemod = { getPerson: vi.fn().mockResolvedValue(null) } as unknown as AgreemodClient;
     const result = await authenticateUser('unknown', 'Unknown', 1, cfg, agreemod);
     expect(result.person).toBeNull();
@@ -167,50 +192,6 @@ describe('authenticateUser', () => {
     const result = await authenticateUser('', 'Test', 1, cfg, agreemod);
     expect(result.person).toBeNull();
     expect(result.errorText).toContain('настроить username');
-  });
-
-  it('повышает волонтёра до HR если он в hardcoded-списке HR', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockResolvedValue({
-        uuid: 'test',
-        nickname: 'test',
-        lastname: '',
-        name: 'Volunteer',
-        telegram: null,
-        email: null,
-        second_email: null,
-        phone_number: null,
-        role: 'волонтёр',
-        volunteer: [],
-        organize: [],
-        participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
-      }),
-    } as unknown as AgreemodClient;
-    const c = mockConfig({ hrList: ['testuser'] });
-    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
-    expect(result.person?.role).toBe('hr');
-  });
-
-  it('оставляет волонтёра volunteer если его нет в hardcoded HR', async () => {
-    const agreemod = {
-      getPerson: vi.fn().mockResolvedValue({
-        uuid: 'test',
-        nickname: 'test',
-        lastname: '',
-        name: 'Volunteer',
-        telegram: null,
-        email: null,
-        second_email: null,
-        phone_number: null,
-        role: 'волонтёр',
-        volunteer: [],
-        organize: [],
-        participations: [{ year: 2026, direction_uuid: '', role: 'волонтёр' }],
-      }),
-    } as unknown as AgreemodClient;
-    const c = mockConfig({ hrList: ['someother'] });
-    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
-    expect(result.person?.role).toBe('volunteer');
   });
 
   it('возвращает org по participations с ролью из orgStatuses', async () => {
@@ -792,5 +773,55 @@ describe('buildStatText', () => {
     expect(messages[1]).toContain('Лидеры Цена первой волны:');
     expect(messages[1]).toContain('Лидеры Минимальная цена:');
     expect(messages[1]).toContain(`@${longName}`);
+  });
+});
+
+// ============================================================================
+// buildConfigText
+// ============================================================================
+
+describe('buildConfigText', () => {
+  it('показывает режим Agreemod когда useAgreemod=true', async () => {
+    const cfg = mockConfig({ useAgreemod: true });
+    const agreemod = mockAgreemod({
+      checkConnection: vi.fn().mockResolvedValue({ ok: true, status: 'Доступен' }),
+    });
+    const text = await buildConfigText(cfg, agreemod);
+    expect(text).toContain('Режим: Agreemod');
+    expect(text).toContain('Доступен');
+    expect(text).toContain('Agreemod:');
+  });
+
+  it('показывает статус Agreemod при недоступности', async () => {
+    const cfg = mockConfig({ useAgreemod: true });
+    const agreemod = mockAgreemod({
+      checkConnection: vi.fn().mockResolvedValue({ ok: false, status: 'Недоступен: ECONNREFUSED' }),
+    });
+    const text = await buildConfigText(cfg, agreemod);
+    expect(text).toContain('Режим: Agreemod');
+    expect(text).toContain('Недоступен: ECONNREFUSED');
+  });
+
+  it('показывает режим Hardcoded когда useAgreemod=false', async () => {
+    const cfg = mockConfig({
+      useAgreemod: false,
+      orgList: ['alice'],
+      hrList: ['bob'],
+      volunteerList: ['charlie'],
+    });
+    const text = await buildConfigText(cfg);
+    expect(text).toContain('Режим: Hardcoded');
+    expect(text).toContain('Org-список: 1 аккаунтов');
+    expect(text).toContain('HR-список: 1 аккаунтов');
+    expect(text).toContain('Volunteer-список: 1 аккаунтов');
+  });
+
+  it('всегда показывает лимиты и типы скидок независимо от режима', async () => {
+    const cfg = mockConfig({ useAgreemod: true });
+    const text = await buildConfigText(cfg);
+    expect(text).toContain('20%');
+    expect(text).toContain('limits');
+    expect(text).toContain('организатор');
+    expect(text).toContain('волонтёр');
   });
 });

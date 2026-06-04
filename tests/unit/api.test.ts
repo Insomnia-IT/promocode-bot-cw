@@ -10,6 +10,7 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
     botToken: '',
     webhookSecret: '',
     admins: [],
+    useAgreemod: true,
     requestLimitSeconds: 0.1,
     agreemodUrl: '',
     agreemodLogin: '',

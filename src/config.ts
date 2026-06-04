@@ -22,6 +22,8 @@ export interface DiscountTypeConfig {
  * Публичная конфигурация приложения (из app.config.ts).
  */
 export interface AppPublicConfig {
+  /** true — аутентификация через Agreemod API; false — только hardcoded-списки */
+  useAgreemod: boolean;
   requestLimitSeconds: number;
   hrDirectionUuid: string;
   currentYear: number;

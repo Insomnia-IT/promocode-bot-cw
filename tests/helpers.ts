@@ -2,6 +2,7 @@
  * Общие хелперы для тестов.
  */
 import { vi } from 'vitest';
+import type { AgreemodClient, AgreemodHealth } from '../src/agreemod';
 import type { AppConfig } from '../src/config';
 import type { Database } from '../src/db';
 import type { MetricsService } from '../src/metrics';
@@ -11,6 +12,7 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     botToken: '',
     webhookSecret: '',
     admins: [],
+    useAgreemod: true,
     requestLimitSeconds: 0.1,
     agreemodUrl: 'http://test',
     agreemodLogin: '',
@@ -68,6 +70,20 @@ export function mockDb(overrides: Partial<Database> = {}): Database {
 
 export function mockPerson(role: 'org' | 'hr' | 'volunteer' = 'volunteer') {
   return { userId: 123456, username: 'testuser', name: 'Test User', role };
+}
+
+/**
+ * Создаёт мок AgreemodClient с указанным поведением getPerson.
+ */
+export function mockAgreemod(behavior?: {
+  getPerson?: () => Promise<unknown>;
+  checkConnection?: () => Promise<AgreemodHealth>;
+}): AgreemodClient {
+  return {
+    getPerson: behavior?.getPerson ?? vi.fn().mockResolvedValue(null),
+    checkConnection:
+      behavior?.checkConnection ?? vi.fn().mockResolvedValue({ ok: true, status: 'Доступен' }),
+  } as unknown as AgreemodClient;
 }
 
 export function mockMetrics(): MetricsService {
