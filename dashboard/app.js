@@ -29,13 +29,23 @@ function fmtNumber(n) {
   return n.toLocaleString();
 }
 
+function fmtAllTime(val, allTime) {
+  if (currentPeriod === 'all' || allTime === undefined || allTime === null) return fmtNumber(val);
+  return `${fmtNumber(val)} (всего ${fmtNumber(allTime)})`;
+}
+
 function periodLabel(period) {
   switch (period) {
-    case '24h': return 'за последние 24ч';
-    case '7d':  return 'за последние 7 дней';
-    case '30d': return 'за последние 30 дней';
-    case 'all': return 'за всё время';
-    default:    return `за период ${period}`;
+    case '24h':
+      return 'за последние 24ч';
+    case '7d':
+      return 'за последние 7 дней';
+    case '30d':
+      return 'за последние 30 дней';
+    case 'all':
+      return 'за всё время';
+    default:
+      return `за период ${period}`;
   }
 }
 
@@ -44,10 +54,10 @@ function typeLabel(type, labels) {
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function gaugeHtml(claimed, remaining) {
+function gaugeHtml(claimed, remaining, claimedAllTime) {
   const total = claimed + remaining;
   const pct = total > 0 ? (remaining / total) * 100 : 0;
-  return `<div class="gauge-bar"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtNumber(claimed)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
+  return `<div class="gauge-bar"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtAllTime(claimed, claimedAllTime)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
 }
 
 async function fetchJson(url) {
@@ -65,8 +75,16 @@ function updateCards(summary, healthVal) {
   const typeCardsContainer = document.getElementById('typeCardsContainer');
 
   cardsContainer.innerHTML =
-    createCard('Всего выдано', fmtNumber(summary.totalClaims), 'blue') +
-    createCard('Уникальных пользователей', fmtNumber(summary.uniqueUsers), 'green') +
+    createCard(
+      'Всего выдано',
+      fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime),
+      'blue'
+    ) +
+    createCard(
+      'Уникальных пользователей',
+      fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
+      'green'
+    ) +
     createCard('Осталось кодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
     createCard('Архивировано', fmtNumber(summary.archived), 'purple') +
     createCard('Ошибки (24ч)', healthVal || '\u2014', 'red');
@@ -76,8 +94,9 @@ function updateCards(summary, healthVal) {
     for (const type of summary.availableTypes) {
       const label = typeLabel(type, summary.typeLabels);
       const claimed = summary.claimsByType[type] || 0;
+      const claimedAllTime = summary.claimsByTypeAllTime?.[type] || 0;
       const remaining = summary.codesRemaining.byType[type] || 0;
-      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${label}</div>${gaugeHtml(claimed, remaining)}</div>`;
+      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${label}</div>${gaugeHtml(claimed, remaining, claimedAllTime)}</div>`;
     }
   }
 }
@@ -193,7 +212,7 @@ function renderTopUsers(response, summary) {
     tr.innerHTML = `
       <td class="rank ${rankClass}">${u.rank}</td>
       <td>@${u.username || u.user_id}</td>
-      <td>${fmtNumber(u.claims)}</td>
+      <td>${fmtAllTime(u.claims, u.claimsAllTime)}</td>
       <td>${typeText}</td>
     `;
     tbody.appendChild(tr);
@@ -219,7 +238,11 @@ function renderByTypeLeaders(response, summary) {
       html += '<div class="leader" style="color:#484f58;">Нет данных</div>';
     } else {
       for (const l of leaders) {
-        html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)} выдано</span></div>`;
+        const allTimeText =
+          currentPeriod !== 'all' && l.claimsAllTime
+            ? ` за ${periodLabel(currentPeriod)} (всего ${fmtNumber(l.claimsAllTime)})`
+            : '';
+        html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)}${allTimeText} выдано</span></div>`;
       }
     }
     html += '</div>';
@@ -228,11 +251,11 @@ function renderByTypeLeaders(response, summary) {
 }
 
 async function loadAll() {
-    const errorEl = document.getElementById('error');
-    errorEl.textContent = '';
-    document.body.classList.add('loading');
+  const errorEl = document.getElementById('error');
+  errorEl.textContent = '';
+  document.body.classList.add('loading');
 
-    try {
+  try {
     const [summary, timeseries, users, health] = await Promise.all([
       fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),

@@ -141,8 +141,9 @@ export class MetricsApi {
   private async summary(period: string): Promise<Response> {
     const interval = this.intervalClause(period);
 
-    const [claimsResult, usersResult, typeResult] = await Promise.all([
-      this.queryAnalytics(`
+    const [claimsResult, usersResult, typeResult, claimsAllResult, usersAllResult, typeAllResult] =
+      await Promise.all([
+        this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
           SUM(_sample_interval * double1) AS total_claims
@@ -151,14 +152,13 @@ export class MetricsApi {
           AND blob4 = 'success'
           AND timestamp >= NOW() - ${interval}
       `),
-      this.queryAnalytics(`
+        this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND timestamp >= NOW() - ${interval}
       `),
-      // Per-type claims — динамически, без хардкода
-      this.queryAnalytics(`
+        this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
@@ -166,17 +166,52 @@ export class MetricsApi {
           AND timestamp >= NOW() - ${interval}
         GROUP BY type
       `),
-    ]);
+        // All-time (без фильтра по времени — за весь срок)
+        this.queryAnalytics(`
+        SELECT
+          SUM(_sample_interval) AS total,
+          SUM(_sample_interval * double1) AS total_claims
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+      `),
+        this.queryAnalytics(`
+        SELECT COUNT(DISTINCT index1) AS unique_users
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+      `),
+        this.queryAnalytics(`
+        SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+        GROUP BY type
+      `),
+      ]);
 
     const total = (claimsResult[0] as Record<string, number> | undefined)?.total_claims ?? 0;
     const uniqueUsers = (usersResult[0] as Record<string, number> | undefined)?.unique_users ?? 0;
 
+    const totalAllTime = Math.round(
+      (claimsAllResult[0] as Record<string, number> | undefined)?.total_claims ?? 0
+    );
+    const uniqueUsersAllTime = Math.round(
+      (usersAllResult[0] as Record<string, number> | undefined)?.unique_users ?? 0
+    );
+
     const claimsByType: Record<string, number> = {};
+    const claimsByTypeAllTime: Record<string, number> = {};
     const typeSet = new Set<string>();
     for (const r of typeResult as Record<string, unknown>[]) {
       const t = String(r.type ?? '');
       const cnt = Math.round(Number(r.cnt ?? 0));
       claimsByType[t] = cnt;
+      typeSet.add(t);
+    }
+    for (const r of typeAllResult as Record<string, unknown>[]) {
+      const t = String(r.type ?? '');
+      const cnt = Math.round(Number(r.cnt ?? 0));
+      claimsByTypeAllTime[t] = cnt;
       typeSet.add(t);
     }
 
@@ -216,6 +251,9 @@ export class MetricsApi {
       totalClaims: Math.round(total),
       uniqueUsers: Math.round(uniqueUsers),
       claimsByType,
+      totalClaimsAllTime: totalAllTime,
+      uniqueUsersAllTime,
+      claimsByTypeAllTime,
       codesRemaining: { total: codesTotal, byType: codesByType },
       archived,
       availableTypes,
@@ -398,7 +436,50 @@ export class MetricsApi {
         rank: idx + 1,
       }));
 
-    return this.json(200, { period, total_users: totalUsers, top, by_type: byType });
+    // All-time: общее число выдач на пользователя и по типам (для скобок "всего N")
+    const [allTimeTotalRows, allTimeByTypeRows] = await Promise.all([
+      this.queryAnalytics(`
+        SELECT index1 AS uid, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim' AND blob4 = 'success'
+        GROUP BY uid
+      `),
+      this.queryAnalytics(`
+        SELECT index1 AS uid, blob3 AS type, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim' AND blob4 = 'success'
+        GROUP BY uid, type
+      `),
+    ]);
+
+    const claimsAllTimeByUid = new Map<number, number>();
+    for (const r of allTimeTotalRows as Record<string, unknown>[]) {
+      claimsAllTimeByUid.set(Number(r.uid ?? 0), Math.round(Number(r.cnt ?? 0)));
+    }
+
+    const claimsAllTimeByUidType = new Map<string, number>();
+    for (const r of allTimeByTypeRows as Record<string, unknown>[]) {
+      const key = `${Number(r.uid ?? 0)}:${String(r.type ?? '')}`;
+      claimsAllTimeByUidType.set(key, Math.round(Number(r.cnt ?? 0)));
+    }
+
+    return this.json(200, {
+      period,
+      total_users: totalUsers,
+      top: top.map((u) => ({
+        ...u,
+        claimsAllTime: claimsAllTimeByUid.get(u.user_id) ?? 0,
+      })),
+      by_type: Object.fromEntries(
+        Object.entries(byType).map(([tn, leaders]) => [
+          tn,
+          leaders.map((l) => ({
+            ...l,
+            claimsAllTime: claimsAllTimeByUidType.get(`${l.userId}:${tn}`) ?? 0,
+          })),
+        ])
+      ),
+    });
   }
 
   private async health(): Promise<Response> {
