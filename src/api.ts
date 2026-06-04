@@ -261,7 +261,7 @@ export class MetricsApi {
       let label: string;
       if (granularity === 'hour') {
         key = raw.substring(0, 13); // "2026-06-04 10"
-        label = raw.substring(0, 16).replace('T', ' '); // "2026-06-04 10:00"
+        label = raw.substring(11, 16); // "10:00" — только часы
       } else {
         key = raw.substring(0, 10); // "2026-06-04"
         label = key;

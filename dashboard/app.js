@@ -7,7 +7,7 @@
  * Названия типов берутся из API (typeLabels).
  */
 
-let currentPeriod = '7d';
+let currentPeriod = 'all';
 let claimsChart = null;
 let typeChart = null;
 let typeLabels = {};
@@ -27,6 +27,16 @@ const TICKET = '\uD83C\uDFAB';
 
 function fmtNumber(n) {
   return n.toLocaleString();
+}
+
+function periodLabel(period) {
+  switch (period) {
+    case '24h': return 'за последние 24ч';
+    case '7d':  return 'за последние 7 дней';
+    case '30d': return 'за последние 30 дней';
+    case 'all': return 'за всё время';
+    default:    return `за период ${period}`;
+  }
 }
 
 function typeLabel(type, labels) {
@@ -236,6 +246,12 @@ async function loadAll() {
     renderTypeChart(timeseries);
     renderTopUsers(users, summary);
     renderByTypeLeaders(users, summary);
+
+    const periodEl = document.getElementById('periodLabel');
+    if (periodEl) periodEl.textContent = `— ${periodLabel(currentPeriod)}`;
+
+    const leadersNote = document.getElementById('leadersPeriodNote');
+    if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
   } catch (e) {
     errorEl.textContent = `Ошибка: ${e.message}`;
     console.error('Dashboard load error:', e);
