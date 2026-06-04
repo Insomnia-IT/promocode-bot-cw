@@ -19,10 +19,9 @@ describe('AgreemodClient', () => {
     mockFetch.mockReset();
   });
 
-  it('возвращает null при HTTP 404', async () => {
+  it('выбрасывает AgreemodError при HTTP 404 (неправильный URL)', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 404 });
-    const result = await client.getPerson('user');
-    expect(result).toBeNull();
+    await expect(client.getPerson('user')).rejects.toThrow(AgreemodError);
   });
 
   it('выбрасывает AgreemodError при HTTP 500', async () => {

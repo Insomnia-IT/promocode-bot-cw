@@ -461,7 +461,7 @@ pending_code (code TEXT PK, amount INT, raw_value TEXT,
 
 **Контракт:** GET `/api/v1/contacts/search?telegram={username}`, HTTP Basic Auth, JSON-ответ.
 
-**Текущее состояние:** API может возвращать как названия ролей (баг agreemod_v2), так и UUID направлений в полях `volunteer`/`organize` — зависит от пользователя. Direction-based HR-детекция (по UUID) работает автоматически если API возвращает UUID. Для пользователей без UUID — hardcoded-списки как fallback.
+**Текущее состояние:** API может возвращать как названия ролей (баг agreemod_v2), так и UUID направлений в полях `volunteer`/`organize` — зависит от пользователя. Direction-based HR-детекция (по UUID) работает автоматически если API возвращает UUID. Если UUID не совпадает с hrDirectionUuid или отсутствует — пользователь получает роль `volunteer` (без hardcoded fallback).
 
 **Ответ:**
 ```json
@@ -553,7 +553,7 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 Wrangler проверяет их наличие при деплое — если секрет не задан, deploy упадёт с ошибкой.
 
 Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET, CF_ACCOUNT_ID, CF_ANALYTICS_TOKEN) не включаются в required —
-их отсутствие обрабатывается в рантайме (fallback на hardcoded).
+их отсутствие обрабатывается в рантайме: при useAgreemod: true — ошибка API → systemError, при false — не нужны.
 
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
 При наличии environment-конфигов нужно дублировать `secrets` в каждый

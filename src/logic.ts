@@ -342,21 +342,43 @@ export async function buildConfigText(
     cat === 'percentage' ? 'не архивируется' : 'архивируется';
 
   lines.push(`Режим: ${config.useAgreemod ? 'Agreemod' : 'Hardcoded'}`);
+  lines.push(`  Аутентификация через ${config.useAgreemod ? 'Agreemod API' : 'hardcoded-списки'}`);
+  lines.push('');
 
-  if (config.useAgreemod) {
-    let status = '—';
-    if (agreemod) {
-      const health: AgreemodHealth = await agreemod.checkConnection();
-      status = health.ok ? `✅ ${health.status}` : `❌ ${health.status}`;
-    }
-    lines.push(`Agreemod: ${status}`);
+  const pushAgreemod = async (): Promise<void> => {
+    lines.push(`Agreemod URL: ${config.agreemodUrl || '(пусто)'}`);
     if (config.agreemodUrl) {
-      lines.push(`URL: ${config.agreemodUrl}`);
+      let status = '—';
+      if (agreemod) {
+        const health: AgreemodHealth = await agreemod.checkConnection();
+        status = health.ok ? `✅ ${health.status}` : `❌ ${health.status}`;
+      }
+      lines.push(`Agreemod: ${status}`);
+    } else {
+      lines.push('Agreemod: ⚠️ не настроен');
     }
-  } else {
+  };
+
+  const pushLists = (): void => {
+    const total = config.orgList.length + config.hrList.length + config.volunteerList.length;
+    if (total === 0) {
+      lines.push('Hardcoded-списки: ⚠️ не настроены');
+    }
     lines.push(`Org-список: ${config.orgList.length} аккаунтов`);
     lines.push(`HR-список: ${config.hrList.length} аккаунтов`);
     lines.push(`Volunteer-список: ${config.volunteerList.length} аккаунтов`);
+  };
+
+  if (config.useAgreemod) {
+    await pushAgreemod();
+    lines.push('');
+    lines.push('⚠️ Hardcoded-списки не используются (режим Agreemod)');
+    pushLists();
+  } else {
+    pushLists();
+    lines.push('');
+    lines.push('⚠️ Agreemod не используется (режим Hardcoded)');
+    await pushAgreemod();
   }
   lines.push('');
 

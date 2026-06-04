@@ -73,9 +73,9 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
-| `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — fallback на hardcoded-списки |
-| `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — fallback на hardcoded |
-| `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — fallback на hardcoded |
+| `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
+| `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
+| `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID | Cloudflare Dashboard → Workers → Account ID |
 | `CF_ANALYTICS_TOKEN` | Нет (без метрик) | API-токен с правом Analytics Read | Cloudflare Dashboard → My Profile → API Tokens → Create → Analytics Read |
 
@@ -114,7 +114,7 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 - **`orgStatuses`** — список статусов в Agreemod, которых бот считает организаторами. Если у пользователя хотя бы один такой статус → роль `org`. По умолчанию: организатор, бригадир, зам. руководителя.
 - **`volunteerStatuses`** — список статусов, которых бот считает волонтёрами. По умолчанию: волонтёр, волонтёр нефед. локации, медик, лектор, лидер нефед. локации. Если UUID направления совпадает с `hrDirectionUuid` → `hr`, иначе `volunteer`.
 - **`currentYear`** — текущий год фестиваля. Учитываются только участия за этот год.
-- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Direction-based HR-детекция: если `participation.direction_uuid` совпадает — волонтёр становится HR. Если UUID не заполнен — fallback на `hardcoded_hr.txt`.
+- **`hrDirectionUuid`** — UUID HR-направления в базе Agreemod (`5597c445-8212-4852-a73a-237fe0afb812`). Direction-based HR-детекция: если `participation.direction_uuid` совпадает — волонтёр становится HR. Если UUID не заполнен — волонтёр получает роль `volunteer`.
 - **`requestLimitSeconds`** — интервал антиспама в секундах (по умолчанию 0.5).
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
@@ -268,7 +268,7 @@ npm run deploy:{env}   # задеплоить с обновлёнными сек
 Настраивается в `app.config.ts`:
 - **`hrDirectionUuid`** — UUID HR-направления (`5597c445-8212-4852-a73a-237fe0afb812`).
 
-Direction-based HR-детекция: проверяется `participations[].direction_uuid` на совпадение с этим UUID. Если совпадает — волонтёр становится HR. Если UUID не заполнен (API не вернул direction_uuid) — используется fallback на hardcoded-список (`hardcoded_hr.txt`).
+Direction-based HR-детекция: проверяется `participations[].direction_uuid` на совпадение с этим UUID. Если совпадает — волонтёр становится HR. Если UUID не заполнен (API не вернул direction_uuid) — волонтёр получает роль `volunteer` (без hardcoded fallback).
 
 ## Переключение между staging и production ботами
 

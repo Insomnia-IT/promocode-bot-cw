@@ -139,13 +139,13 @@ npm run lint
    Каждый объект содержит:
    - `username` — Telegram-никнейм без @
    - `expectedRole` — ожидаемая роль после прохождения всего pipeline (`org`, `hr`, `volunteer`, или `null` если пользователь не должен пройти аутентификацию)
-   - `hardcodedGroups` — массив ролей (`"org"`, `"hr"`, `"volunteer"`), в hardcoded-списках которых числится пользователь. Пустой массив если пользователь есть в API и не нуждается в hardcoded fallback.
+   - `hardcodedGroups` — массив ролей (`"org"`, `"hr"`, `"volunteer"`), в hardcoded-списках которых числится пользователь. Используется только при `useAgreemod: false`. Пустой массив если пользователь тестируется через Agreemod API.
 
-   Для тестирования HR через hardcoded fallback (пока API не возвращает UUID направлений):
+   HR-детекция теперь работает только через `direction_uuid` в participations Agreemod:
    ```json
-   {"username": "darthgud", "expectedRole": "hr", "hardcodedGroups": ["hr"]}
+   {"username": "artopiums", "expectedRole": "volunteer", "hardcodedGroups": []}
    ```
-   Это проверит, что пользователь, которого API вернул как волонтёра, правильно определяется как HR через hardcoded-список.
+   HR-роль присваивается, если `participation.direction_uuid === hrDirectionUuid`. Без совпадения — `volunteer`.
    
    Файл в `.gitignore` — имена не публикуются.
 

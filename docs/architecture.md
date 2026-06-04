@@ -40,7 +40,7 @@
 **Внешние системы:**
 
 - **Telegram API** — получение обновлений через webhook, отправка сообщений
-- **Agreemod API** — поиск пользователя по Telegram username (опционально, fallback на hardcoded)
+- **Agreemod API** — поиск пользователя по Telegram username (если useAgreemod: true)
 - **Cloudflare D1** — SQLite-совместимая база данных
 - **Cloudflare Analytics Engine** — хранение временных рядов бизнес-метрик (записывается через `ANALYTICS` binding)
 - **Cloudflare Pages** — хостинг статического дашборда (dashboard/), который запрашивает API метрик через `/api/metrics/*`
@@ -118,10 +118,10 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
      │   │   │       ├── роль в config.volunteerStatuses:
      │   │   │       │   ├── direction_uuid === hrDirectionUuid → hr
      │   │   │       │   └── иначе → volunteer
-     │   │   │       └── роль не из списков → отказ
-     │   │   └── hardcoded HR fallback (volunteer + hardcoded hrList → hr)
-     │   ├── not found → отказ
-     │   └── ошибка сети / 500 → logic.roleFromHardcoded()
+      │   │   │       └── роль не из списков → отказ
+      │   ├── not found → отказ
+      │   ├── useAgreemod: false → roleFromHardcoded()
+      │   └── useAgreemod: true, ошибка сети/API → systemError
     ├── metrics?.auth() на каждом исходе
     └── Результат → Person { userId, username, name, role }
  4. db.upsertUser()

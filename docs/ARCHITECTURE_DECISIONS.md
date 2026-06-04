@@ -68,6 +68,30 @@
 
 ---
 
+- **Контекст**: Agreemod API возвращал поле `role` на верхнем уровне ответа /contacts/search, которое бот использовал для определения роли пользователя (`'организатор'` → org, `'волонтёр'` → volunteer). Однако top-level `role` работал некорректно: не учитывал бригадиров, замов и другие статусы, которые бот должен считать организаторами. Поле `contact.role` оказалось ненадёжным источником. Параллельно API начал возвращать `participations[]` — массив участий пользователя за разные годы, где каждый элемент содержит `year`, `direction_uuid` и `role`.
+- **Решение**:
+   1. Полный отказ от top-level `contact.role` для определения роли бота — теперь используется исключительно `contact.participations`
+   2. Фильтрация participations по `year === config.currentYear` — учитываются только участия за текущий год фестиваля
+   3. В `app.config.ts` добавлены два конфигурируемых списка статусов:
+      - `orgStatuses: string[]` — роли, которые бот считает организаторами
+      - `volunteerStatuses: string[]` — роли, которые бот считает волонтёрами
+   4. Алгоритм `roleFromAgreemod()`:
+      - Нет participations за текущий год → `null` (доступ запрещён)
+      - Роль в `orgStatuses` (case-insensitive, приоритет выше volunteer) → `org`
+      - Роль в `volunteerStatuses` + `direction_uuid === hrDirectionUuid` → `hr`
+      - Роль в `volunteerStatuses` + другое `direction_uuid` → `volunteer`
+      - Роль не совпадает ни с одним списком → `null` (доступ запрещён)
+   5. Добавлена runtime-валидация в `loadConfig()`: non-empty списки, нет пустых строк, нет пересечения orgStatuses и volunteerStatuses
+   6. Фильтрация по году дублируется на стороне API (`?year=` query param в `getPerson()`) и на стороне бота (client-side filter) — defense in depth
+   7. Добавлен справочник всех известных ролей Agreemod с указанием, к какой bot-роли они маппятся, прямо в комментарии `app.config.ts` — для админа, который будет править списки
+- **Последствия**:
+   - `contact.role` больше не используется для role detection (сохранён в типе только для отладки и интеграционных тестов)
+   - Бригадиры, замы и лидеры нефед. локаций теперь корректно определяются как org
+   - Добавление нового org/volunteer статуса — только в `app.config.ts` (zero-code)
+   - Пользователи без participations за текущий год получают отказ в доступе
+   - Поле `currentYear` обязательно в конфиге и влияет на фильтрацию
+   - Старые top-level поля `contact.volunteer[]`/`contact.organize[]` всё ещё возвращаются API, но не используются для определения роли
+
 ### AD-007: Отказ от fallback на hardcoded-списки при недоступности Agreemod
 
 - **Дата**: 2026-06-04
@@ -84,30 +108,8 @@
 - **Последствия**:
   - Не требуется валидация `useAgreemod` на старте (пустой URL + `true` = runtime-недоступность)
   - Hardcoded-списки продолжают работать штатно, если переключены вручную (`useAgreemod: false`)
-  - Добавлен интерфейс `AgreemodHealth` и метод `checkConnection()` в `AgreemodClient` (200+404=доступен, 401=auth error, остальное=недоступен)
+   - Добавлен интерфейс `AgreemodHealth` и метод `checkConnection()` в `AgreemodClient` (200=доступен (даже null body — пользователь не найден), 401=auth error, остальное=недоступен)
   - `buildConfigText()` асинхронный, принимает опциональный `agreemod?: AgreemodClient`
-  - Удалены тесты, проверявшие fallback поведение; добавлены тесты для new режима и systemError
-- **Контекст**: Agreemod API возвращал поле `role` на верхнем уровне ответа /contacts/search, которое бот использовал для определения роли пользователя (`'организатор'` → org, `'волонтёр'` → volunteer). Однако top-level `role` работал некорректно: не учитывал бригадиров, замов и другие статусы, которые бот должен считать организаторами. Поле `contact.role` оказалось ненадёжным источником. Параллельно API начал возвращать `participations[]` — массив участий пользователя за разные годы, где каждый элемент содержит `year`, `direction_uuid` и `role`.
-- **Решение**:
-  1. Полный отказ от top-level `contact.role` для определения роли бота — теперь используется исключительно `contact.participations`
-  2. Фильтрация participations по `year === config.currentYear` — учитываются только участия за текущий год фестиваля
-  3. В `app.config.ts` добавлены два конфигурируемых списка статусов:
-     - `orgStatuses: string[]` — роли, которые бот считает организаторами
-     - `volunteerStatuses: string[]` — роли, которые бот считает волонтёрами
-  4. Алгоритм `roleFromAgreemod()`:
-     - Нет participations за текущий год → `null` (доступ запрещён)
-     - Роль в `orgStatuses` (case-insensitive, приоритет выше volunteer) → `org`
-     - Роль в `volunteerStatuses` + `direction_uuid === hrDirectionUuid` → `hr`
-     - Роль в `volunteerStatuses` + другое `direction_uuid` → `volunteer`
-     - Роль не совпадает ни с одним списком → `null` (доступ запрещён)
-  5. Добавлена runtime-валидация в `loadConfig()`: non-empty списки, нет пустых строк, нет пересечения orgStatuses и volunteerStatuses
-  6. Фильтрация по году дублируется на стороне API (`?year=` query param в `getPerson()`) и на стороне бота (client-side filter) — defense in depth
-  7. Добавлен справочник всех известных ролей Agreemod с указанием, к какой bot-роли они маппятся, прямо в комментарии `app.config.ts` — для админа, который будет править списки
-- **Последствия**:
-  - `contact.role` больше не используется для role detection (сохранён в типе только для отладки и интеграционных тестов)
-  - Бригадиры, замы и лидеры нефед. локаций теперь корректно определяются как org
-  - Добавление нового org/volunteer статуса — только в `app.config.ts` (zero-code)
-  - Пользователи без participations за текущий год получают отказ в доступе
-  - Поле `currentYear` обязательно в конфиге и влияет на фильтрацию
-  - Старые top-level поля `contact.volunteer[]`/`contact.organize[]` всё ещё возвращаются API, но не используются для определения роли
+   - Удалены тесты, проверявшие fallback поведение; добавлены тесты для new режима и systemError
+
 

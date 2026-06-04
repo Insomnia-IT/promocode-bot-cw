@@ -68,10 +68,6 @@ export class AgreemodClient {
       throw new AgreemodError(`Ошибка сети: ${e instanceof Error ? e.message : String(e)}`);
     });
 
-    if (response.status === 404) {
-      return null;
-    }
-
     if (!response.ok) {
       throw new AgreemodError(`Agreemod API вернул ${response.status}`);
     }
@@ -121,8 +117,9 @@ export class AgreemodClient {
   /**
    * Проверяет доступность Agreemod API.
    *
-   * Выполняет запрос к contacts/search с параметром _hc_ (health check),
-   * чтобы избежать кеширования. Не требует валидного telegram-имени.
+   * Выполняет запрос к contacts/search с заведомо несуществующим
+   * telegram-username. API возвращает 200 с null body (пользователь не найден),
+   * что подтверждает работоспособность и связки auth, и самого эндпоинта.
    *
    * @returns AgreemodHealth с ok и человекочитаемым статусом
    */
@@ -130,7 +127,7 @@ export class AgreemodClient {
     const auth = btoa(`${this.login}:${this.password}`);
 
     const url = new URL('contacts/search', this.baseUrl);
-    url.searchParams.set('_hc_', '1');
+    url.searchParams.set('telegram', '_healthcheck_');
 
     try {
       const response = await fetch(url.toString(), {

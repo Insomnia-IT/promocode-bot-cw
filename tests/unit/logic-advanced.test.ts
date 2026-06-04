@@ -788,8 +788,12 @@ describe('buildConfigText', () => {
     });
     const text = await buildConfigText(cfg, agreemod);
     expect(text).toContain('Режим: Agreemod');
+    expect(text).toContain('Аутентификация через Agreemod API');
     expect(text).toContain('Доступен');
     expect(text).toContain('Agreemod:');
+    expect(text).toContain('⚠️ Hardcoded-списки не используются');
+    expect(text).toContain('Hardcoded-списки: ⚠️ не настроены');
+    expect(text).toContain('Org-список: 0 аккаунтов');
   });
 
   it('показывает статус Agreemod при недоступности', async () => {
@@ -800,6 +804,9 @@ describe('buildConfigText', () => {
     const text = await buildConfigText(cfg, agreemod);
     expect(text).toContain('Режим: Agreemod');
     expect(text).toContain('Недоступен: ECONNREFUSED');
+    expect(text).toContain('⚠️ Hardcoded-списки не используются');
+    expect(text).toContain('Hardcoded-списки: ⚠️ не настроены');
+    expect(text).toContain('Org-список: 0 аккаунтов');
   });
 
   it('показывает режим Hardcoded когда useAgreemod=false', async () => {
@@ -811,9 +818,13 @@ describe('buildConfigText', () => {
     });
     const text = await buildConfigText(cfg);
     expect(text).toContain('Режим: Hardcoded');
+    expect(text).toContain('Аутентификация через hardcoded-списки');
     expect(text).toContain('Org-список: 1 аккаунтов');
     expect(text).toContain('HR-список: 1 аккаунтов');
     expect(text).toContain('Volunteer-список: 1 аккаунтов');
+    expect(text).toContain('⚠️ Agreemod не используется');
+    expect(text).toContain('Agreemod:');
+    expect(text).toContain('Agreemod URL:');
   });
 
   it('всегда показывает лимиты и типы скидок независимо от режима', async () => {
@@ -823,5 +834,8 @@ describe('buildConfigText', () => {
     expect(text).toContain('limits');
     expect(text).toContain('организатор');
     expect(text).toContain('волонтёр');
+    expect(text).toContain('⚠️ Hardcoded-списки не используются');
+    expect(text).toContain('Hardcoded-списки: ⚠️ не настроены');
+    expect(text).toContain('Org-список: 0 аккаунтов');
   });
 });
