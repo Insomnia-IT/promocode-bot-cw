@@ -228,10 +228,11 @@ function renderByTypeLeaders(response, summary) {
 }
 
 async function loadAll() {
-  const errorEl = document.getElementById('error');
-  errorEl.textContent = '';
+    const errorEl = document.getElementById('error');
+    errorEl.textContent = '';
+    document.body.classList.add('loading');
 
-  try {
+    try {
     const [summary, timeseries, users, health] = await Promise.all([
       fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
@@ -252,9 +253,14 @@ async function loadAll() {
 
     const leadersNote = document.getElementById('leadersPeriodNote');
     if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
+
+    const subEl = document.getElementById('pageSubtitle');
+    if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
   } catch (e) {
     errorEl.textContent = `Ошибка: ${e.message}`;
     console.error('Dashboard load error:', e);
+  } finally {
+    document.body.classList.remove('loading');
   }
 }
 
