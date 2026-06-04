@@ -59,6 +59,7 @@ body.loading .chart-box,
 body.loading .top-users,
 body.loading .by-type,
 body.loading #leadersPeriodNote { opacity: 0.4; transition: opacity 0.15s; }
+.top-users h3 { color: #c9d1d9; }
 .footer { text-align: center; color: #484f58; font-size: 12px; margin-top: 24px; }
 </style>
 </head>
@@ -86,7 +87,7 @@ body.loading #leadersPeriodNote { opacity: 0.4; transition: opacity 0.15s; }
 </div>
 
   <div class="top-users">
-    <h3>🏆 Топ пользователей <span id="periodLabel" style="font-weight:400;font-size:12px;color:#8b949e;"></span></h3>
+    <h3 id="topUsersTitle">🏆 Топ пользователей</h3>
   <table>
     <thead><tr><th>#</th><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead>
     <tbody id="topUsersBody"></tbody>
@@ -94,7 +95,7 @@ body.loading #leadersPeriodNote { opacity: 0.4; transition: opacity 0.15s; }
 </div>
 
 <div id="leadersContainer" class="by-type"></div>
-<div id="leadersPeriodNote" style="text-align:center;color:#484f58;font-size:12px;margin-top:-12px;margin-bottom:24px;"></div>
+<div id="leadersPeriodNote" style="text-align:center;color:#8b949e;font-size:12px;margin-top:-12px;margin-bottom:24px;"></div>
 
 <div class="footer">
   Данные из Cloudflare Analytics Engine · Обновление каждые 30 секунд

@@ -248,8 +248,8 @@ async function loadAll() {
     renderTopUsers(users, summary);
     renderByTypeLeaders(users, summary);
 
-    const periodEl = document.getElementById('periodLabel');
-    if (periodEl) periodEl.textContent = `— ${periodLabel(currentPeriod)}`;
+    const titleEl = document.getElementById('topUsersTitle');
+    if (titleEl) titleEl.textContent = `🏆 Топ пользователей ${periodLabel(currentPeriod)}`;
 
     const leadersNote = document.getElementById('leadersPeriodNote');
     if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
