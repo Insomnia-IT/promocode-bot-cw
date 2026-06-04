@@ -276,13 +276,14 @@ describe('buildConfigText', () => {
     expect(text).toContain('fixed');
   });
 
-  it('содержит лимиты в формате ключ=значение', async () => {
+  it('содержит лимиты в табличном формате', async () => {
     const cfg = mockConfig();
     const text = await buildConfigText(cfg);
     expect(text).toContain('Лимиты (limits)');
-    expect(text).toMatch(/org:.*total=∞.*percent20=∞/);
-    expect(text).toMatch(/hr:.*total=∞.*percent20=∞.*first_wave_price=0/);
-    expect(text).toMatch(/volunteer:.*total=5.*percent20=3.*first_wave_price=0/);
+    expect(text).toMatch(/total\s+∞\s+∞\s+5/);
+    expect(text).toMatch(/20%\s+∞\s+∞\s+3/);
+    expect(text).toMatch(/Цена первой волны\s+∞\s+0\s+0/);
+    expect(text).toMatch(/Минимальная цена\s+∞\s+0\s+0/);
     expect(text).toContain('∞=безлимит');
     expect(text).toContain('0=нет доступа');
   });

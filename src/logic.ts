@@ -408,12 +408,28 @@ export async function buildConfigText(
   lines.push('');
 
   lines.push('Лимиты (limits):');
+
   const fmtVal = (val: number): string => (val === -1 ? INF : val === 0 ? '0' : String(val));
-  for (const [role, limits] of Object.entries(config.limits)) {
-    const parts = ['total', ...config.discountTypes.map((dt) => dt.id)].map(
-      (key) => `${key}=${fmtVal(limits[key] ?? -2)}`
+
+  const rowLabels = ['total', ...config.discountTypes.map((dt) => dt.discountName)];
+  const rowKeys: string[] = ['total', ...config.discountTypes.map((dt) => dt.id)];
+  const roleEntries = Object.entries(config.limits);
+
+  const labelPad = Math.max(...rowLabels.map((l) => l.length)) + 1;
+  const colWidths = roleEntries.map(([name, limits]) =>
+    Math.max(name.length, ...rowKeys.map((key) => fmtVal(limits[key] ?? -2).length))
+  );
+
+  const header =
+    '  '.padEnd(labelPad + 2) +
+    roleEntries.map(([name], i) => name.padEnd(colWidths[i] ?? 0)).join('  ');
+  lines.push(header);
+
+  for (const row of rowKeys.map((key, ri) => ({ key, label: rowLabels[ri] ?? '' }))) {
+    const vals = roleEntries.map(([, limits], ci) =>
+      fmtVal(limits[row.key] ?? -2).padEnd(colWidths[ci] ?? 0)
     );
-    lines.push(`  ${role}: ${parts.join('  ')}`);
+    lines.push(`  ${row.label.padEnd(labelPad)}${vals.join('  ')}`);
   }
   lines.push('  (∞=безлимит  0=нет доступа  N>0=лимит)');
 
