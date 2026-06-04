@@ -87,12 +87,12 @@ export function registerHandlers(
   bot.use(async (ctx, next) => {
     if (!ctx.from) return;
 
-    const username = ctx.from.username;
+    const username = ctx.from.username?.toLowerCase() ?? '';
     const fullName =
       [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || username || '';
 
     const result = await authenticateUser(
-      username ?? '',
+      username,
       fullName,
       ctx.from.id,
       config,
