@@ -86,4 +86,11 @@ describe('texts', () => {
   it('uploadCancelled', () => {
     expect(TEXTS.uploadCancelled).toBe('Загрузка отменена.');
   });
+
+  it('noParticipation содержит имя и текст отказа', () => {
+    const text = TEXTS.noParticipation('Иван');
+    expect(text).toContain('Иван');
+    expect(text).toContain('зарегистрированным');
+    expect(text).toContain('HR');
+  });
 });

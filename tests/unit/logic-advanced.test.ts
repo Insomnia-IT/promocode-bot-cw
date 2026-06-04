@@ -14,6 +14,7 @@ import {
   issueCode,
   parseAmount,
 } from '../../src/logic';
+import { TEXTS } from '../../src/texts';
 import type { Role } from '../../src/types';
 import { mockConfig, mockDb, mockPerson } from '../helpers';
 
@@ -322,6 +323,30 @@ describe('authenticateUser', () => {
     const result = await authenticateUser('medic', 'Medic', 1, cfg, agreemod);
     expect(result.person).toBeNull();
     expect(result.errorText).toBeDefined();
+  });
+
+  it('персонализирует отказ если пользователь найден, но нет participations за этот год', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'known',
+        lastname: '',
+        name: 'Known User',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: null,
+        volunteer: [],
+        organize: [],
+        participations: [],
+      }),
+    } as unknown as AgreemodClient;
+    const result = await authenticateUser('known', 'Telegram Name', 1, cfg, agreemod);
+    expect(result.person).toBeNull();
+    expect(result.errorText).toContain('Known User');
+    expect(result.errorText).toContain('зарегистрированным');
+    expect(result.errorText).toBe(TEXTS.noParticipation('Known User'));
   });
 });
 

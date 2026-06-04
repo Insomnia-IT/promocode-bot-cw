@@ -148,6 +148,16 @@ export async function authenticateUser(
     try {
       const contact = await agreemod.getPerson(username, config.currentYear);
       if (contact) {
+        // Пользователь найден, но нет участий за текущий год — персонализированный отказ
+        const hasCurrentParticipation = contact.participations.some(
+          (p) => p.year === config.currentYear
+        );
+        if (!hasCurrentParticipation) {
+          metrics?.auth(userId, 'agreemod', 'denied');
+          const displayName = contact.name || fullName || username;
+          return { person: null, errorText: TEXTS.noParticipation(displayName) };
+        }
+
         const role = roleFromAgreemod(contact, config);
         if (role) {
           // Если Agreemod вернул волонтёра — проверяем hardcoded HR (fallback на время бага API)
