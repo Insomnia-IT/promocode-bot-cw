@@ -240,7 +240,7 @@ function renderByTypeLeaders(response, summary) {
       for (const l of leaders) {
         const allTimeText =
           currentPeriod !== 'all' && l.claimsAllTime
-            ? ` за ${periodLabel(currentPeriod)} (всего ${fmtNumber(l.claimsAllTime)})`
+            ? ` ${periodLabel(currentPeriod)} (всего ${fmtNumber(l.claimsAllTime)})`
             : '';
         html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)}${allTimeText} выдано</span></div>`;
       }

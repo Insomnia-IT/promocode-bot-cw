@@ -209,10 +209,10 @@ describe('MetricsApi', () => {
       expect(body.granularity).toBe('hour');
       expect(body.points).toHaveLength(2);
       expect(body.points[0].date).toBe('2026-06-04 10');
-      expect(body.points[0].label).toBe('2026-06-04 10:00');
+      expect(body.points[0].label).toBe('10:00');
       expect(body.points[0].percent20).toBe(3);
       expect(body.points[1].date).toBe('2026-06-04 11');
-      expect(body.points[1].label).toBe('2026-06-04 11:00');
+      expect(body.points[1].label).toBe('11:00');
       expect(body.points[1].percent20).toBe(2);
     });
 
@@ -240,44 +240,52 @@ describe('MetricsApi', () => {
   });
 
   describe('users', () => {
-    it('возвращает топ пользователей и by_type из code_type', async () => {
-      // total users
+    it('возвращает топ пользователей и by_type из AE', async () => {
       qaSpy
-        .mockResolvedValueOnce([{ cnt: 3 }])
-        // top users
+        .mockResolvedValueOnce([{ unique_users: 2 }])
         .mockResolvedValueOnce([
-          { uid: 1, username: 'alice', cnt: 5 },
-          { uid: 2, username: 'bob', cnt: 3 },
-        ]);
-      // by-type queries (order: percent20, first_wave_price, minimal_price)
-      qaSpy
-        .mockResolvedValueOnce([
-          { uid: 1, username: 'alice', cnt: 3 },
-          { uid: 2, username: 'bob', cnt: 2 },
+          { user_id: 1, cnt: 5 },
+          { user_id: 2, cnt: 2 },
         ])
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 2 }])
-        .mockResolvedValueOnce([]);
+        .mockResolvedValueOnce([
+          { user_id: 1, type: 'percent20', cnt: 3 },
+          { user_id: 1, type: 'first_wave_price', cnt: 2 },
+          { user_id: 2, type: 'percent20', cnt: 2 },
+        ])
+        .mockResolvedValueOnce([
+          { user_id: 1, cnt: 5 },
+          { user_id: 2, cnt: 2 },
+        ])
+        .mockResolvedValueOnce([
+          { user_id: 1, type: 'percent20', cnt: 3 },
+          { user_id: 1, type: 'first_wave_price', cnt: 2 },
+          { user_id: 2, type: 'percent20', cnt: 2 },
+        ]);
+      qdSpy.mockResolvedValueOnce([
+        { user_id: 1, username: 'alice' },
+        { user_id: 2, username: 'bob' },
+      ]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?limit=15&period=7d')
       );
       const body = await res.json();
-      expect(body.total_users).toBe(3);
+      expect(body.total_users).toBe(2);
       expect(body.top).toHaveLength(2);
       expect(body.top[0].username).toBe('alice');
       expect(body.top[0].claims).toBe(5);
       expect(body.top[0].topType).toBe('percent20');
+      expect(body.top[0].claimsAllTime).toBe(5);
       expect(body.top[1].username).toBe('bob');
-      expect(body.top[1].claims).toBe(3);
+      expect(body.top[1].claims).toBe(2);
       expect(body.top[1].topType).toBe('percent20');
+      expect(body.top[1].claimsAllTime).toBe(2);
       expect(body.by_type.percent20).toHaveLength(2);
       expect(body.by_type.first_wave_price).toHaveLength(1);
+      expect(body.by_type.percent20[0].claimsAllTime).toBe(3);
     });
 
     it('возвращает пустой топ при отсутствии данных', async () => {
-      qaSpy.mockResolvedValueOnce([{ cnt: 0 }]).mockResolvedValueOnce([]);
-      qdSpy.mockResolvedValueOnce([]);
-
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?limit=15&period=7d')
       );
@@ -288,22 +296,36 @@ describe('MetricsApi', () => {
 
     it('фильтрует по типу', async () => {
       qaSpy
-        .mockResolvedValueOnce([{ cnt: 1 }])
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 2 }]);
-      qdSpy.mockResolvedValueOnce([]);
+        .mockResolvedValueOnce([{ unique_users: 2 }])
+        .mockResolvedValueOnce([
+          { user_id: 1, cnt: 2 },
+          { user_id: 2, cnt: 1 },
+        ])
+        .mockResolvedValueOnce([
+          { user_id: 1, type: 'percent20', cnt: 2 },
+          { user_id: 2, type: 'first_wave_price', cnt: 1 },
+        ])
+        .mockResolvedValueOnce([
+          { user_id: 1, cnt: 2 },
+          { user_id: 2, cnt: 1 },
+        ])
+        .mockResolvedValueOnce([
+          { user_id: 1, type: 'percent20', cnt: 2 },
+          { user_id: 2, type: 'first_wave_price', cnt: 1 },
+        ]);
+      qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?type=percent20&period=7d')
       );
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.total_users).toBe(1);
+      expect(body.top).toHaveLength(1);
+      expect(body.top[0].username).toBe('alice');
+      expect(body.top[0].claims).toBe(2);
     });
 
     it('typeFilter отклоняет невалидные имена типов', async () => {
-      qaSpy.mockResolvedValueOnce([{ cnt: 0 }]).mockResolvedValueOnce([]);
-      qdSpy.mockResolvedValueOnce([]);
-
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?type=%27%3B%20DROP%20TABLE--&period=7d')
       );
@@ -316,13 +338,12 @@ describe('MetricsApi', () => {
 
     it('возвращает by_type с userId', async () => {
       qaSpy
-        .mockResolvedValueOnce([{ cnt: 1 }])
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 5 }]);
-      qdSpy.mockResolvedValueOnce([]);
-      qaSpy
-        .mockResolvedValueOnce([{ uid: 1, username: 'alice', cnt: 3 }])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([]);
+        .mockResolvedValueOnce([{ unique_users: 1 }])
+        .mockResolvedValueOnce([{ user_id: 1, cnt: 3 }])
+        .mockResolvedValueOnce([{ user_id: 1, type: 'percent20', cnt: 3 }])
+        .mockResolvedValueOnce([{ user_id: 1, cnt: 3 }])
+        .mockResolvedValueOnce([{ user_id: 1, type: 'percent20', cnt: 3 }]);
+      qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?limit=15&period=7d')

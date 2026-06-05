@@ -327,158 +327,143 @@ export class MetricsApi {
   }
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
-    const interval = this.intervalClause(period);
     const safeType = this.allowedTypeIds.has(typeFilter) ? typeFilter : '';
-    const typeWhere = safeType ? `AND blob3 = '${safeType}'` : '';
+    const interval = this.intervalClause(period);
+    const typeNames = this.config.discountTypes.map((dt) => dt.id);
 
-    const totalResult = await this.queryAnalytics(`
-      SELECT COUNT(DISTINCT index1) AS cnt
-      FROM promocode_bot_metrics
-      WHERE blob1 = 'claim'
-        AND blob4 = 'success'
-        AND timestamp >= NOW() - ${interval}
-        ${typeWhere}
-    `);
+    const [uniqueResult, topResult, typeResult, topAllResult, typeAllResult, usernameRows] =
+      await Promise.all([
+        this.queryAnalytics(`
+        SELECT COUNT(DISTINCT index1) AS unique_users
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND timestamp >= NOW() - ${interval}
+      `),
+        this.queryAnalytics(`
+        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+          AND timestamp >= NOW() - ${interval}
+        GROUP BY user_id
+        ORDER BY cnt DESC
+      `),
+        this.queryAnalytics(`
+        SELECT index1 AS user_id, blob3 AS type,
+          SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+          AND timestamp >= NOW() - ${interval}
+        GROUP BY user_id, type
+      `),
+        this.queryAnalytics(`
+        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+        GROUP BY user_id
+        ORDER BY cnt DESC
+      `),
+        this.queryAnalytics(`
+        SELECT index1 AS user_id, blob3 AS type,
+          SUM(_sample_interval * double1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+        GROUP BY user_id, type
+      `),
+        this.queryD1(`SELECT user_id, username FROM "user"`),
+      ]);
 
-    const totalUsers = Math.round((totalResult[0] as Record<string, number> | undefined)?.cnt ?? 0);
+    const usernames = new Map<number, string>();
+    for (const r of usernameRows) {
+      const uid = Number(r.user_id ?? 0);
+      const un = String(r.username ?? '');
+      if (uid) usernames.set(uid, un || String(uid));
+    }
 
-    const topRows = await this.queryAnalytics(`
-      SELECT
-        index1 AS uid,
-        blob5 AS username,
-        SUM(_sample_interval * double1) AS cnt
-      FROM promocode_bot_metrics
-      WHERE blob1 = 'claim'
-        AND blob4 = 'success'
-        AND timestamp >= NOW() - ${interval}
-        ${typeWhere}
-      GROUP BY uid, username
-      ORDER BY cnt DESC
-      LIMIT ${Math.min(limit, 50)}
-    `);
+    const uidClaims = new Map<number, number>();
+    for (const r of topResult as Record<string, unknown>[]) {
+      uidClaims.set(Number(r.user_id ?? 0), Math.round(Number(r.cnt ?? 0)));
+    }
 
-    // Типы из config.discountTypes, а не из D1 code_type
-    const typeNames: string[] = this.config.discountTypes.map((dt) => dt.id);
+    const uidTypeClaims = new Map<number, Map<string, number>>();
+    for (const r of typeResult as Record<string, unknown>[]) {
+      const uid = Number(r.user_id ?? 0);
+      const type = String(r.type ?? '');
+      const cnt = Math.round(Number(r.cnt ?? 0));
+      if (!uidTypeClaims.has(uid)) uidTypeClaims.set(uid, new Map());
+      uidTypeClaims.get(uid)?.set(type, cnt);
+    }
 
-    const byTypeResults = await Promise.all(
-      typeNames.map((tn) => {
-        const safeTn = this.allowedTypeIds.has(tn) ? tn : '';
-        return this.queryAnalytics(`
-          SELECT
-            index1 AS uid,
-            blob5 AS username,
-            SUM(_sample_interval * double1) AS cnt
-          FROM promocode_bot_metrics
-          WHERE blob1 = 'claim'
-            AND blob4 = 'success'
-            AND blob3 = '${safeTn}'
-            AND timestamp >= NOW() - ${interval}
-          GROUP BY uid, username
-          ORDER BY cnt DESC
-          LIMIT 10
-        `);
-      })
-    );
+    const uidClaimsAll = new Map<number, number>();
+    for (const r of topAllResult as Record<string, unknown>[]) {
+      uidClaimsAll.set(Number(r.user_id ?? 0), Math.round(Number(r.cnt ?? 0)));
+    }
 
-    const byType: Record<string, { userId: number; username: string; claims: number }[]> = {};
-    for (let i = 0; i < typeNames.length; i++) {
-      const tn = typeNames[i] as string;
-      const typeMap = new Map<number, { username: string; claims: number }>();
-      for (const r of byTypeResults[i] as Record<string, unknown>[]) {
-        const id = Number(r.uid ?? 0);
-        const username = String(r.username ?? '');
-        const claims = Math.round(Number(r.cnt ?? 0));
-        const existing = typeMap.get(id);
-        if (existing) {
-          existing.claims += claims;
-          if (username && !existing.username) existing.username = username;
-        } else {
-          typeMap.set(id, { username: username || String(id), claims });
+    const uidTypeAll = new Map<string, number>();
+    for (const r of typeAllResult as Record<string, unknown>[]) {
+      const key = `${Number(r.user_id ?? 0)}:${String(r.type ?? '')}`;
+      uidTypeAll.set(key, Math.round(Number(r.cnt ?? 0)));
+    }
+
+    let topEntries = Array.from(uidClaims.entries());
+    if (safeType) {
+      topEntries = topEntries.filter(([uid]) => uidTypeClaims.get(uid)?.has(safeType));
+    }
+    topEntries = topEntries.slice(0, Math.min(limit, 50));
+
+    const top = topEntries.map(([uid, claims], idx) => {
+      const typeMap = uidTypeClaims.get(uid);
+      let topType = '';
+      let topVal = 0;
+      if (typeMap) {
+        for (const [t, c] of typeMap) {
+          if (safeType && t !== safeType) continue;
+          if (c > topVal) {
+            topVal = c;
+            topType = t;
+          }
         }
       }
-      byType[tn] = Array.from(typeMap.entries())
-        .map(([userId, data]) => ({ userId, ...data }))
-        .sort((a, b) => b.claims - a.claims);
-    }
-
-    // Вычисляем topType для каждого пользователя (любимый тип — с макс. claims)
-    const uidTopType = new Map<number, string>();
-    for (const [tn, leaders] of Object.entries(byType)) {
-      for (const l of leaders) {
-        const curMax = uidTopType.get(l.userId) ?? '';
-        const curClaims = byType[curMax]?.find((x) => x.userId === l.userId)?.claims ?? 0;
-        if (l.claims > curClaims) {
-          uidTopType.set(l.userId, tn);
-        }
-      }
-    }
-
-    const uidMap = new Map<number, { username: string; claims: number; topType: string }>();
-    for (const r of topRows as Record<string, unknown>[]) {
-      const id = Number(r.uid ?? 0);
-      const uname = String(r.username ?? String(id));
-      const username = uname;
-      const claims = Math.round(Number(r.cnt ?? 0));
-      const existing = uidMap.get(id);
-      if (existing) {
-        existing.claims += claims;
-      } else {
-        uidMap.set(id, { username, claims, topType: uidTopType.get(id) ?? '' });
-      }
-    }
-    const top = Array.from(uidMap.entries())
-      .sort((a, b) => b[1].claims - a[1].claims)
-      .map(([uid, data], idx) => ({
+      return {
         user_id: uid,
-        username: data.username,
-        claims: data.claims,
-        topType: data.topType,
+        username: usernames.get(uid) ?? String(uid),
+        claims,
+        topType,
         rank: idx + 1,
-      }));
+        claimsAllTime: uidClaimsAll.get(uid) ?? 0,
+      };
+    });
 
-    // All-time: общее число выдач на пользователя и по типам (для скобок "всего N")
-    const [allTimeTotalRows, allTimeByTypeRows] = await Promise.all([
-      this.queryAnalytics(`
-        SELECT index1 AS uid, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
-        WHERE blob1 = 'claim' AND blob4 = 'success'
-        GROUP BY uid
-      `),
-      this.queryAnalytics(`
-        SELECT index1 AS uid, blob3 AS type, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
-        WHERE blob1 = 'claim' AND blob4 = 'success'
-        GROUP BY uid, type
-      `),
-    ]);
-
-    const claimsAllTimeByUid = new Map<number, number>();
-    for (const r of allTimeTotalRows as Record<string, unknown>[]) {
-      claimsAllTimeByUid.set(Number(r.uid ?? 0), Math.round(Number(r.cnt ?? 0)));
-    }
-
-    const claimsAllTimeByUidType = new Map<string, number>();
-    for (const r of allTimeByTypeRows as Record<string, unknown>[]) {
-      const key = `${Number(r.uid ?? 0)}:${String(r.type ?? '')}`;
-      claimsAllTimeByUidType.set(key, Math.round(Number(r.cnt ?? 0)));
+    const byType: Record<
+      string,
+      { userId: number; username: string; claims: number; claimsAllTime: number }[]
+    > = {};
+    for (const tn of typeNames) {
+      const leaders: { userId: number; username: string; claims: number; claimsAllTime: number }[] =
+        [];
+      for (const [uid, typeMap] of uidTypeClaims) {
+        if (typeMap.has(tn)) {
+          leaders.push({
+            userId: uid,
+            username: usernames.get(uid) ?? String(uid),
+            claims: typeMap.get(tn) ?? 0,
+            claimsAllTime: uidTypeAll.get(`${uid}:${tn}`) ?? 0,
+          });
+        }
+      }
+      byType[tn] = leaders.sort((a, b) => b.claims - a.claims).slice(0, 10);
     }
 
     return this.json(200, {
       period,
-      total_users: totalUsers,
-      top: top.map((u) => ({
-        ...u,
-        claimsAllTime: claimsAllTimeByUid.get(u.user_id) ?? 0,
-      })),
-      by_type: Object.fromEntries(
-        Object.entries(byType).map(([tn, leaders]) => [
-          tn,
-          leaders.map((l) => ({
-            ...l,
-            claimsAllTime: claimsAllTimeByUidType.get(`${l.userId}:${tn}`) ?? 0,
-          })),
-        ])
+      total_users: Math.round(
+        Number((uniqueResult[0] as Record<string, number> | undefined)?.unique_users ?? 0)
       ),
+      top,
+      by_type: byType,
     });
   }
 
