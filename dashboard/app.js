@@ -250,22 +250,67 @@ function renderByTypeLeaders(response, summary) {
   }
 }
 
+function renderErrorLog(response) {
+  const container = document.getElementById('errorLogContent');
+  const countEl = document.getElementById('errorCount');
+  const errors = response.errors || [];
+
+  countEl.textContent = errors.length;
+
+  if (errors.length === 0) {
+    container.innerHTML = '<div class="empty">За последние 72 часа ошибок нет</div>';
+    return;
+  }
+
+  let html =
+    '<table><thead><tr><th>Время</th><th>Тип</th><th>Результат</th><th>Деталь</th><th>Пользователь</th></tr></thead><tbody>';
+  for (const e of errors) {
+    const time = (e.timestamp || '').substring(0, 19).replace('T', ' ');
+    const type = e.event_type || '';
+    const result = e.result || '';
+    const detail = e.detail || '';
+    const userId = e.user_id || '';
+    const username = e.username || '';
+
+    const resultColor =
+      result === 'error'
+        ? '#f85149'
+        : result === 'denied' || result === 'not_found'
+          ? '#d29922'
+          : '#8b949e';
+
+    const typeLabel = type === 'auth' ? 'Аутентификация' : type === 'claim' ? 'Выдача' : type;
+
+    html += `<tr>
+      <td style="white-space:nowrap;color:#8b949e">${time}</td>
+      <td>${typeLabel}</td>
+      <td style="color:${resultColor}">${result}</td>
+      <td>${detail}</td>
+      <td>${username || userId}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
 async function loadAll() {
   const errorEl = document.getElementById('error');
   errorEl.textContent = '';
   document.body.classList.add('loading');
 
   try {
-    const [summary, timeseries, users, health] = await Promise.all([
+    const [summary, timeseries, users, health, errors] = await Promise.all([
       fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/users?limit=15&period=${currentPeriod}`),
       fetchJson(`${API_BASE}/health`),
+      fetchJson(`${API_BASE}/errors`),
     ]);
 
     typeLabels = summary.typeLabels || {};
-    const healthVal = fmtNumber(health.agreemodErrors + health.spamTriggers + health.authFailures);
+    const healthVal = fmtNumber(health.agreemodErrors + health.authFailures);
     updateCards(summary, healthVal);
+    renderErrorLog(errors);
     renderClaimsChart(timeseries, currentPeriod);
     renderTypeChart(timeseries);
     renderTopUsers(users, summary);

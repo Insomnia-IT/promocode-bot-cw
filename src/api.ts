@@ -72,6 +72,10 @@ export class MetricsApi {
       if (path === '/api/metrics/health') {
         return await this.health();
       }
+      if (path === '/api/metrics/errors') {
+        const limit = Number(url.searchParams.get('limit')) || 20;
+        return await this.errors(limit);
+      }
       return this.json(404, { error: 'Not found' });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -465,6 +469,32 @@ export class MetricsApi {
       top,
       by_type: byType,
     });
+  }
+
+  private async errors(limit: number): Promise<Response> {
+    const safeLimit = Math.min(limit, 50);
+    const rows = await this.queryAnalytics(`
+      SELECT
+        timestamp,
+        blob1 AS event_type,
+        blob2 AS role,
+        blob3 AS detail,
+        blob4 AS result,
+        blob5 AS username,
+        index1 AS user_id,
+        _sample_interval
+      FROM promocode_bot_metrics
+      WHERE (
+        (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
+        OR
+        (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
+      )
+      AND timestamp >= NOW() - INTERVAL '72' HOUR
+      ORDER BY timestamp DESC
+      LIMIT ${safeLimit}
+    `);
+
+    return this.json(200, { errors: rows });
   }
 
   private async health(): Promise<Response> {

@@ -60,6 +60,12 @@ body.loading .top-users,
 body.loading .by-type,
 body.loading #leadersPeriodNote { opacity: 0.4; transition: opacity 0.15s; }
 .top-users h3 { color: #c9d1d9; }
+.error-log { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 24px; }
+.error-log summary { cursor: pointer; font-size: 14px; color: #c9d1d9; }
+.error-log table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.error-log th, .error-log td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #21262d; font-size: 12px; }
+.error-log th { color: #8b949e; font-weight: 500; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
+.error-log .empty { color: #484f58; text-align: center; padding: 16px; font-size: 13px; }
 .footer { text-align: center; color: #484f58; font-size: 12px; margin-top: 24px; }
 </style>
 </head>
@@ -96,6 +102,11 @@ body.loading #leadersPeriodNote { opacity: 0.4; transition: opacity 0.15s; }
 
 <div id="leadersContainer" class="by-type"></div>
 <div id="leadersPeriodNote" style="text-align:center;color:#8b949e;font-size:12px;margin-top:-12px;margin-bottom:24px;"></div>
+
+<details class="error-log">
+  <summary>⚠️ Журнал ошибок (<span id="errorCount">0</span>)</summary>
+  <div id="errorLogContent"></div>
+</details>
 
 <div class="footer">
   Данные из Cloudflare Analytics Engine · Обновление каждые 30 секунд
