@@ -11,6 +11,9 @@ let currentPeriod = 'all';
 let claimsChart = null;
 let typeChart = null;
 let typeLabels = {};
+let errorView = 'grouped';
+let errorGroupsCache = null;
+let errorFilters = {};
 
 const API_BASE = '/api/metrics';
 
@@ -294,15 +297,125 @@ function renderByTypeLeaders(response, summary) {
   }
 }
 
-function renderErrorLog(response) {
+function renderErrorGroups(groups, total) {
   const container = document.getElementById('errorLogContent');
   const countEl = document.getElementById('errorCount');
-  const errors = response.errors || [];
+  const controlsEl = document.getElementById('errorLogControls');
+
+  countEl.textContent = total;
+
+  if (groups.length === 0) {
+    controlsEl.innerHTML = '';
+    container.innerHTML = '<div class="empty">За выбранный период ошибок нет</div>';
+    return;
+  }
+
+  controlsEl.innerHTML = `<div class="error-tabs">
+    <button class="error-tab active" data-view="grouped">Сводка</button>
+    <button class="error-tab" data-view="flat">Лог</button>
+  </div>`;
+  for (const btn of controlsEl.querySelectorAll('.error-tab')) {
+    btn.addEventListener('click', () => {
+      errorView = btn.dataset.view;
+      renderCurrentErrorView();
+    });
+  }
+
+  let html =
+    '<table><thead><tr><th>Описание</th><th>Кол-во</th><th>Первый</th><th>Последний</th></tr></thead><tbody>';
+  for (const g of groups) {
+    const rowColor =
+      g.result === 'error'
+        ? '#f85149'
+        : g.result === 'denied' || g.result === 'not_found'
+          ? '#d29922'
+          : '#8b949e';
+    const firstTime = g.first_seen
+      ? new Date(`${g.first_seen}Z`).toLocaleString('ru-RU')
+      : '\u2014';
+    const lastTime = g.last_seen ? new Date(`${g.last_seen}Z`).toLocaleString('ru-RU') : '\u2014';
+    html += `<tr class="error-group-row" data-type="${g.event_type}" data-result="${g.result}" data-detail="${g.detail}" style="cursor:pointer">
+      <td style="color:${rowColor}">${errorDescription(g)}</td>
+      <td>${g.count}</td>
+      <td style="color:#8b949e;white-space:nowrap">${firstTime}</td>
+      <td style="color:#8b949e;white-space:nowrap">${lastTime}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  container.innerHTML = html;
+
+  for (const row of container.querySelectorAll('.error-group-row')) {
+    row.addEventListener('click', () => {
+      showErrorFlat(row.dataset.type, row.dataset.result, row.dataset.detail);
+    });
+  }
+}
+
+function renderErrorFlatList(errors, filters) {
+  const container = document.getElementById('errorLogContent');
+  const countEl = document.getElementById('errorCount');
+  const controlsEl = document.getElementById('errorLogControls');
 
   countEl.textContent = errors.length;
 
+  const filterOptions = [
+    { label: 'Все типы', value: '' },
+    { label: 'Аутентификация', value: 'auth' },
+    { label: 'Выдача', value: 'claim' },
+    { label: 'Системная ошибка', value: 'system_error' },
+  ];
+  const resultOptions = [
+    { label: 'Все результаты', value: '' },
+    { label: 'Ошибка', value: 'error' },
+    { label: 'Отказ', value: 'denied' },
+    { label: 'Не найден', value: 'not_found' },
+    { label: 'Нет username', value: 'no_username' },
+    { label: 'Нет кодов', value: 'no_codes' },
+    { label: 'Лимит', value: 'limit_exceeded' },
+  ];
+
+  const isFiltered = filters.type || filters.result || filters.detail;
+  const backLabel = isFiltered ? '← Назад к сводке' : '← Вся сводка';
+
+  let ctrlHtml = '<div class="error-tabs">';
+  ctrlHtml += '<button class="error-tab" data-view="grouped">Сводка</button>';
+  ctrlHtml += '<button class="error-tab active" data-view="flat">Лог</button>';
+  ctrlHtml += '</div>';
+  ctrlHtml += `<button class="error-back" id="backToSummaryBtn">${backLabel}</button>`;
+  ctrlHtml += '<div class="error-filters">';
+  ctrlHtml += '<select id="filterType">';
+  for (const o of filterOptions) {
+    ctrlHtml += `<option value="${o.value}"${filters.type === o.value ? ' selected' : ''}>${o.label}</option>`;
+  }
+  ctrlHtml += '</select>';
+  ctrlHtml += '<select id="filterResult">';
+  for (const o of resultOptions) {
+    ctrlHtml += `<option value="${o.value}"${filters.result === o.value ? ' selected' : ''}>${o.label}</option>`;
+  }
+  ctrlHtml += '</select>';
+  ctrlHtml += '</div>';
+  controlsEl.innerHTML = ctrlHtml;
+
+  controlsEl.querySelector('#backToSummaryBtn').addEventListener('click', () => {
+    errorView = 'grouped';
+    errorFilters = {};
+    renderCurrentErrorView();
+  });
+
+  function bindFilter(id, key) {
+    const el = controlsEl.querySelector(id);
+    if (el) {
+      el.addEventListener('change', () => {
+        errorFilters[key] = el.value;
+        applyFlatFilters();
+      });
+    }
+  }
+  bindFilter('#filterType', 'type');
+  bindFilter('#filterResult', 'result');
+
   if (errors.length === 0) {
-    container.innerHTML = '<div class="empty">За последние 72 часа ошибок нет</div>';
+    container.innerHTML = '<div class="empty">За выбранный период ошибок нет</div>';
     return;
   }
 
@@ -341,24 +454,62 @@ function renderErrorLog(response) {
   container.innerHTML = html;
 }
 
+function renderCurrentErrorView() {
+  if (errorView === 'grouped') {
+    if (errorGroupsCache) {
+      renderErrorGroups(errorGroupsCache.groups || [], errorGroupsCache.total || 0);
+    }
+  } else {
+    showErrorFlat(errorFilters.type || '', errorFilters.result || '', errorFilters.detail || '');
+  }
+}
+
+async function showErrorFlat(type, result, detail) {
+  errorView = 'flat';
+  errorFilters = { type, result, detail };
+
+  const params = new URLSearchParams({ period: currentPeriod, limit: '200' });
+  if (type) params.set('type', type);
+  if (result) params.set('result', result);
+  if (detail) params.set('detail', detail);
+
+  const data = await fetchJson(`${API_BASE}/errors?${params}`);
+  renderErrorFlatList(data.errors || [], errorFilters);
+}
+
+async function applyFlatFilters() {
+  await showErrorFlat(errorFilters.type, errorFilters.result, errorFilters.detail);
+}
+
 async function loadAll() {
   const errorEl = document.getElementById('error');
   errorEl.textContent = '';
   document.body.classList.add('loading');
 
   try {
-    const [summary, timeseries, users, health, errors] = await Promise.all([
+    const [summary, timeseries, users, health, errorsResp] = await Promise.all([
       fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/users?limit=15&period=${currentPeriod}`),
       fetchJson(`${API_BASE}/health`),
-      fetchJson(`${API_BASE}/errors?period=${currentPeriod}`),
+      fetchJson(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`),
     ]);
 
     typeLabels = summary.typeLabels || {};
     const healthVal = fmtNumber(health.systemErrors);
     updateCards(summary, healthVal);
-    renderErrorLog(errors);
+
+    errorGroupsCache = errorsResp;
+    if (errorView === 'grouped') {
+      renderErrorGroups(errorGroupsCache.groups || [], errorGroupsCache.total || 0);
+    } else {
+      await showErrorFlat(
+        errorFilters.type || '',
+        errorFilters.result || '',
+        errorFilters.detail || ''
+      );
+    }
+
     renderClaimsChart(timeseries, currentPeriod);
     renderTypeChart(timeseries);
     renderTopUsers(users, summary);

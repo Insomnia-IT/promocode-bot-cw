@@ -7,11 +7,12 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
  * REST API для дашборда бизнес-метрик.
  *
  * Эндпоинты (GET):
- *   /api/metrics/summary?period=7d     — сводка
- *   /api/metrics/timeseries?period=7d  — claims по дням/типам
- *   /api/metrics/users?limit=15&period=7d&type=  — топ пользователей
- *   /api/metrics/health                — systemErrors, spamTriggers за 24ч
- *   /api/metrics/errors?limit=20&period=7d — лог ошибок
+ *   /api/metrics/summary?period=7d               — сводка
+ *   /api/metrics/timeseries?period=7d             — claims по дням/типам
+ *   /api/metrics/users?limit=15&period=7d&type=   — топ пользователей
+ *   /api/metrics/health                           — systemErrors, spamTriggers за 24ч
+ *   /api/metrics/errors?grouped=1&period=7d       — сводка ошибок (группы + total)
+ *   /api/metrics/errors?type=auth&result=error&limit=200&period=7d — лог с фильтром
  *
  * Число типов промокодов не хардкожено — summary и users подстраиваются
  * динамически под то, что есть в config.discountTypes, AE и D1.
@@ -74,8 +75,15 @@ export class MetricsApi {
         return await this.health();
       }
       if (path === '/api/metrics/errors') {
-        const limit = Number(url.searchParams.get('limit')) || 20;
-        return await this.errors(limit, url.searchParams.get('period') ?? '7d');
+        const period = url.searchParams.get('period') ?? '7d';
+        if (url.searchParams.get('grouped') === '1') {
+          return await this.errorsGrouped(period);
+        }
+        const limit = Number(url.searchParams.get('limit')) || 50;
+        const type = url.searchParams.get('type') ?? '';
+        const result = url.searchParams.get('result') ?? '';
+        const detail = url.searchParams.get('detail') ?? '';
+        return await this.errorsFlat(limit, period, type, result, detail);
       }
       return this.json(404, { error: 'Not found' });
     } catch (e) {
@@ -471,9 +479,80 @@ export class MetricsApi {
     });
   }
 
-  private async errors(limit: number, period: string): Promise<Response> {
-    const safeLimit = Math.min(limit, 50);
+  /**
+   * WHERE-условие для выборки ошибок (auth, claim, system_error).
+   * Используется в errorsGrouped и errorsFlat.
+   */
+  private errorsWhereClause(period: string): string {
     const interval = this.intervalClause(period);
+    return `(
+      (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
+      OR (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
+      OR (blob1 = 'system_error' AND blob4 = 'error')
+    )
+    AND timestamp >= NOW() - ${interval}`;
+  }
+
+  /**
+   * Группировка ошибок по (event_type, detail, result) — сводка.
+   *
+   * Возвращает groups — массив с count, first_seen, last_seen,
+   * и total — сумма всех count.
+   * Без LIMIT: максимум ~10 групп.
+   *
+   * @param period — '24h' | '7d' | '30d' | 'all'
+   */
+  private async errorsGrouped(period: string): Promise<Response> {
+    const rows = await this.queryAnalytics(`
+      SELECT
+        blob1 AS event_type,
+        blob3 AS detail,
+        blob4 AS result,
+        SUM(_sample_interval) AS cnt,
+        MAX(timestamp) AS last_seen,
+        MIN(timestamp) AS first_seen
+      FROM promocode_bot_metrics
+      WHERE ${this.errorsWhereClause(period)}
+      GROUP BY event_type, detail, result
+      ORDER BY last_seen DESC
+    `);
+
+    const groups = (rows as Record<string, unknown>[]).map((r) => ({
+      event_type: r.event_type,
+      detail: r.detail,
+      result: r.result,
+      count: Math.round(Number(r.cnt ?? 0)),
+      last_seen: r.last_seen,
+      first_seen: r.first_seen,
+    }));
+    const total = groups.reduce((s, g) => s + g.count, 0);
+    return this.json(200, { groups, total });
+  }
+
+  /**
+   * Плоский лог ошибок с опциональными фильтрами по type, result, detail.
+   *
+   * @param limit — макс. строк (max 200)
+   * @param period — '24h' | '7d' | '30d' | 'all'
+   * @param type — фильтр по event_type (auth / claim / system_error)
+   * @param result — фильтр по result (error / denied / not_found / …)
+   * @param detail — фильтр по detail (agreemod / hardcoded / …)
+   */
+  private async errorsFlat(
+    limit: number,
+    period: string,
+    type: string,
+    result: string,
+    detail: string
+  ): Promise<Response> {
+    const safeLimit = Math.min(limit, 200);
+
+    const filterClauses: string[] = [];
+    if (type) filterClauses.push(`blob1 = '${type}'`);
+    if (result) filterClauses.push(`blob4 = '${result}'`);
+    if (detail) filterClauses.push(`blob3 = '${detail}'`);
+    const extra = filterClauses.length > 0 ? ` AND ${filterClauses.join(' AND ')}` : '';
+
     const rows = await this.queryAnalytics(`
       SELECT
         timestamp,
@@ -485,14 +564,7 @@ export class MetricsApi {
         index1 AS user_id,
         _sample_interval
       FROM promocode_bot_metrics
-      WHERE (
-        (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
-        OR
-        (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
-        OR
-        (blob1 = 'system_error' AND blob4 = 'error')
-      )
-      AND timestamp >= NOW() - ${interval}
+      WHERE ${this.errorsWhereClause(period)}${extra}
       ORDER BY timestamp DESC
       LIMIT ${safeLimit}
     `);

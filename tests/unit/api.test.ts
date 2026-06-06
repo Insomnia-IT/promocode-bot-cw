@@ -378,6 +378,67 @@ describe('MetricsApi', () => {
     });
   });
 
+  describe('errors', () => {
+    it('возвращает grouped данные', async () => {
+      qaSpy.mockResolvedValueOnce([
+        {
+          event_type: 'auth',
+          detail: 'agreemod',
+          result: 'error',
+          cnt: 10,
+          last_seen: '2026-06-07 14:00:00',
+          first_seen: '2026-06-07 10:00:00',
+        },
+        {
+          event_type: 'auth',
+          detail: '',
+          result: 'not_found',
+          cnt: 3,
+          last_seen: '2026-06-07 13:00:00',
+          first_seen: '2026-06-07 12:00:00',
+        },
+      ]);
+
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/errors?period=7d&grouped=1')
+      );
+      const body = await res.json();
+      expect(body.groups).toHaveLength(2);
+      expect(body.groups[0].event_type).toBe('auth');
+      expect(body.groups[0].detail).toBe('agreemod');
+      expect(body.groups[0].count).toBe(10);
+      expect(body.groups[1].count).toBe(3);
+      expect(body.total).toBe(13);
+    });
+
+    it('возвращает пустой grouped массив при отсутствии ошибок', async () => {
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/errors?period=7d&grouped=1')
+      );
+      const body = await res.json();
+      expect(body.groups).toEqual([]);
+      expect(body.total).toBe(0);
+    });
+
+    it('передаёт фильтры type и result в SQL flat-запроса', async () => {
+      await api.handle(
+        new Request('http://localhost/api/metrics/errors?type=auth&result=error&period=7d&limit=50')
+      );
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("blob1 = 'auth'"));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("blob4 = 'error'"));
+    });
+
+    it('ограничивает limit 200', async () => {
+      await api.handle(new Request('http://localhost/api/metrics/errors?limit=999&period=7d'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT 200'));
+    });
+
+    it('использует по умолчанию limit 50 без grouped', async () => {
+      await api.handle(new Request('http://localhost/api/metrics/errors?period=7d'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT 50'));
+    });
+  });
+
   describe('queryAnalytics (без CF_* секретов)', () => {
     it('возвращает пустой массив без cfAccountId', async () => {
       const config = mockConfig({ cfAccountId: '' });

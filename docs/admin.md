@@ -390,6 +390,7 @@ https://{project-name}.pages.dev
 - **Графики:** выдачи по дням / по часам (при 24ч), по типам скидок (doughnut)
 - **Топ пользователей:** таблица (username, кол-во выдач, любимый тип)
 - **Лидеры по типам:** топ-3 по каждому типу скидок
+- **Журнал ошибок:** сводка по группам (тип + результат + деталь) с количеством и временным окном; клик по группе — лог отдельных записей с фильтрацией по типу и результату
 - **Period switcher:** 24ч / 7д / 30д / Всё время
 - **Auto-refresh:** каждые 30 секунд
 
@@ -409,7 +410,8 @@ URL Worker задаётся через переменную окружения `
 | `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
 | `GET /api/metrics/users` | `limit=15&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
 | `GET /api/metrics/health` | — | systemErrors, spamTriggers за 24ч |
-| `GET /api/metrics/errors` | `limit=20&period=7d` | Лог ошибок (auth, claim, system_error) с username, ролью, типом |
+| `GET /api/metrics/errors` | `grouped=1&period=7d` | Сводка ошибок: группы по (event_type, result, detail) с count и временным окном |
+| `GET /api/metrics/errors` | `type=auth&result=error&limit=200&period=7d` | Лог ошибок с фильтром по типу, результату и детали |
 
 #### Просмотр метрик без дашборда
 
