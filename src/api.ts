@@ -7,10 +7,11 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
  * REST API для дашборда бизнес-метрик.
  *
  * Эндпоинты (GET):
- *   /api/metrics/summary?period=7d   — сводка
- *   /api/metrics/timeseries?period=7d — claims по дням/типам
+ *   /api/metrics/summary?period=7d     — сводка
+ *   /api/metrics/timeseries?period=7d  — claims по дням/типам
  *   /api/metrics/users?limit=15&period=7d&type=  — топ пользователей
- *   /api/metrics/health               — ошибки, спам
+ *   /api/metrics/health                — systemErrors, spamTriggers за 24ч
+ *   /api/metrics/errors?limit=20&period=7d — лог ошибок
  *
  * Число типов промокодов не хардкожено — summary и users подстраиваются
  * динамически под то, что есть в config.discountTypes, AE и D1.
@@ -48,7 +49,7 @@ export class MetricsApi {
    *     @query type — фильтр по типу (percent20 | first_wave_price | minimal_price)
    *
    *   /api/metrics/health
-   *     — ошибки Agreemod, spam-срабатывания, ошибки аутентификации за 24ч
+   *     — systemErrors, spamTriggers за 24ч
    *
    * @param request — входящий HTTP-запрос
    * @returns Response с JSON-телом
@@ -74,7 +75,7 @@ export class MetricsApi {
       }
       if (path === '/api/metrics/errors') {
         const limit = Number(url.searchParams.get('limit')) || 20;
-        return await this.errors(limit);
+        return await this.errors(limit, url.searchParams.get('period') ?? '7d');
       }
       return this.json(404, { error: 'Not found' });
     } catch (e) {
@@ -262,7 +263,6 @@ export class MetricsApi {
       archived,
       availableTypes,
       typeLabels,
-      errors: 0,
     });
   }
 
@@ -471,8 +471,9 @@ export class MetricsApi {
     });
   }
 
-  private async errors(limit: number): Promise<Response> {
+  private async errors(limit: number, period: string): Promise<Response> {
     const safeLimit = Math.min(limit, 50);
+    const interval = this.intervalClause(period);
     const rows = await this.queryAnalytics(`
       SELECT
         timestamp,
@@ -488,8 +489,10 @@ export class MetricsApi {
         (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
         OR
         (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
+        OR
+        (blob1 = 'system_error' AND blob4 = 'error')
       )
-      AND timestamp >= NOW() - INTERVAL '72' HOUR
+      AND timestamp >= NOW() - ${interval}
       ORDER BY timestamp DESC
       LIMIT ${safeLimit}
     `);
@@ -500,12 +503,11 @@ export class MetricsApi {
   private async health(): Promise<Response> {
     const interval = "INTERVAL '24' HOUR";
 
-    const [errorsResult, spamResult, authFailResult] = await Promise.all([
+    const [errorsResult, spamResult] = await Promise.all([
       this.queryAnalytics(`
         SELECT SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
-        WHERE blob1 = 'auth'
-          AND blob4 = 'error'
+        WHERE blob4 = 'error'
           AND timestamp >= NOW() - ${interval}
       `),
       this.queryAnalytics(`
@@ -514,19 +516,11 @@ export class MetricsApi {
         WHERE blob1 = 'spam'
           AND timestamp >= NOW() - ${interval}
       `),
-      this.queryAnalytics(`
-        SELECT SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
-        WHERE blob1 = 'auth'
-          AND blob4 IN ('not_found', 'denied', 'no_username')
-          AND timestamp >= NOW() - ${interval}
-      `),
     ]);
 
     return this.json(200, {
-      agreemodErrors: Math.round((errorsResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
+      systemErrors: Math.round((errorsResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
       spamTriggers: Math.round((spamResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
-      authFailures: Math.round((authFailResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
     });
   }
 

@@ -34,7 +34,7 @@
 |------------|---------------|
 | `/stat` (в Telegram) | Детализация по пользователям (пагинация по 20 строк), сводка использовано/свободно по каждому типу, топ-7 лидеров по каждому типу |
 | `/metrics` (в Telegram) | Бизнес-метрики за 24ч: количество выдач, уникальных пользователей, свободных и архивированных промокодов, топ-5 лидеров общий и по типам |
-| Дашборд (веб) | Карточки (Claims, Users, Codes Remaining, Archived, Errors), графики выдач по дням и по типам, топ-15 пользователей, период 24ч/7д/30д/Всё время, автообновление 30 секунд |
+| Дашборд (веб) | Карточки (Claims, Users, Codes Remaining, Archived, System Errors (24ч)), графики выдач по дням и по типам, топ-15 пользователей, период 24ч/7д/30д/Всё время, автообновление 30 секунд |
 
 ---
 
@@ -386,7 +386,7 @@ https://{project-name}.pages.dev
 
 #### Что показывает дашборд
 
-- **Карточки:** Claims, Users, Codes Remaining, Archived, Errors
+- **Карточки:** Claims, Users, Codes Remaining, Archived, System Errors (24ч)
 - **Графики:** выдачи по дням / по часам (при 24ч), по типам скидок (doughnut)
 - **Топ пользователей:** таблица (username, кол-во выдач, любимый тип)
 - **Лидеры по типам:** топ-3 по каждому типу скидок
@@ -408,7 +408,8 @@ URL Worker задаётся через переменную окружения `
 | `GET /api/metrics/summary` | `period=7d` | totalClaims, uniqueUsers, claimsByType, codesRemaining, archived |
 | `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
 | `GET /api/metrics/users` | `limit=15&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
-| `GET /api/metrics/health` | — | agreemodErrors, spamTriggers, authFailures за 24ч |
+| `GET /api/metrics/health` | — | systemErrors, spamTriggers за 24ч |
+| `GET /api/metrics/errors` | `limit=20&period=7d` | Лог ошибок (auth, claim, system_error) с username, ролью, типом |
 
 #### Просмотр метрик без дашборда
 

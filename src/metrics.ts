@@ -22,6 +22,7 @@ export enum MetricEvent {
   COMMAND = 'command',
   SPAM = 'spam',
   TIMING = 'timing',
+  SYSTEM_ERROR = 'system_error',
 }
 
 export interface MetricData {
@@ -40,12 +41,13 @@ export interface MetricData {
  * не добавляют latency к ответу пользователя.
  *
  * Типы событий (event_type → blob1):
- *   claim        — выдача промокода (blob3: discount_type, blob4: result)
- *   auth         — аутентификация (blob3: auth_source, blob4: result)
- *   file_upload  — загрузка файла (blob3: file_type, blob4: result)
- *   command      — команда бота (blob3: command_name)
- *   spam         — срабатывание антиспама
- *   timing       — профилирование (blob3: step_name, double2: elapsed_ms)
+ *   claim         — выдача промокода (blob3: discount_type, blob4: result)
+ *   auth          — аутентификация (blob3: auth_source, blob4: result)
+ *   file_upload   — загрузка файла (blob3: file_type, blob4: result)
+ *   command       — команда бота (blob3: command_name)
+ *   spam          — срабатывание антиспама
+ *   timing        — профилирование (blob3: step_name, double2: elapsed_ms)
+ *   system_error  — необработанная ошибка grammY (blob4: result)
  *
  * Схема data point:
  *   index1: user_id (str) — ключ семплирования per-user
@@ -86,8 +88,8 @@ export class MetricsService {
     this.track(MetricEvent.CLAIM, { userId, role, detail: discountType, result, username });
   }
 
-  auth(userId: number, authSource: string, result: string, role?: string): void {
-    this.track(MetricEvent.AUTH, { userId, role, detail: authSource, result });
+  auth(userId: number, authSource: string, result: string, role?: string, username?: string): void {
+    this.track(MetricEvent.AUTH, { userId, role, detail: authSource, result, username });
   }
 
   fileUpload(userId: number, fileType: string, result: string, loadedCount?: number): void {

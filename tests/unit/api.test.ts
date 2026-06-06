@@ -97,6 +97,11 @@ describe('MetricsApi', () => {
       expect(res.status).toBe(200);
     });
 
+    it('возвращает 200 для /api/metrics/errors', async () => {
+      const res = await api.handle(new Request('http://localhost/api/metrics/errors?period=7d'));
+      expect(res.status).toBe(200);
+    });
+
     it('возвращает 404 для неизвестного пути', async () => {
       const res = await api.handle(new Request('http://localhost/api/unknown'));
       expect(res.status).toBe(404);
@@ -359,22 +364,17 @@ describe('MetricsApi', () => {
     it('возвращает нули при отсутствии данных', async () => {
       const res = await api.handle(new Request('http://localhost/api/metrics/health'));
       const body = await res.json();
-      expect(body.agreemodErrors).toBe(0);
+      expect(body.systemErrors).toBe(0);
       expect(body.spamTriggers).toBe(0);
-      expect(body.authFailures).toBe(0);
     });
 
     it('возвращает суммы ошибок', async () => {
-      qaSpy
-        .mockResolvedValueOnce([{ cnt: 2 }])
-        .mockResolvedValueOnce([{ cnt: 5 }])
-        .mockResolvedValueOnce([{ cnt: 3 }]);
+      qaSpy.mockResolvedValueOnce([{ cnt: 2 }]).mockResolvedValueOnce([{ cnt: 5 }]);
 
       const res = await api.handle(new Request('http://localhost/api/metrics/health'));
       const body = await res.json();
-      expect(body.agreemodErrors).toBe(2);
+      expect(body.systemErrors).toBe(2);
       expect(body.spamTriggers).toBe(5);
-      expect(body.authFailures).toBe(3);
     });
   });
 
@@ -390,6 +390,18 @@ describe('MetricsApi', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.totalClaims).toBe(0);
+    });
+
+    it('возвращает пустой массив при period=all', async () => {
+      qaSpy.mockResolvedValue([]);
+      await api.handle(new Request('http://localhost/api/metrics/errors?period=all'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
+    });
+
+    it('возвращает пустой массив при period=30d', async () => {
+      qaSpy.mockResolvedValue([]);
+      await api.handle(new Request('http://localhost/api/metrics/errors?period=30d'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '30' DAY"));
     });
 
     it('возвращает пустой массив без cfAnalyticsToken', async () => {

@@ -106,7 +106,6 @@ export interface MetricsSummaryResponse {
   period: string;
   totalClaims: number;
   uniqueUsers: number;
-  errors: number;
 }
 
 export interface TimeseriesPoint {
@@ -117,12 +116,21 @@ export interface TimeseriesPoint {
 export interface TopClaimersResponse {
   period: string;
   total_users: number;
-  top: { user_id: number; username: string; claims: number; rank: number }[];
-  by_type: Record<string, { username: string; claims: number }[]>;
+  top: {
+    user_id: number;
+    username: string;
+    claims: number;
+    topType: string;
+    rank: number;
+    claimsAllTime: number;
+  }[];
+  by_type: Record<
+    string,
+    { userId: number; username: string; claims: number; claimsAllTime: number }[]
+  >;
 }
 
 export interface HealthResponse {
-  agreemodErrors: number;
+  systemErrors: number;
   spamTriggers: number;
-  authFailures: number;
 }

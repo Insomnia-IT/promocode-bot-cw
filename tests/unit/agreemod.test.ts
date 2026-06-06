@@ -154,6 +154,44 @@ describe('AgreemodClient', () => {
     expect(fetchCall[0]).toContain('year=2026');
   });
 
+  describe('checkConnection', () => {
+    it('возвращает ok:true при HTTP 200', async () => {
+      mockFetch.mockResolvedValue({ status: 200 });
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(true);
+      expect(result.status).toBe('Доступен');
+    });
+
+    it('возвращает ошибку авторизации при HTTP 401', async () => {
+      mockFetch.mockResolvedValue({ status: 401 });
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(false);
+      expect(result.status).toBe('Ошибка авторизации');
+    });
+
+    it('возвращает недоступен при HTTP 500', async () => {
+      mockFetch.mockResolvedValue({ status: 500 });
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(false);
+      expect(result.status).toContain('HTTP 500');
+    });
+
+    it('возвращает ошибку сети при reject', async () => {
+      mockFetch.mockRejectedValue(new Error('Network timeout'));
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(false);
+      expect(result.status).toContain('Network timeout');
+    });
+
+    it('передаёт Basic Auth в заголовках и _healthcheck_ в URL', async () => {
+      mockFetch.mockResolvedValue({ status: 200 });
+      await client.checkConnection();
+      const call = mockFetch.mock.calls[0];
+      expect(call[0]).toContain('_healthcheck_');
+      expect(call[1]?.headers?.Authorization).toContain('Basic');
+    });
+  });
+
   it('не добавляет year в URL если не указан', async () => {
     const apiResponse = {
       uuid: '550e8400-e29b-41d4-a716-446655440000',

@@ -14,6 +14,8 @@ let typeLabels = {};
 
 const API_BASE = '/api/metrics';
 
+const userTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 const CHART_COLORS = [
   { border: '#58a6ff', bg: 'rgba(88, 166, 255, 0.15)' },
   { border: '#d29922', bg: 'rgba(210, 153, 34, 0.15)' },
@@ -52,6 +54,38 @@ function periodLabel(period) {
 function typeLabel(type, labels) {
   if (labels?.[type]) return labels[type];
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function typeBadge(name) {
+  return `<span class="type-badge">\u00AB${name}\u00BB</span>`;
+}
+
+function errorDescription(e) {
+  const t = e.event_type || '';
+  const r = e.result || '';
+  const d = e.detail || '';
+  if (t === 'auth') {
+    if (r === 'no_username') return 'Нет @username в Telegram';
+    if (r === 'denied') {
+      if (d === 'agreemod_no_participation') return 'Нет участий за текущий год';
+      if (d === 'agreemod') return 'Есть участие, но роль не распознана';
+    }
+    if (r === 'not_found') {
+      if (d === 'agreemod') return 'Не найден в Agreemod';
+      if (d === 'hardcoded') return 'Не найден в hardcoded-списках';
+    }
+    if (r === 'error') {
+      if (d === 'agreemod') return 'Ошибка Agreemod API';
+      if (d === 'hardcoded') return 'Hardcoded-списки пусты';
+    }
+  }
+  if (t === 'claim') {
+    const n = typeLabel(d, typeLabels);
+    if (r === 'limit_exceeded') return `Лимит исчерпан: \u00AB${n}\u00BB`;
+    if (r === 'no_codes') return `Нет свободных: \u00AB${n}\u00BB`;
+  }
+  if (t === 'system_error' && r === 'error') return `Необработанная ошибка: ${d}`;
+  return `${r}: ${d}`;
 }
 
 function gaugeHtml(claimed, remaining, claimedAllTime) {
@@ -96,7 +130,7 @@ function updateCards(summary, healthVal) {
       const claimed = summary.claimsByType[type] || 0;
       const claimedAllTime = summary.claimsByTypeAllTime?.[type] || 0;
       const remaining = summary.codesRemaining.byType[type] || 0;
-      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${label}</div>${gaugeHtml(claimed, remaining, claimedAllTime)}</div>`;
+      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${typeBadge(label)}</div>${gaugeHtml(claimed, remaining, claimedAllTime)}</div>`;
     }
   }
 }
@@ -106,12 +140,22 @@ function renderClaimsChart(data, period) {
   if (!types || types.length === 0) return;
 
   const isHourly = granularity === 'hour' || period === '24h';
-  const labels = points.map((p) => p.label || p.date);
+  const labels = points.map((p) => {
+    if (granularity === 'hour' && p.date) {
+      return new Date(`${p.date.replace(' ', 'T')}:00:00Z`).toLocaleString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+    return p.label || p.date;
+  });
   const ctx = document.getElementById('claimsChart').getContext('2d');
 
   const titleEl = document.getElementById('claimsChartTitle');
   if (titleEl) {
-    titleEl.textContent = isHourly ? '\uD83D\uDCC8 Выдачи по часам' : '\uD83D\uDCC8 Выдачи по дням';
+    titleEl.textContent = isHourly
+      ? `\uD83D\uDCC8 Выдачи по часам (${userTz})`
+      : '\uD83D\uDCC8 Выдачи по дням';
   }
 
   if (claimsChart) claimsChart.destroy();
@@ -207,7 +251,7 @@ function renderTopUsers(response, summary) {
     if (u.topType) {
       const name = typeLabel(u.topType, labels);
       const count = getTopTypeCount(u.user_id, u.topType, response.by_type);
-      typeText = count > 0 ? `${name} (${count})` : name;
+      typeText = count > 0 ? `${typeBadge(name)} (${count})` : typeBadge(name);
     }
     tr.innerHTML = `
       <td class="rank ${rankClass}">${u.rank}</td>
@@ -233,7 +277,7 @@ function renderByTypeLeaders(response, summary) {
   for (const type of types) {
     const leaders = response.by_type?.[type] || [];
     const label = typeLabel(type, summary?.typeLabels);
-    let html = `<div class="type-box"><h4>${TICKET} ${label}</h4>`;
+    let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)}</h4>`;
     if (leaders.length === 0) {
       html += '<div class="leader" style="color:#484f58;">Нет данных</div>';
     } else {
@@ -262,31 +306,35 @@ function renderErrorLog(response) {
     return;
   }
 
-  let html =
-    '<table><thead><tr><th>Время</th><th>Тип</th><th>Результат</th><th>Деталь</th><th>Пользователь</th></tr></thead><tbody>';
+  let html = `<table><thead><tr><th>Время (${userTz})</th><th>Тип</th><th>Описание</th><th>Пользователь</th></tr></thead><tbody>`;
   for (const e of errors) {
-    const time = (e.timestamp || '').substring(0, 19).replace('T', ' ');
+    const time = new Date(`${e.timestamp}Z`).toLocaleString('ru-RU');
     const type = e.event_type || '';
     const result = e.result || '';
-    const detail = e.detail || '';
     const userId = e.user_id || '';
     const username = e.username || '';
 
-    const resultColor =
+    const descColor =
       result === 'error'
         ? '#f85149'
         : result === 'denied' || result === 'not_found'
           ? '#d29922'
           : '#8b949e';
 
-    const typeLabel = type === 'auth' ? 'Аутентификация' : type === 'claim' ? 'Выдача' : type;
+    const typeLabel =
+      type === 'auth'
+        ? 'Аутентификация'
+        : type === 'claim'
+          ? 'Выдача'
+          : type === 'system_error'
+            ? 'Системная ошибка'
+            : type;
 
     html += `<tr>
       <td style="white-space:nowrap;color:#8b949e">${time}</td>
       <td>${typeLabel}</td>
-      <td style="color:${resultColor}">${result}</td>
-      <td>${detail}</td>
-      <td>${username || userId}</td>
+      <td style="color:${descColor}">${errorDescription(e)}</td>
+      <td>${username ? `@${username}` : `ID: ${userId}`}</td>
     </tr>`;
   }
   html += '</tbody></table>';
@@ -304,11 +352,11 @@ async function loadAll() {
       fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
       fetchJson(`${API_BASE}/users?limit=15&period=${currentPeriod}`),
       fetchJson(`${API_BASE}/health`),
-      fetchJson(`${API_BASE}/errors`),
+      fetchJson(`${API_BASE}/errors?period=${currentPeriod}`),
     ]);
 
     typeLabels = summary.typeLabels || {};
-    const healthVal = fmtNumber(health.agreemodErrors + health.authFailures);
+    const healthVal = fmtNumber(health.systemErrors);
     updateCards(summary, healthVal);
     renderErrorLog(errors);
     renderClaimsChart(timeseries, currentPeriod);

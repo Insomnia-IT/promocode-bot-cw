@@ -1013,4 +1013,62 @@ describe('pending guard middleware', () => {
     await middlewares[4]?.fn(ctx, next);
     expect(next).toHaveBeenCalled();
   });
+
+  describe('bot.catch', () => {
+    function findCatchHandler(
+      bot: Record<string, unknown>
+    ): (err: { ctx: Record<string, unknown>; message: string }) => Promise<void> {
+      return (bot.catch as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    }
+
+    it('логирует SYSTEM_ERROR и отвечает пользователю при ошибке', async () => {
+      const { bot, metrics } = setup();
+      const handler = findCatchHandler(bot);
+
+      const ctx = makeCtx();
+      const err = { ctx, message: 'Test error', stack: 'Error: Test error\n  at ...' };
+
+      await handler(err as never);
+
+      expect(metrics.track).toHaveBeenCalledWith(
+        'system_error',
+        expect.objectContaining({
+          userId: 12345,
+          username: 'testuser',
+          detail: 'unknown',
+          result: 'error',
+        })
+      );
+      expect(ctx.reply).toHaveBeenCalledWith(TEXTS.systemError);
+    });
+
+    it('не вызывает track и reply при отсутствии ctx.from', async () => {
+      const { bot, metrics } = setup();
+      const handler = findCatchHandler(bot);
+
+      const ctx = makeCtx({ from: undefined });
+      const err = { ctx, message: 'No user' };
+
+      await handler(err as never);
+
+      expect(metrics.track).not.toHaveBeenCalled();
+      expect(ctx.reply).not.toHaveBeenCalled();
+    });
+
+    it('использует role из person если доступна', async () => {
+      const { bot, metrics } = setup();
+      const handler = findCatchHandler(bot);
+
+      const ctx = makeCtx();
+      (ctx as unknown as { person: unknown }).person = { role: 'admin' };
+      const err = { ctx, message: 'Test' };
+
+      await handler(err as never);
+
+      expect(metrics.track).toHaveBeenCalledWith(
+        'system_error',
+        expect.objectContaining({ role: 'admin' })
+      );
+    });
+  });
 });

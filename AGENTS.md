@@ -220,10 +220,10 @@ npm run typecheck && npm run lint
 
 ### 8.1 Требования к покрытию
 
-- Statements: ≥ 65%
+- Statements: ≥ 80%
 - Branches: ≥ 80%
-- Functions: ≥ 75%
-- Lines: ≥ 65%
+- Functions: ≥ 90%
+- Lines: ≥ 75%
 
 Пороги заданы в `vitest.config.ts`. При запуске `npm run test:coverage` отчёт
 покажет текущий уровень покрытия.

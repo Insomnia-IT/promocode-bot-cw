@@ -11,7 +11,7 @@ import {
   issueCode,
 } from './logic';
 import { buildMetricsText } from './logic';
-import type { MetricsService } from './metrics';
+import { MetricEvent, type MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { Person } from './types';
 
@@ -372,5 +372,16 @@ export function registerHandlers(
         stack: err.stack,
       })
     );
+
+    const ctx = err.ctx;
+    if (ctx.from) {
+      const userId = ctx.from.id;
+      const username = ctx.from.username ?? String(ctx.from.id);
+      const role = (ctx as CustomContext).person?.role ?? '';
+      const detail = ctx.message?.text?.split(' ')[0] ?? ctx.callbackQuery?.data ?? 'unknown';
+      metrics?.track(MetricEvent.SYSTEM_ERROR, { userId, username, role, detail, result: 'error' });
+
+      ctx.reply(TEXTS.systemError).catch(() => {});
+    }
   });
 }

@@ -176,7 +176,7 @@ npx wrangler pages deploy dashboard/ --project-name {PAGES_PROJECT_NAME}
 
 При первом деплое wrangler спросит:
 - `Create a new project?` → Yes
-- `Enter the production branch name:` → укажи ветку (например, `main` или `feat/business-metrics`)
+- `Enter the production branch name:` → укажи ветку, например `main`. Cloudflare Pages будет автоматически деплоить дашборд при каждом пуше в эту ветку (CI/CD). Если деплой через `wrangler pages deploy` из другой ветки — production branch не меняется, но `--branch` флаг нужен для временных preview-деплоев.
 
 ### Через веб-интерфейс Cloudflare
 

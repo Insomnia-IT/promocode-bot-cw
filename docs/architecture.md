@@ -95,7 +95,7 @@ docs/
 
 Worker обрабатывает три типа запросов:
 
-1. **`/api/*`** — передаются в `MetricsApi.handle()` (4 эндпоинта для дашборда)
+1. **`/api/*`** — передаются в `MetricsApi.handle()` (5 эндпоинтов для дашборда)
 2. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
 3. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
@@ -190,19 +190,20 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 | Поле | Тип | Описание |
 |---|---|---|
 | `index1` | string | `user_id` (ключ семплирования) |
-| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam`, `timing` |
+| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam`, `timing`, `system_error` |
 | `blob2` | string | `role`: `org`, `hr`, `volunteer`, `admin` |
 | `blob3` | string | `detail`: discount_type / auth_source / command / file_type |
-| `blob4` | string | `result`: `success`, `fail`, `denied`, `not_found`, `error`, `limit_exceeded`, `no_codes` |
+| `blob4` | string | `result`: `success`, `denied`, `not_found`, `error`, `no_username`, `limit_exceeded`, `no_codes` |
 | `blob5` | string | `username`: Telegram username (для отображения в дашборде) |
 | `double1` | number | `count` (всегда 1) |
 | `double2` | number | `value` (loaded_count, processing_ms) |
 
 **API дашборда** (прокси к Analytics Engine SQL API):
-- `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, errors)
+- `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, claimsByType, codesRemaining, archived)
 - `GET /api/metrics/timeseries?period=7d` — claims по дням (24h — по часам) и типам
 - `GET /api/metrics/users?limit=15&period=7d&type=` — топ пользователей
-- `GET /api/metrics/health` — ошибки, спам, auth failures
+- `GET /api/metrics/health` — systemErrors, spamTriggers за 24ч
+- `GET /api/metrics/errors?limit=20&period=7d` — лог ошибок (auth, claim, system_error) с username, ролью, типом
 
 **Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.
 

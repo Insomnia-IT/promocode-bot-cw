@@ -151,7 +151,7 @@ export async function authenticateUser(
           (p) => p.year === config.currentYear
         );
         if (!hasCurrentParticipation) {
-          metrics?.auth(userId, 'agreemod', 'denied');
+          metrics?.auth(userId, 'agreemod_no_participation', 'denied', undefined, username);
           const displayName = contact.name || fullName || username;
           return { person: null, errorText: TEXTS.noParticipation(displayName) };
         }
@@ -169,11 +169,11 @@ export async function authenticateUser(
           };
         }
         // Agreemod ответил, но роль не волонтёр/организатор
-        metrics?.auth(userId, 'agreemod', 'denied');
+        metrics?.auth(userId, 'agreemod', 'denied', undefined, username);
         return { person: null, errorText: TEXTS.claimDenied };
       }
       // Agreemod ответил, пользователь не найден
-      metrics?.auth(userId, 'agreemod', 'not_found');
+      metrics?.auth(userId, 'agreemod', 'not_found', undefined, username);
       return { person: null, errorText: TEXTS.userNotFound };
     } catch (e) {
       // Agreemod недоступен — systemError (без fallback)
@@ -183,7 +183,7 @@ export async function authenticateUser(
           error: e instanceof Error ? e.message : String(e),
         })
       );
-      metrics?.auth(userId, 'agreemod', 'error');
+      metrics?.auth(userId, 'agreemod', 'error', undefined, username);
       return { person: null, errorText: TEXTS.systemError };
     }
   }
@@ -194,7 +194,7 @@ export async function authenticateUser(
     config.hrList.length === 0 &&
     config.volunteerList.length === 0
   ) {
-    metrics?.auth(userId, 'hardcoded', 'error');
+    metrics?.auth(userId, 'hardcoded', 'error', undefined, username);
     return { person: null, errorText: TEXTS.systemError };
   }
 
@@ -216,7 +216,7 @@ export async function authenticateUser(
     };
   }
 
-  metrics?.auth(userId, 'hardcoded', 'not_found');
+  metrics?.auth(userId, 'hardcoded', 'not_found', undefined, username);
   return { person: null, errorText: TEXTS.userNotFound };
 }
 

@@ -69,7 +69,7 @@ src/
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и интерфейсы
   metrics.ts      # Сервис бизнес-метрик (Analytics Engine, fire-and-forget)
-  api.ts          # REST API для дашборда (4 эндпоинта, прокси Analytics Engine SQL API)
+  api.ts          # REST API для дашборда (5 эндпоинтов, прокси Analytics Engine SQL API)
   file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
@@ -181,9 +181,8 @@ npm test -- tests/unit/
 
 StrykerJS в проекте не установлен. Тесты должны писаться с учётом будущего мутационного
 тестирования (см. AGENTS.md, раздел 8.2).
-
-Целевые пороги покрытия заданы в `vitest.config.ts` (statements: 65%, branches: 80%,
-functions: 75%, lines: 65%). Не блокируют CI, используются как ориентир.
+Целевые пороги покрытия заданы в `vitest.config.ts` (statements: 80%, branches: 80%,
+functions: 90%, lines: 75%). Не блокируют CI, используются как ориентир.
 
 ---
 
@@ -239,13 +238,14 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 
 Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`, dataset `promocode_bot_metrics`).
 
-**6 типов событий:**
+**7 типов событий:**
 - `claim` — выдача промокода (success / limit_exceeded / no_codes)
 - `auth` — аутентификация (success, denied, not_found, no_username, error)
 - `file_upload` — загрузка файла (success, fail)
 - `command` — любая команда (с именем команды)
 - `spam` — антиспам сработал
 - `timing` — время выполнения операции (processing_ms)
+- `system_error` — необработанная ошибка grammY (error)
 
 **Для локальной разработки** метрики не пишутся без binding `ANALYTICS` — сервис корректно
 работает и без них. При деплое binding подставляется автоматически из `wrangler.jsonc`.
