@@ -445,18 +445,20 @@ function renderErrorFlatList(errors, filters) {
   ctrlHtml += '<button class="error-tab active" data-view="flat">Лог</button>';
   ctrlHtml += '</div>';
   ctrlHtml += `<button class="error-back" id="backToSummaryBtn">${backLabel}</button>`;
-  ctrlHtml += '<div class="error-filters">';
-  ctrlHtml += '<select id="filterType">';
-  for (const o of typeOptions) {
-    ctrlHtml += `<option value="${o.value}"${filters.type === o.value ? ' selected' : ''}>${o.label}</option>`;
+  if (!filters.detail) {
+    ctrlHtml += '<div class="error-filters">';
+    ctrlHtml += '<select id="filterType">';
+    for (const o of typeOptions) {
+      ctrlHtml += `<option value="${o.value}"${filters.type === o.value ? ' selected' : ''}>${o.label}</option>`;
+    }
+    ctrlHtml += '</select>';
+    ctrlHtml += '<select id="filterResult">';
+    for (const o of resultOptions) {
+      ctrlHtml += `<option value="${o.value}"${filters.result === o.value ? ' selected' : ''}>${o.label}</option>`;
+    }
+    ctrlHtml += '</select>';
+    ctrlHtml += '</div>';
   }
-  ctrlHtml += '</select>';
-  ctrlHtml += '<select id="filterResult">';
-  for (const o of resultOptions) {
-    ctrlHtml += `<option value="${o.value}"${filters.result === o.value ? ' selected' : ''}>${o.label}</option>`;
-  }
-  ctrlHtml += '</select>';
-  ctrlHtml += '</div>';
   controlsEl.innerHTML = ctrlHtml;
 
   for (const btn of controlsEl.querySelectorAll('.error-tab')) {
@@ -473,17 +475,19 @@ function renderErrorFlatList(errors, filters) {
     renderCurrentErrorView();
   });
 
-  function bindFilter(id, key) {
-    const el = controlsEl.querySelector(id);
-    if (el) {
-      el.addEventListener('change', () => {
-        errorFilters[key] = el.value;
-        applyFlatFilters();
-      });
+  if (!filters.detail) {
+    function bindFilter(id, key) {
+      const el = controlsEl.querySelector(id);
+      if (el) {
+        el.addEventListener('change', () => {
+          errorFilters[key] = el.value;
+          applyFlatFilters();
+        });
+      }
     }
+    bindFilter('#filterType', 'type');
+    bindFilter('#filterResult', 'result');
   }
-  bindFilter('#filterType', 'type');
-  bindFilter('#filterResult', 'result');
 
   if (errors.length === 0) {
     container.innerHTML = '<div class="empty">За выбранный период ошибок нет</div>';
