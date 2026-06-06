@@ -317,6 +317,7 @@ function renderErrorGroups(groups, total) {
   for (const btn of controlsEl.querySelectorAll('.error-tab')) {
     btn.addEventListener('click', () => {
       errorView = btn.dataset.view;
+      if (errorView === 'flat') errorFilters = {};
       renderCurrentErrorView();
     });
   }
@@ -396,6 +397,14 @@ function renderErrorFlatList(errors, filters) {
   ctrlHtml += '</div>';
   controlsEl.innerHTML = ctrlHtml;
 
+  for (const btn of controlsEl.querySelectorAll('.error-tab')) {
+    btn.addEventListener('click', () => {
+      errorView = btn.dataset.view;
+      if (errorView === 'flat') errorFilters = {};
+      renderCurrentErrorView();
+    });
+  }
+
   controlsEl.querySelector('#backToSummaryBtn').addEventListener('click', () => {
     errorView = 'grouped';
     errorFilters = {};
@@ -419,7 +428,13 @@ function renderErrorFlatList(errors, filters) {
     return;
   }
 
-  let html = `<table><thead><tr><th>Время (${userTz})</th><th>Тип</th><th>Описание</th><th>Пользователь</th></tr></thead><tbody>`;
+  const hint =
+    errors.length >= 200
+      ? '<div class="error-hint">Показаны последние 200 записей</div>'
+      : `<div class="error-hint">Показаны все ${errors.length} записей</div>`;
+
+  let html = hint;
+  html += `<table><thead><tr><th>Время (${userTz})</th><th>Тип</th><th>Описание</th><th>Пользователь</th></tr></thead><tbody>`;
   for (const e of errors) {
     const time = new Date(`${e.timestamp}Z`).toLocaleString('ru-RU');
     const type = e.event_type || '';
