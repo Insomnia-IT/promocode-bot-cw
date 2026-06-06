@@ -128,7 +128,7 @@ export default {
 
       // Проверка webhook secret
       const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
-      if (secret !== config.webhookSecret) {
+      if (config.webhookSecret && secret !== config.webhookSecret) {
         return new Response('Forbidden', { status: 403 });
       }
 

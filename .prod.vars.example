@@ -20,7 +20,13 @@ ADMINS=@admin1,@admin2
 
 # ─── Опциональные секреты ───
 
-# Защита webhook (рекомендуется: openssl rand -hex 32)
+# Защита webhook (рекомендуется). Пустое значение = проверка отключена.
+# ВНИМАНИЕ: WEBHOOK_SECRET= (пустая строка) в .vars файле НЕ удаляет
+# ранее задеплоенный секрет с сервера Cloudflare — wrangler пропускает
+# пустые значения. Для полного удаления используйте:
+#   npx wrangler secret delete WEBHOOK_SECRET --env production
+# Или удалите через Dashboard Cloudflare → Workers → Variables.
+# Для включения: openssl rand -hex 32
 WEBHOOK_SECRET=
 
 # URL Agreemod API — базовый URL сервера (без эндпоинта, /contacts/search добавит код)
