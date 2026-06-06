@@ -63,6 +63,58 @@ function typeBadge(name) {
   return `<span class="type-badge">\u00AB${name}\u00BB</span>`;
 }
 
+const FILTER_TYPE_LABELS = {
+  auth: 'Аутентификация',
+  claim: 'Выдача',
+  system_error: 'Системная ошибка',
+};
+
+const FILTER_RESULT_LABELS = {
+  error: 'Ошибка',
+  not_found: 'Не найден',
+  denied: 'Отказ',
+  no_username: 'Нет username',
+  no_codes: 'Нет кодов',
+  limit_exceeded: 'Лимит',
+};
+
+/**
+ * Возвращает массив допустимых event_type для указанного result,
+ * или null если все типы возможны.
+ */
+function getValidTypes(result) {
+  const map = {
+    error: ['auth', 'system_error'],
+    not_found: ['auth'],
+    denied: ['auth'],
+    no_username: ['auth'],
+    no_codes: ['claim'],
+    limit_exceeded: ['claim'],
+  };
+  return result ? map[result] || null : null;
+}
+
+/**
+ * Возвращает массив допустимых result для указанного event_type,
+ * или null если все результаты возможны.
+ */
+function getValidResults(type) {
+  const map = {
+    auth: ['error', 'not_found', 'denied', 'no_username'],
+    claim: ['no_codes', 'limit_exceeded'],
+    system_error: ['error'],
+  };
+  return type ? map[type] || null : null;
+}
+
+function buildFilterContext(filters) {
+  const parts = [];
+  if (filters.type) parts.push(FILTER_TYPE_LABELS[filters.type] || filters.type);
+  if (filters.result) parts.push(FILTER_RESULT_LABELS[filters.result] || filters.result);
+  if (filters.detail) parts.push(filters.detail);
+  return parts.join(' → ');
+}
+
 function errorDescription(e) {
   const t = e.event_type || '';
   const r = e.result || '';
@@ -359,13 +411,16 @@ function renderErrorFlatList(errors, filters) {
 
   countEl.textContent = errors.length;
 
-  const filterOptions = [
+  const isFiltered = filters.type || filters.result || filters.detail;
+  const backLabel = isFiltered ? '← Назад к сводке' : '← Вся сводка';
+
+  const allTypeOptions = [
     { label: 'Все типы', value: '' },
     { label: 'Аутентификация', value: 'auth' },
     { label: 'Выдача', value: 'claim' },
     { label: 'Системная ошибка', value: 'system_error' },
   ];
-  const resultOptions = [
+  const allResultOptions = [
     { label: 'Все результаты', value: '' },
     { label: 'Ошибка', value: 'error' },
     { label: 'Отказ', value: 'denied' },
@@ -375,8 +430,15 @@ function renderErrorFlatList(errors, filters) {
     { label: 'Лимит', value: 'limit_exceeded' },
   ];
 
-  const isFiltered = filters.type || filters.result || filters.detail;
-  const backLabel = isFiltered ? '← Назад к сводке' : '← Вся сводка';
+  const validTypes = getValidTypes(filters.result);
+  const typeOptions = validTypes
+    ? allTypeOptions.filter((o) => !o.value || validTypes.includes(o.value))
+    : allTypeOptions;
+
+  const validResults = getValidResults(filters.type);
+  const resultOptions = validResults
+    ? allResultOptions.filter((o) => !o.value || validResults.includes(o.value))
+    : allResultOptions;
 
   let ctrlHtml = '<div class="error-tabs">';
   ctrlHtml += '<button class="error-tab" data-view="grouped">Сводка</button>';
@@ -385,7 +447,7 @@ function renderErrorFlatList(errors, filters) {
   ctrlHtml += `<button class="error-back" id="backToSummaryBtn">${backLabel}</button>`;
   ctrlHtml += '<div class="error-filters">';
   ctrlHtml += '<select id="filterType">';
-  for (const o of filterOptions) {
+  for (const o of typeOptions) {
     ctrlHtml += `<option value="${o.value}"${filters.type === o.value ? ' selected' : ''}>${o.label}</option>`;
   }
   ctrlHtml += '</select>';
@@ -428,12 +490,14 @@ function renderErrorFlatList(errors, filters) {
     return;
   }
 
-  const hint =
-    errors.length >= 200
-      ? '<div class="error-hint">Показаны последние 200 записей</div>'
-      : `<div class="error-hint">Показаны все ${errors.length} записей</div>`;
-
-  let html = hint;
+  const filterContext = buildFilterContext(filters);
+  let html = '';
+  if (filterContext) {
+    html += `<div class="error-filter-context">🔍 ${filterContext} · ${errors.length} зап.</div>`;
+  }
+  if (errors.length >= 200) {
+    html += '<div class="error-hint">Показаны последние 200 записей</div>';
+  }
   html += `<table><thead><tr><th>Время (${userTz})</th><th>Тип</th><th>Описание</th><th>Пользователь</th></tr></thead><tbody>`;
   for (const e of errors) {
     const time = new Date(`${e.timestamp}Z`).toLocaleString('ru-RU');
