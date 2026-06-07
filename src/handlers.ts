@@ -115,7 +115,7 @@ export function registerHandlers(
     // Метрика: отслеживаем команду
     const command = ctx.message?.text?.split(' ')[0] ?? ctx.callbackQuery?.data ?? '';
     if (command) {
-      metrics?.command(person.userId, person.role, command);
+      metrics?.command(person.userId, person.role, command, person.username);
     }
 
     return next();

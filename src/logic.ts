@@ -130,7 +130,7 @@ export async function authenticateUser(
 
   // Админ — всегда проходит, независимо от Agreemod и hardcoded
   if (config.admins.includes(username.toLowerCase())) {
-    metrics?.auth(userId, 'admin', 'success', 'org');
+    metrics?.auth(userId, 'admin', 'success', 'org', username);
     return {
       person: {
         userId,
@@ -158,7 +158,7 @@ export async function authenticateUser(
 
         const role = roleFromAgreemod(contact, config);
         if (role) {
-          metrics?.auth(userId, 'agreemod', 'success', role);
+          metrics?.auth(userId, 'agreemod', 'success', role, username);
           return {
             person: {
               userId,
@@ -205,7 +205,7 @@ export async function authenticateUser(
     config.volunteerList
   );
   if (hardcodedRole) {
-    metrics?.auth(userId, 'hardcoded', 'success', hardcodedRole);
+    metrics?.auth(userId, 'hardcoded', 'success', hardcodedRole, username);
     return {
       person: {
         userId,

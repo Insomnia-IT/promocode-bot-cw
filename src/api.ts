@@ -629,8 +629,8 @@ export class MetricsApi {
         blob2 AS role,
         blob3 AS detail,
         blob4 AS result,
-        blob5 AS username,
-        index1 AS user_id,
+        index1 AS username,
+        blob5 AS user_id,
         _sample_interval
       FROM ${this.config.analyticsDataset}
       WHERE ${this.errorsWhereClause(period)}${extra}

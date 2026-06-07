@@ -181,7 +181,7 @@ export default {
                 }
 
                 await db.upsertUser(auth.person.userId, auth.person.username, auth.person.name);
-                metrics?.command(userId, auth.person.role, ':file');
+                metrics?.command(userId, auth.person.role, ':file', auth.person.username);
 
                 // Скачиваем файл через Telegram API (I/O)
                 const fileResp = await fetch(

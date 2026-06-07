@@ -432,7 +432,7 @@ describe('auth middleware', () => {
     await middlewares[1]?.fn(ctx, next);
     expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', '[волонтёр] Test User');
     expect(next).toHaveBeenCalled();
-    expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer');
+    expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer', 'testuser');
   });
 
   it('отвечает системной ошибкой при недоступности Agreemod (без fallback)', async () => {
