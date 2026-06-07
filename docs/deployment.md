@@ -170,9 +170,22 @@ curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://pro
 
 ### Через Wrangler CLI
 
+---
+**Staging и production — разные Pages-проекты.** Оба используют один и тот же код из `dashboard/`, но с разным `API_BASE`:
+- staging-дашборд → `API_BASE: https://promocode-bot-staging.{subdomain}.workers.dev`
+- production-дашборд → `API_BASE: https://promocode-bot-production.{subdomain}.workers.dev`
+
+Создаётся каждый проект один раз (через CLI или веб-интерфейс), затем деплоится отдельно:
+
 ```bash
-npx wrangler pages deploy dashboard/ --project-name {PAGES_PROJECT_NAME}
+# staging
+npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard-staging --branch main
+
+# production
+npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard-production --branch main
 ```
+
+---
 
 При первом деплое wrangler спросит:
 - `Create a new project?` → Yes
