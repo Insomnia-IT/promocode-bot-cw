@@ -19,7 +19,6 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
     cfAnalyticsToken: 'test-token',
     analyticsDataset: 'promocode_bot_metrics',
     hrDirectionUuid: '',
-    metricsStartDate: '2026-06-07T06:00:00Z',
     discountTypes: [
       { id: 'percent20', discountName: '20%', category: 'percentage' },
       { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },
@@ -165,10 +164,10 @@ describe('MetricsApi', () => {
       expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '24' HOUR"));
     });
 
-    it('timeLowerBound all использует metricsStartDate', async () => {
+    it('timeLowerBound all использует 1000 YEAR', async () => {
       const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=all'));
       expect(res.status).toBe(200);
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('2026-06-07'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
     });
 
     it('intervalClause неизвестного периода использует 7d по умолчанию', async () => {
@@ -458,7 +457,7 @@ describe('MetricsApi', () => {
     it('возвращает пустой массив при period=all', async () => {
       qaSpy.mockResolvedValue([]);
       await api.handle(new Request('http://localhost/api/metrics/errors?period=all'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('2026-06-07'));
+      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
     });
 
     it('возвращает пустой массив при period=30d', async () => {

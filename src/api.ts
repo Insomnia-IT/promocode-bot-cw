@@ -128,7 +128,6 @@ export class MetricsApi {
   }
 
   private timeLowerBound(period: string): string {
-    const sd = this.config.metricsStartDate;
     switch (period) {
       case '24h':
         return "NOW() - INTERVAL '24' HOUR";
@@ -137,16 +136,10 @@ export class MetricsApi {
       case '30d':
         return "NOW() - INTERVAL '30' DAY";
       case 'all':
-        return sd ? `'${sd}'::timestamp` : "NOW() - INTERVAL '1000' YEAR";
+        return "NOW() - INTERVAL '1000' YEAR";
       default:
         return "NOW() - INTERVAL '7' DAY";
     }
-  }
-
-  private sinceStartFilter(): string {
-    return this.config.metricsStartDate
-      ? `AND timestamp >= '${this.config.metricsStartDate}'::timestamp`
-      : '';
   }
 
   private timeseriesStepInterval(period: string): string {
@@ -160,7 +153,6 @@ export class MetricsApi {
 
   private async summary(period: string): Promise<Response> {
     const lower = this.timeLowerBound(period);
-    const since = this.sinceStartFilter();
 
     const [
       claimsResult,
@@ -203,7 +195,7 @@ export class MetricsApi {
           AND timestamp >= ${lower}
         GROUP BY blob2
       `),
-      // All-time (с фильтром по дате старта)
+      // All-time (без фильтра по времени — вся история)
       this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
@@ -211,20 +203,17 @@ export class MetricsApi {
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          ${since}
       `),
       this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
-          ${since}
       `),
       this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          ${since}
         GROUP BY type
       `),
       this.queryAnalytics(`
@@ -232,7 +221,6 @@ export class MetricsApi {
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          ${since}
         GROUP BY blob2
       `),
     ]);
@@ -272,12 +260,18 @@ export class MetricsApi {
       uniqueUsersByRoleAllTime[String(r.role ?? '')] = Math.round(Number(r.cnt ?? 0));
     }
 
-    // Коды remaining из D1 — без JOIN code_type
-    const [codesRows, archivedRows] = await Promise.all([
+    // Коды remaining из D1
+    const [codesRows, codesTotalRows, archivedRows] = await Promise.all([
       this.queryD1(
         `SELECT c.type AS key, COUNT(*) AS cnt
          FROM code c
          WHERE c.used_dt IS NULL AND c.type != 'archived'
+         GROUP BY c.type`
+      ),
+      this.queryD1(
+        `SELECT c.type AS key, COUNT(*) AS cnt
+         FROM code c
+         WHERE c.type != 'archived'
          GROUP BY c.type`
       ),
       this.queryD1(
@@ -286,14 +280,23 @@ export class MetricsApi {
          GROUP BY key`
       ),
     ]);
-    let codesTotal = 0;
-    const codesByType: Record<string, number> = {};
+    let codesRemainingTotal = 0;
+    const codesRemainingByType: Record<string, number> = {};
     for (const r of codesRows) {
       const key = String(r.key ?? '');
       const cnt = Number(r.cnt ?? 0);
-      codesByType[key] = cnt;
-      codesTotal += cnt;
+      codesRemainingByType[key] = cnt;
+      codesRemainingTotal += cnt;
       typeSet.add(key);
+    }
+
+    let codesTotalAll = 0;
+    const codesTotalByType: Record<string, number> = {};
+    for (const r of codesTotalRows) {
+      const key = String(r.key ?? '');
+      const cnt = Number(r.cnt ?? 0);
+      codesTotalByType[key] = cnt;
+      codesTotalAll += cnt;
     }
 
     let archived = 0;
@@ -328,7 +331,8 @@ export class MetricsApi {
       claimsByTypeAllTime,
       uniqueUsersByRole,
       uniqueUsersByRoleAllTime,
-      codesRemaining: { total: codesTotal, byType: codesByType },
+      codesRemaining: { total: codesRemainingTotal, byType: codesRemainingByType },
+      codesTotal: { total: codesTotalAll, byType: codesTotalByType },
       archived,
       archived_by_type: archivedByType,
       availableTypes,
@@ -404,7 +408,6 @@ export class MetricsApi {
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
     const safeType = this.allowedTypeIds.has(typeFilter) ? typeFilter : '';
     const lower = this.timeLowerBound(period);
-    const since = this.sinceStartFilter();
     const typeNames = this.config.discountTypes.map((dt) => dt.id);
 
     const [uniqueResult, topResult, typeResult, topAllResult, typeAllResult, usernameRows] =
@@ -438,7 +441,6 @@ export class MetricsApi {
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          ${since}
         GROUP BY user_id
         ORDER BY cnt DESC
       `),
@@ -448,7 +450,6 @@ export class MetricsApi {
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          ${since}
         GROUP BY user_id, type
       `),
         this.queryD1(`SELECT user_id, username FROM "user"`),

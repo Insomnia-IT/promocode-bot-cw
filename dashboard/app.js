@@ -209,7 +209,7 @@ async function safeFetch(url) {
 function updateCards(summary) {
   const container = document.getElementById('cardsContainer');
 
-  const totalAll = (summary.totalClaimsAllTime || 0) + (summary.codesRemaining.total || 0);
+  const totalAll = summary.codesTotal?.total || 0;
   const claimed = summary.totalClaimsAllTime || 0;
   const remaining = summary.codesRemaining.total || 0;
 
@@ -227,7 +227,7 @@ function updateCards(summary) {
       const label = typeLabel(type, summary.typeLabels);
       const claimedType = summary.claimsByTypeAllTime?.[type] || 0;
       const remainingType = summary.codesRemaining.byType[type] || 0;
-      const typeTotal = claimedType + remainingType;
+      const typeTotal = summary.codesTotal?.byType[type] || 0;
       html += `<div class="mini-card">
         <div class="label">${TICKET} ${typeBadge(label)}</div>
         <div style="display:flex;justify-content:space-between;align-items:baseline">
