@@ -27,6 +27,8 @@ export interface AppPublicConfig {
   requestLimitSeconds: number;
   hrDirectionUuid: string;
   currentYear: number;
+  /** ISO-дата начала работы бота — нижняя граница для Analytics Engine запросов */
+  metricsStartDate: string;
   /** Список статусов в Agreemod, которые бот считает организаторами */
   orgStatuses: string[];
   /** Список статусов в Agreemod, которые бот считает волонтёрами */

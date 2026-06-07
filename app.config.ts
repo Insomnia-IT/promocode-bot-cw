@@ -40,6 +40,15 @@ const appConfig: AppPublicConfig = {
   currentYear: 2026,
 
   /**
+   * ISO-дата начала работы бота.
+   *
+   * Используется как нижняя граница для всех запросов к Analytics Engine.
+   * При пересоздании с нуля достаточно обновить эту дату, чтобы старые
+   * метрики из предыдущего деплоя не попадали в дашборд даже с period=all.
+   */
+  metricsStartDate: '2026-06-07T06:00:00Z',
+
+  /**
    * UUID HR-направления в базе Agreemod.
    *
    * Direction-based HR-детекция: если participation волонтёра содержит

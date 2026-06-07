@@ -127,19 +127,26 @@ export class MetricsApi {
     }
   }
 
-  private intervalClause(period: string): string {
+  private timeLowerBound(period: string): string {
+    const sd = this.config.metricsStartDate;
     switch (period) {
       case '24h':
-        return "INTERVAL '24' HOUR";
+        return "NOW() - INTERVAL '24' HOUR";
       case '7d':
-        return "INTERVAL '7' DAY";
+        return "NOW() - INTERVAL '7' DAY";
       case '30d':
-        return "INTERVAL '30' DAY";
+        return "NOW() - INTERVAL '30' DAY";
       case 'all':
-        return "INTERVAL '1000' YEAR";
+        return sd ? `'${sd}'::timestamp` : "NOW() - INTERVAL '1000' YEAR";
       default:
-        return "INTERVAL '7' DAY";
+        return "NOW() - INTERVAL '7' DAY";
     }
+  }
+
+  private sinceStartFilter(): string {
+    return this.config.metricsStartDate
+      ? `AND timestamp >= '${this.config.metricsStartDate}'::timestamp`
+      : '';
   }
 
   private timeseriesStepInterval(period: string): string {
@@ -152,7 +159,8 @@ export class MetricsApi {
   }
 
   private async summary(period: string): Promise<Response> {
-    const interval = this.intervalClause(period);
+    const lower = this.timeLowerBound(period);
+    const since = this.sinceStartFilter();
 
     const [
       claimsResult,
@@ -171,20 +179,20 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
       `),
       this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
       `),
       this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
         GROUP BY type
       `),
       this.queryAnalytics(`
@@ -192,10 +200,10 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
         GROUP BY blob2
       `),
-      // All-time (без фильтра по времени — за весь срок)
+      // All-time (с фильтром по дате старта)
       this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
@@ -203,17 +211,20 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
+          ${since}
       `),
       this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
+          ${since}
       `),
       this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
+          ${since}
         GROUP BY type
       `),
       this.queryAnalytics(`
@@ -221,6 +232,7 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
+          ${since}
         GROUP BY blob2
       `),
     ]);
@@ -326,7 +338,7 @@ export class MetricsApi {
   }
 
   private async timeseries(period: string): Promise<Response> {
-    const interval = this.intervalClause(period);
+    const lower = this.timeLowerBound(period);
     const stepInterval = this.timeseriesStepInterval(period);
     const granularity = period === '24h' ? 'hour' : 'day';
 
@@ -338,7 +350,7 @@ export class MetricsApi {
       FROM promocode_bot_metrics
       WHERE blob1 = 'claim'
         AND blob4 = 'success'
-        AND timestamp >= NOW() - ${interval}
+        AND timestamp >= ${lower}
       GROUP BY day, discount_type
       ORDER BY day ASC
     `);
@@ -391,7 +403,8 @@ export class MetricsApi {
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
     const safeType = this.allowedTypeIds.has(typeFilter) ? typeFilter : '';
-    const interval = this.intervalClause(period);
+    const lower = this.timeLowerBound(period);
+    const since = this.sinceStartFilter();
     const typeNames = this.config.discountTypes.map((dt) => dt.id);
 
     const [uniqueResult, topResult, typeResult, topAllResult, typeAllResult, usernameRows] =
@@ -400,14 +413,14 @@ export class MetricsApi {
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
       `),
         this.queryAnalytics(`
         SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
         GROUP BY user_id
         ORDER BY cnt DESC
       `),
@@ -417,7 +430,7 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-          AND timestamp >= NOW() - ${interval}
+          AND timestamp >= ${lower}
         GROUP BY user_id, type
       `),
         this.queryAnalytics(`
@@ -425,6 +438,7 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
+          ${since}
         GROUP BY user_id
         ORDER BY cnt DESC
       `),
@@ -434,6 +448,7 @@ export class MetricsApi {
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
+          ${since}
         GROUP BY user_id, type
       `),
         this.queryD1(`SELECT user_id, username FROM "user"`),
@@ -535,13 +550,13 @@ export class MetricsApi {
    * Используется в errorsGrouped и errorsFlat.
    */
   private errorsWhereClause(period: string): string {
-    const interval = this.intervalClause(period);
+    const lower = this.timeLowerBound(period);
     return `(
       (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
       OR (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
       OR (blob1 = 'system_error' AND blob4 = 'error')
     )
-    AND timestamp >= NOW() - ${interval}`;
+    AND timestamp >= ${lower}`;
   }
 
   /**
