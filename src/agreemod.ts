@@ -66,6 +66,7 @@ export class AgreemodClient {
 
     const response = await fetch(url.toString(), {
       headers: { Authorization: `Basic ${auth}` },
+      signal: AbortSignal.timeout(5000),
     }).catch((e) => {
       throw new AgreemodError(`Ошибка сети: ${e instanceof Error ? e.message : String(e)}`);
     });
