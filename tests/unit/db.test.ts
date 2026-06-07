@@ -35,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(6);
+      expect(d1.exec).toHaveBeenCalledTimes(5);
     });
   });
 
@@ -104,6 +104,8 @@ describe('Database', () => {
       const result = await db.claimAndGetCode('percent20', 123);
       expect(result).not.toBeNull();
       expect(result?.code).toBe('TEST');
+      expect(stmt2.run).toHaveBeenCalled();
+      expect(stmt2.bind).toHaveBeenCalledWith(123, 1, 'percent20', expect.any(String));
     });
 
     it('возвращает null если нет свободных кодов', async () => {

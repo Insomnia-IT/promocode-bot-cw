@@ -6,8 +6,8 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, Analytics Engine binding, secrets declaration, observability). `database_id` — плейсхолдер,
-  подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
+  (D1 binding, Analytics Engine binding, secrets declaration, observability). `database_id` и имя датасета `ANALYTICS` — плейсхолдеры,
+  подставляются pre-deploy скриптом `scripts/inject-db-id.mjs`.
   Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
   Типы биндингов генерируются автоматически (`npm run gen:types`).
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
@@ -45,10 +45,11 @@ npx wrangler d1 create promocode-bot-db-production
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
-`database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используется
-плейсхолдер (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
-Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальный ID из `.vars` файла,
-post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдер обратно.
+`database_id` и имя датасета Analytics Engine не хранятся напрямую в `wrangler.jsonc` — вместо них используются
+плейсхолдеры (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__` и
+`__ANALYTICS_DATASET_STAGING__` / `__ANALYTICS_DATASET_PRODUCTION__`).
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальные значения из `.vars` файла,
+post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдеры обратно.
 
 > Для локальной разработки (`npm run dev`) используется `wrangler dev --env staging`,
 > который берёт конфигурацию D1 из `env.staging`. Локально D1 эмулируется miniflare,
@@ -72,6 +73,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
+| `ANALYTICS_DATASET` | Нет | Имя датасета Analytics Engine (по умолчанию `promocode_bot_metrics`). Для staging/production задаётся в `.vars` | — |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
@@ -127,7 +129,7 @@ Analytics Engine включается автоматически при депл
 "analytics_engine_datasets": [
   {
     "binding": "ANALYTICS",
-    "dataset": "promocode_bot_metrics"
+    "dataset": "__ANALYTICS_DATASET_STAGING__"
   }
 ]
 ```

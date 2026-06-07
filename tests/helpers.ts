@@ -36,6 +36,7 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     orgList: [],
     hrList: [],
     volunteerList: [],
+    analyticsDataset: 'test_metrics',
     ...overrides,
   } as AppConfig;
 }

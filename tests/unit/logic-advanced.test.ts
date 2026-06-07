@@ -48,7 +48,7 @@ describe('canClaim', () => {
     expect(result).toBe(false);
   });
 
-  it('пропускает если limits[type] === -1 (безлимит)', async () => {
+  it('пропускает если limits[type] === -1 (безлимит) и не дёргает БД', async () => {
     const cfg = mockConfig({
       limits: {
         ...mockConfig().limits,
@@ -57,6 +57,8 @@ describe('canClaim', () => {
     });
     const result = await canClaim(person, typeId, cfg, db);
     expect(result).toBe(true);
+    expect(db.getTotalClaimed).not.toHaveBeenCalled();
+    expect(db.getClaimedByType).not.toHaveBeenCalled();
   });
 
   it('пропускает если не исчерпан ни общий лимит, ни лимит на тип', async () => {
@@ -68,10 +70,11 @@ describe('canClaim', () => {
     expect(result).toBe(true);
   });
 
-  it('отклоняет если исчерпан общий лимит (total)', async () => {
+  it('отклоняет если исчерпан общий лимит (total) и не дёргает getClaimedByType', async () => {
     const d = mockDb({ getTotalClaimed: vi.fn().mockResolvedValue(5) });
     const result = await canClaim(person, typeId, cfg, d);
     expect(result).toBe(false);
+    expect(d.getClaimedByType).not.toHaveBeenCalled();
   });
 
   it('отклоняет если исчерпан лимит на тип', async () => {
@@ -631,6 +634,12 @@ describe('buildStatText pagination', () => {
     const messages = await buildStatText(db, mockConfig());
     // 100 строк / 20 = 5 сообщений
     expect(messages.length).toBe(5);
+    // Первые 4 сообщения — строки статистики (содержат |)
+    for (let i = 0; i < 4; i++) {
+      expect(messages[i]).toMatch(/user\d.*\|.*\|.*\|.*20%/);
+    }
+    // Последнее сообщение — сводка (содержит free_left)
+    expect(messages[4]).toContain('free_left');
   });
 });
 
@@ -777,10 +786,10 @@ describe('buildStatText', () => {
 });
 
 // ============================================================================
-// buildConfigText
+// buildConfigText (с Agreemod)
 // ============================================================================
 
-describe('buildConfigText', () => {
+describe('buildConfigText (с Agreemod)', () => {
   it('показывает режим Agreemod когда useAgreemod=true', async () => {
     const cfg = mockConfig({ useAgreemod: true });
     const agreemod = mockAgreemod({

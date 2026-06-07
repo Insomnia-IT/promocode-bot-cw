@@ -108,11 +108,18 @@ export interface MetricsSummaryResponse {
   uniqueUsers: number;
 }
 
+/**
+ * Точка временного ряда — дата и значения по типам скидок.
+ */
 export interface TimeseriesPoint {
   date: string;
   [key: string]: number | string;
 }
 
+/**
+ * Ответ эндпоинта /api/metrics/users.
+ * Содержит топ пользователей (общий и по типам) за выбранный период и за всё время.
+ */
 export interface TopClaimersResponse {
   period: string;
   total_users: number;
@@ -130,6 +137,10 @@ export interface TopClaimersResponse {
   >;
 }
 
+/**
+ * Ответ эндпоинта /api/metrics/health.
+ * Содержит количество системных ошибок и срабатываний антиспама за последние 24 часа.
+ */
 export interface HealthResponse {
   systemErrors: number;
   spamTriggers: number;

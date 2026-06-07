@@ -125,6 +125,7 @@ SKDJFHLKS,0.2
 | `spam` | антиспам сработал |
 | `timing` | время выполнения операции (xlsx_parse, db_batch, …) |
 | `system_error` | необработанная ошибка grammY |
+| `system_error` | необработанная ошибка grammY |
 
 **Просмотр метрик:**
 1. **В Telegram:** `/metrics` (только админы)
@@ -171,6 +172,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
+| `ANALYTICS_DATASET` | Нет | Имя датасета Analytics Engine (по умолчанию `promocode_bot_metrics`). Для staging/production задаётся в `.vars` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — runtime-ошибка при useAgreemod: true; не нужен при false) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |

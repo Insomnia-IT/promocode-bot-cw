@@ -82,7 +82,7 @@ dashboard/
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
-  inject-db-id.mjs # Подстановка database_id из .vars в wrangler.jsonc
+  inject-db-id.mjs # Подстановка database_id и ANALYTICS_DATASET из .vars в wrangler.jsonc
   restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 
 tests/
@@ -236,7 +236,7 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 
 ## Бизнес-метрики
 
-Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`, dataset `promocode_bot_metrics`).
+Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`). Имя датасета задаётся через env-переменную `ANALYTICS_DATASET` (из `.vars`). Для staging используется отдельный датасет (`promocode_bot_staging_metrics`), для production — свой (`promocode_bot_production_metrics`). Fallback: `promocode_bot_metrics`.
 
 **7 типов событий:**
 - `claim` — выдача промокода (success / limit_exceeded / no_codes)

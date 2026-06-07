@@ -30,6 +30,10 @@ export enum MetricEvent {
  *
  * Все поля опциональны — записываются только переданные.
  */
+/**
+ * Данные для записи метрики в Analytics Engine.
+ * Все поля опциональны — записываются только переданные.
+ */
 export interface MetricData {
   userId?: number;
   role?: string;

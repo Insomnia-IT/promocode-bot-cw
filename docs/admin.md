@@ -406,12 +406,12 @@ URL Worker задаётся через переменную окружения `
 
 | Эндпоинт | Параметры | Возвращает |
 |----------|-----------|-----------|
-| `GET /api/metrics/summary` | `period=7d` | totalClaims, uniqueUsers, claimsByType, codesRemaining, archived |
+| `GET /api/metrics/summary` | `period=7d` | period, totalClaims, uniqueUsers, claimsByType, totalClaimsAllTime, uniqueUsersAllTime, claimsByTypeAllTime, uniqueUsersByRole, uniqueUsersByRoleAllTime, codesRemaining, codesTotal (total + byType), archived, archived_by_type, availableTypes, typeLabels, fixedTypes |
 | `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
-| `GET /api/metrics/users` | `limit=5&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
+| `GET /api/metrics/users` | `limit=5&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank, claimsAllTime) + by_type (userId, username, claims, claimsAllTime) |
 | `GET /api/metrics/health` | — | systemErrors, spamTriggers за 24ч |
 | `GET /api/metrics/errors` | `grouped=1&period=7d` | Сводка ошибок: группы по (event_type, result, detail) с count и временным окном |
-| `GET /api/metrics/errors` | `type=auth&result=error&limit=200&period=7d` | Лог ошибок с фильтром по типу, результату и детали |
+| `GET /api/metrics/errors` | `type=auth&result=error&detail=agreemod&limit=200&period=7d` | Лог ошибок с фильтром по типу, результату и детали |
 
 #### Просмотр метрик без дашборда
 

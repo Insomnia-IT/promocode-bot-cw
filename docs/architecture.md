@@ -80,7 +80,7 @@ dashboard/
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
-├── inject-db-id.mjs  # Подстановка database_id при деплое
+├── inject-db-id.mjs  # Подстановка database_id и ANALYTICS_DATASET при деплое
 └── restore-db-id.mjs # Восстановление wrangler.jsonc
 
 docs/
@@ -184,7 +184,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 
 ### Метрики (Analytics Engine)
 
-**Dataset:** `promocode_bot_metrics`
+**Dataset:** задаётся через env-переменную `ANALYTICS_DATASET` (из `.vars`). Fallback: `promocode_bot_metrics`. Для staging/production используются отдельные датасеты (`promocode_bot_staging_metrics`, `promocode_bot_production_metrics`).
 
 **Схема data point:**
 | Поле | Тип | Описание |
@@ -199,7 +199,7 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 | `double2` | number | `value` (loaded_count, processing_ms) |
 
 **API дашборда** (прокси к Analytics Engine SQL API):
-- `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, claimsByType, codesRemaining, archived)
+- `GET /api/metrics/summary?period=7d` — сводка (period, totalClaims, uniqueUsers, claimsByType, totalClaimsAllTime, uniqueUsersAllTime, claimsByTypeAllTime, uniqueUsersByRole, uniqueUsersByRoleAllTime, codesRemaining, codesTotal, archived, archived_by_type, availableTypes, typeLabels, fixedTypes)
 - `GET /api/metrics/timeseries?period=7d` — claims по дням (24h — по часам) и типам
 - `GET /api/metrics/users?limit=5&period=7d&type=` — топ пользователей
 - `GET /api/metrics/health` — systemErrors, spamTriggers за 24ч
