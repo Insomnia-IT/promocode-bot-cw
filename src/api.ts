@@ -9,7 +9,7 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
  * Эндпоинты (GET):
  *   /api/metrics/summary?period=7d               — сводка
  *   /api/metrics/timeseries?period=7d             — claims по дням/типам
- *   /api/metrics/users?limit=15&period=7d&type=   — топ пользователей
+ *   /api/metrics/users?limit=5&period=7d&type=    — топ пользователей
  *   /api/metrics/health                           — systemErrors, spamTriggers за 24ч
  *   /api/metrics/errors?grouped=1&period=7d       — сводка ошибок (группы + total)
  *   /api/metrics/errors?type=auth&result=error&limit=200&period=7d — лог с фильтром
@@ -43,9 +43,9 @@ export class MetricsApi {
    *     @query period — '24h' | '7d' (default) | '30d' | 'all'
    *     @returns { types, points[], granularity: 'day'|'hour' }
    *
-   *   /api/metrics/users?limit=15&period=7d&type=
+   *   /api/metrics/users?limit=5&period=7d&type=
    *     — топ пользователей по claims; per-type breakdown
-   *     @query limit — макс. количество (default 15, max 50)
+   *     @query limit — макс. количество (default 5, max 50)
    *     @query period — '24h' | '7d' (default) | '30d' | 'all'
    *     @query type — фильтр по типу (percent20 | first_wave_price | minimal_price)
    *
@@ -67,7 +67,7 @@ export class MetricsApi {
         return await this.timeseries(url.searchParams.get('period') ?? '7d');
       }
       if (path === '/api/metrics/users') {
-        const limit = Number(url.searchParams.get('limit')) || 15;
+        const limit = Number(url.searchParams.get('limit')) || 5;
         const type = url.searchParams.get('type') ?? '';
         return await this.users(limit, url.searchParams.get('period') ?? '7d', type);
       }
@@ -599,7 +599,9 @@ export class MetricsApi {
     const safeLimit = Math.min(limit, 200);
 
     const filterClauses: string[] = [];
-    if (type) filterClauses.push(`blob1 = '${type}'`);
+    if (type && this.allowedTypeIds.has(type)) {
+      filterClauses.push(`blob1 = '${type}'`);
+    }
     if (result) filterClauses.push(`blob4 = '${result}'`);
     if (detail) filterClauses.push(`blob3 = '${detail}'`);
     const extra = filterClauses.length > 0 ? ` AND ${filterClauses.join(' AND ')}` : '';

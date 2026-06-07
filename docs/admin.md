@@ -192,7 +192,7 @@
 _Подробнее: /stat_
 ```
 
-Строка `Archived codes` показывается только если есть архивированные промокоды.
+Строка `Архивировано:` показывается только если есть архивированные промокоды.
 
 Данные берутся из D1 (таблица `log_code_usage`), не из Analytics Engine.
 Глубина: ровно 24 часа от момента запроса.
@@ -408,7 +408,7 @@ URL Worker задаётся через переменную окружения `
 |----------|-----------|-----------|
 | `GET /api/metrics/summary` | `period=7d` | totalClaims, uniqueUsers, claimsByType, codesRemaining, archived |
 | `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
-| `GET /api/metrics/users` | `limit=15&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
+| `GET /api/metrics/users` | `limit=5&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank) |
 | `GET /api/metrics/health` | — | systemErrors, spamTriggers за 24ч |
 | `GET /api/metrics/errors` | `grouped=1&period=7d` | Сводка ошибок: группы по (event_type, result, detail) с count и временным окном |
 | `GET /api/metrics/errors` | `type=auth&result=error&limit=200&period=7d` | Лог ошибок с фильтром по типу, результату и детали |

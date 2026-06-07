@@ -292,4 +292,11 @@ describe('buildConfigText', () => {
     expect(text).toContain('∞=безлимит');
     expect(text).toContain('0=нет доступа');
   });
+
+  it('показывает предупреждение если Agreemod URL не задан', async () => {
+    const cfg = mockConfig({ useAgreemod: true, agreemodUrl: '' });
+    const text = await buildConfigText(cfg);
+    expect(text).toContain('⚠️ не настроен');
+    expect(text).toContain('(пусто)');
+  });
 });

@@ -138,7 +138,7 @@ describe('MetricsApi', () => {
       expect(body.claimsByType).toEqual({ percent20: 6, first_wave_price: 4 });
       expect(body.codesRemaining.total).toBe(70);
       expect(body.codesRemaining.byType).toEqual({ percent20: 50, first_wave_price: 20 });
-      expect(body.availableTypes).toEqual(['first_wave_price', 'percent20']);
+      expect(body.availableTypes).toEqual(['percent20', 'first_wave_price']);
       expect(body.typeLabels).toEqual({
         percent20: '20%',
         first_wave_price: 'Цена первой волны',
@@ -191,7 +191,7 @@ describe('MetricsApi', () => {
       );
       const body = await res.json();
       expect(body.granularity).toBe('day');
-      expect(body.types).toEqual(['first_wave_price', 'percent20']);
+      expect(body.types).toEqual(['percent20', 'first_wave_price']);
       expect(body.points).toHaveLength(2);
       expect(body.points[0].date).toBe('2026-06-01');
       expect(body.points[0].label).toBe('2026-06-01');

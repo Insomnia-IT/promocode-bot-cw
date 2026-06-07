@@ -5,12 +5,12 @@ import type { Database } from './db';
 import {
   authenticateUser,
   buildConfigText,
+  buildMetricsText,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
   issueCode,
 } from './logic';
-import { buildMetricsText } from './logic';
 import { MetricEvent, type MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { Person } from './types';

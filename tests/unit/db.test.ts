@@ -35,7 +35,7 @@ describe('Database', () => {
       const d1 = mockD1Database();
       const db = createDb(d1);
       await db.init();
-      expect(d1.exec).toHaveBeenCalledTimes(5);
+      expect(d1.exec).toHaveBeenCalledTimes(6);
     });
   });
 

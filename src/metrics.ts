@@ -25,6 +25,11 @@ export enum MetricEvent {
   SYSTEM_ERROR = 'system_error',
 }
 
+/**
+ * Данные для записи метрики в Analytics Engine.
+ *
+ * Все поля опциональны — записываются только переданные.
+ */
 export interface MetricData {
   userId?: number;
   role?: string;

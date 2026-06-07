@@ -91,16 +91,17 @@ export class Database {
   }
 
   /**
-   * Атомарно помечает свободный промокод как использованный и возвращает его.
+   * Помечает свободный промокод как использованный и возвращает его.
    *
-   * Использует UPDATE ... WHERE id = (SELECT ... LIMIT 1) RETURNING —
-   * один SQL-запрос вместо SELECT + UPDATE, исключает race condition на уровне claim.
+   * UPDATE с подзапросом WHERE (включая лимиты) выполняется атомарно — один
+   * SQL-запрос вместо SELECT + UPDATE. INSERT в log_code_usage выполняется
+   * отдельно (допускается eventual consistency для лога).
    *
    * Лимиты (totalLimit, typeLimit) встраиваются в подзапрос WHERE.
    * Если параметр undefined/null — соответствующая проверка пропускается.
-   * Это гарантирует атомарность проверки лимитов и выдачи: два конкурентных
-   * запроса не могут одновременно пройти проверку и получить код.
    *
+   * @param typeId — идентификатор типа скидки
+   * @param userId — идентификатор пользователя
    * @param totalLimit — общий лимит пользователя (undefined = безлимит)
    * @param typeLimit — лимит на тип (undefined = безлимит)
    * @returns code и id выданного промокода, или null если свободных нет
@@ -336,6 +337,9 @@ export class Database {
 
   /**
    * Статистика по пользователям: кто сколько промокодов каждого типа получил.
+   * Используется в /stat.
+   *
+   * @returns массив строк с username, user_id, claim_count, code_type
    */
   async getClaimStats(): Promise<UserStatRow[]> {
     const result = await this.db
@@ -353,6 +357,9 @@ export class Database {
 
   /**
    * Сводная статистика: использовано / свободно по каждому типу (кроме archived).
+   * Используется в /stat и /metrics.
+   *
+   * @returns массив строк с title, used, free
    */
   async getSummaryStats(): Promise<SummaryStatRow[]> {
     const result = await this.db
@@ -372,6 +379,11 @@ export class Database {
 
   /**
    * Топ-N пользователей по количеству полученных промокодов указанного типа.
+   * Используется в /stat.
+   *
+   * @param typeId — идентификатор типа скидки
+   * @param limit — максимальное количество записей
+   * @returns массив { username, count }
    */
   async getTopUsers(typeId: string, limit: number): Promise<{ username: string; count: number }[]> {
     const result = await this.db
@@ -434,6 +446,9 @@ export class Database {
 
   /**
    * Возвращает список typeId, по которым есть записи в log_code_usage (кроме archived).
+   * Используется для определения активных типов скидок.
+   *
+   * @returns массив строк typeId
    */
   async getUsedTypeIds(): Promise<string[]> {
     const result = await this.db
@@ -444,6 +459,9 @@ export class Database {
 
   /**
    * Количество архивированных промокодов (type = 'archived').
+   * Используется в /metrics.
+   *
+   * @returns количество архивированных промокодов
    */
   async getArchivedCount(): Promise<number> {
     const result = await this.db
@@ -454,6 +472,9 @@ export class Database {
 
   /**
    * Общее количество успешных выдач за всё время.
+   * Используется в /metrics.
+   *
+   * @returns общее количество записей в log_code_usage
    */
   async getTotalClaims(): Promise<number> {
     const result = await this.db
@@ -464,6 +485,9 @@ export class Database {
 
   /**
    * Количество уникальных пользователей, получавших промокоды за всё время.
+   * Используется в /metrics.
+   *
+   * @returns количество уникальных user_id в log_code_usage
    */
   async getTotalUniqueUsers(): Promise<number> {
     const result = await this.db
@@ -474,6 +498,10 @@ export class Database {
 
   /**
    * Общее количество успешных выдач за последние N часов.
+   * Используется в /metrics.
+   *
+   * @param hours — количество часов (по умолчанию 24)
+   * @returns количество выдач за указанный период
    */
   async getClaimsLastHours(hours = 24): Promise<number> {
     const since = new Date(Date.now() - hours * 3600_000).toISOString();

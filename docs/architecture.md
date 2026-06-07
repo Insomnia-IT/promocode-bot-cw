@@ -201,9 +201,9 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
 **API дашборда** (прокси к Analytics Engine SQL API):
 - `GET /api/metrics/summary?period=7d` — сводка (totalClaims, uniqueUsers, claimsByType, codesRemaining, archived)
 - `GET /api/metrics/timeseries?period=7d` — claims по дням (24h — по часам) и типам
-- `GET /api/metrics/users?limit=15&period=7d&type=` — топ пользователей
+- `GET /api/metrics/users?limit=5&period=7d&type=` — топ пользователей
 - `GET /api/metrics/health` — systemErrors, spamTriggers за 24ч
-- `GET /api/metrics/errors?limit=20&period=7d` — лог ошибок (auth, claim, system_error) с username, ролью, типом
+- `GET /api/metrics/errors?limit=50&period=7d` — лог ошибок (auth, claim, system_error) с username, ролью, типом
 
 **Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.
 

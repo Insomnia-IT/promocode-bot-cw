@@ -93,4 +93,8 @@ describe('texts', () => {
     expect(text).toContain('зарегистрированным');
     expect(text).toContain('HR');
   });
+
+  it('noUsername', () => {
+    expect(TEXTS.noUsername).toContain('username');
+  });
 });

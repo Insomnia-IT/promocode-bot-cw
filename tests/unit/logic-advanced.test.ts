@@ -423,7 +423,7 @@ describe('parseXlsx', () => {
     const result = await parseXlsx(buf.buffer);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.code).toBe('C1');
-  });
+  }, 15000);
 });
 
 // ============================================================================

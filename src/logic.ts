@@ -446,6 +446,9 @@ export interface ParseResult {
  * 3. Число ≤ 1 → true
  * 4. Число ≤ 100 → true (третий уровень — админ всё равно подтверждает)
  * 5. Иначе → false
+ *
+ * @param raw — строка со значением из файла (может содержать %, ₽, руб)
+ * @returns true если значение похоже на процент
  */
 export function detectPercentage(raw: string): boolean {
   const s = raw.trim();
@@ -553,15 +556,8 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<ParseResult> {
 }
 
 /**
- * Парсит значение скидки в целое число.
- *
- * Логика из оригинального бота:
- * - Если число ≤ 1 — умножается на 100 (процент в целых)
- * - Иначе — округляется до целого
- *
- * @returns целое число или null если невалидное
+ * Достаёт первый лист из XLSX-воркбука, или null если листов нет.
  */
-/** Достаёт первый лист из XLSX-воркбука, или null если листов нет. */
 function getFirstSheet(wb: import('xlsx').WorkBook): import('xlsx').WorkSheet | null {
   const first = wb.SheetNames[0];
   return first ? (wb.Sheets[first] ?? null) : null;
@@ -592,6 +588,16 @@ function compactSheetRange(XLSX: typeof import('xlsx'), sheet: import('xlsx').Wo
   }
 }
 
+/**
+ * Парсит значение скидки в целое число.
+ *
+ * Логика из оригинального бота:
+ * - Если число ≤ 1 — умножается на 100 (процент в целых)
+ * - Иначе — округляется до целого
+ *
+ * @param value — строка со значением скидки
+ * @returns целое число или null если невалидное
+ */
 export function parseAmount(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const number = Number.parseFloat(normalized);
