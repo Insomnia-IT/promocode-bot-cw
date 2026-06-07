@@ -883,7 +883,7 @@ async function loadAll() {
     }
 
     const subEl = document.getElementById('pageSubtitle');
-    if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
+    if (subEl) subEl.textContent = `Метрики · ${periodLabel(currentPeriod)}`;
 
     const fresh = document.getElementById('dataFreshness');
     if (fresh) {
