@@ -186,9 +186,9 @@ function errorDescription(e) {
   return `${r}: ${d}`;
 }
 
-function gaugeBar(remaining, total) {
+function gaugeBar(remaining, total, height = 6) {
   const pct = total > 0 ? (remaining / total) * 100 : 0;
-  return `<div class="gauge-bar" title="${pct.toFixed(0)}% осталось"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div></div>`;
+  return `<div class="gauge-bar" title="${pct.toFixed(0)}% осталось"><div class="gauge-track" style="height:${height}px"><div class="gauge-fill" style="width:${pct}%"></div></div></div>`;
 }
 
 async function fetchJson(url) {
@@ -210,7 +210,7 @@ function createCard(label, value, colorClass) {
   return `<div class="card"><div class="label">${label}</div><div class="value ${colorClass}">${value}</div></div>`;
 }
 
-function updateCards(summary, healthVal) {
+function updateCards(summary) {
   const container = document.getElementById('cardsContainer');
 
   const totalAll = (summary.totalClaimsAllTime || 0) + (summary.codesRemaining.total || 0);
@@ -223,7 +223,7 @@ function updateCards(summary, healthVal) {
       <span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(claimed)}</span> <span style="color:var(--text-secondary);font-size:14px">выдано</span></span>
       <span><span style="color:var(--text-secondary);font-size:14px">из </span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(totalAll)}</span></span>
     </div>
-    ${gaugeBar(remaining, totalAll)}`;
+    ${gaugeBar(remaining, totalAll, 8)}`;
 
   if (summary.availableTypes && summary.availableTypes.length > 0) {
     html += '<div class="mini-cards">';
@@ -258,8 +258,6 @@ function updateCards(summary, healthVal) {
     html += '</div>';
   }
   html += '</div>';
-
-  html += createCard('Ошибки за последние 24 часа', healthVal || '\u2014', 'red');
 
   container.innerHTML = html;
 }
@@ -345,6 +343,7 @@ function renderClaimsChart(data, period) {
     claimsChart.options.scales.y.ticks.color = ct.tickColor;
     claimsChart.options.scales.y.grid.color = ct.gridColor;
     claimsChart.options.scales.y.stacked = 'single';
+    claimsChart.options.plugins.legend.position = 'right';
     claimsChart.options.plugins.legend.labels.color = ct.legendColor;
     claimsChart.update('none');
     return;
@@ -358,7 +357,10 @@ function renderClaimsChart(data, period) {
       maintainAspectRatio: false,
       layout: { padding: 0 },
       plugins: {
-        legend: { labels: { color: ct.legendColor, boxWidth: 12, padding: 12 } },
+        legend: {
+          position: 'right',
+          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
+        },
       },
       scales: {
         x: {
@@ -397,6 +399,7 @@ function renderTypeChart(data) {
   if (typeChart) {
     typeChart.data.labels = labels;
     typeChart.data.datasets = datasets;
+    typeChart.options.plugins.legend.position = 'right';
     typeChart.options.plugins.legend.labels.color = ct.legendColor;
     typeChart.update('none');
     return;
@@ -410,7 +413,10 @@ function renderTypeChart(data) {
       maintainAspectRatio: false,
       layout: { padding: 0 },
       plugins: {
-        legend: { labels: { color: ct.legendColor, boxWidth: 12, padding: 12 } },
+        legend: {
+          position: 'right',
+          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
+        },
       },
     },
   });
@@ -484,6 +490,7 @@ function renderRidgelinePlot(data) {
     ridgelineChart.options.scales.x.grid.color = ct.gridColor;
     ridgelineChart.options.scales.y.ticks.color = ct.tickColor;
     ridgelineChart.options.scales.y.grid.color = ct.gridColor;
+    ridgelineChart.options.plugins.legend.position = 'right';
     ridgelineChart.options.plugins.legend.labels.color = ct.legendColor;
     ridgelineChart.update('none');
     return;
@@ -499,7 +506,8 @@ function renderRidgelinePlot(data) {
       elements: { point: { radius: 0 } },
       plugins: {
         legend: {
-          labels: { color: ct.legendColor, boxWidth: 12, padding: 12 },
+          position: 'right',
+          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
         },
         tooltip: { mode: 'index', intersect: false },
       },
@@ -548,7 +556,7 @@ function renderTopUsers(response, summary, containerEl) {
 
   const labels = summary?.typeLabels;
   const period = response.period || currentPeriod;
-  let html = `<div class="type-box type-box--global"><h4>🏆 ТОП-10 · ${periodLabelShort(period)}</h4><table><thead><tr><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead><tbody>`;
+  let html = `<div class="type-box type-box--global"><h4>🏆 ТОП-5 · ${periodLabelShort(period)}</h4><table><thead><tr><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead><tbody>`;
 
   for (const u of response.top) {
     let typeText = '\u2014';
@@ -851,8 +859,8 @@ async function loadAll() {
   try {
     const summary = await safeFetch(`${API_BASE}/summary?period=${currentPeriod}`);
     const timeseries = await safeFetch(`${API_BASE}/timeseries?period=${currentPeriod}`);
-    const users = await safeFetch(`${API_BASE}/users?limit=10&period=${currentPeriod}`);
-    const usersAllTime = await safeFetch(`${API_BASE}/users?limit=10&period=all`);
+    const users = await safeFetch(`${API_BASE}/users?limit=5&period=${currentPeriod}`);
+    const usersAllTime = await safeFetch(`${API_BASE}/users?limit=5&period=all`);
     const health = await safeFetch(`${API_BASE}/health`);
     const errorsResp = await safeFetch(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`);
 
@@ -864,10 +872,16 @@ async function loadAll() {
 
     typeLabels = summary?.typeLabels || {};
 
-    const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
+    const badge = document.getElementById('errorBadge');
+    if (badge) {
+      const n = health ? health.systemErrors : null;
+      badge.textContent =
+        n != null ? `\uD83D\uDD34 \u041E\u0448\u0438\u0431\u043A\u0438: ${fmtNumber(n)}` : '';
+      badge.classList.toggle('has-errors', n != null && n > 0);
+    }
 
     // Section 1: unfiltered (all-time)
-    if (summary) updateCards(summary, healthVal);
+    if (summary) updateCards(summary);
     if (usersAllTime && summary) {
       renderTopUsers(usersAllTime, summary, document.getElementById('leadersContainer'));
       renderByTypeLeaders(usersAllTime, summary, document.getElementById('leadersContainer'));
