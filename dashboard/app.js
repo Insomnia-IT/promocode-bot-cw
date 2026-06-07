@@ -15,6 +15,9 @@ let errorView = 'grouped';
 let errorGroupsCache = null;
 let errorFilters = {};
 let errorUserInteracting = false;
+let errorLogCollapsed = false;
+let lastUpdateTime = Date.now();
+let flatPageSize = 50;
 
 const API_BASE = '/api/metrics';
 
@@ -147,7 +150,8 @@ function errorDescription(e) {
 function gaugeHtml(claimed, remaining, claimedAllTime) {
   const total = claimed + remaining;
   const pct = total > 0 ? (remaining / total) * 100 : 0;
-  return `<div class="gauge-bar"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtAllTime(claimed, claimedAllTime)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
+  const usedPct = total > 0 ? ((claimed / total) * 100).toFixed(0) : 0;
+  return `<div class="gauge-bar" title="${usedPct}% использовано, ${pct.toFixed(0)}% осталось"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtAllTime(claimed, claimedAllTime)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
 }
 
 async function fetchJson(url) {
@@ -228,8 +232,6 @@ function renderClaimsChart(data, period) {
       : '\uD83D\uDCC8 Выдачи по дням';
   }
 
-  if (claimsChart) claimsChart.destroy();
-
   const datasets = types.map((type, i) => {
     const color = CHART_COLORS[i % CHART_COLORS.length];
     return {
@@ -243,17 +245,28 @@ function renderClaimsChart(data, period) {
     };
   });
 
+  if (claimsChart) {
+    claimsChart.data.labels = labels;
+    claimsChart.data.datasets = datasets;
+    claimsChart.update('none');
+    return;
+  }
+
   claimsChart = new Chart(ctx, {
     type: 'line',
     data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: 0 },
       plugins: {
         legend: { labels: { color: '#8b949e', boxWidth: 12, padding: 12 } },
       },
       scales: {
-        x: { ticks: { color: '#8b949e', maxTicksLimit: 10 }, grid: { color: '#21262d' } },
+        x: {
+          ticks: { color: '#8b949e', maxTicksLimit: window.innerWidth < 600 ? 5 : 10 },
+          grid: { color: '#21262d' },
+        },
         y: {
           beginAtZero: true,
           ticks: { color: '#8b949e', precision: 0 },
@@ -271,23 +284,30 @@ function renderTypeChart(data) {
   const totals = types.map((type) => points.reduce((s, p) => s + (p[type] || 0), 0));
 
   const ctx = document.getElementById('typeChart').getContext('2d');
-  if (typeChart) typeChart.destroy();
+
+  const datasets = [
+    {
+      data: totals,
+      backgroundColor: types.map((_, i) => CHART_COLORS[i % CHART_COLORS.length].border),
+      borderWidth: 0,
+    },
+  ];
+  const labels = types.map((t) => typeLabel(t, typeLabels));
+
+  if (typeChart) {
+    typeChart.data.labels = labels;
+    typeChart.data.datasets = datasets;
+    typeChart.update('none');
+    return;
+  }
 
   typeChart = new Chart(ctx, {
     type: 'doughnut',
-    data: {
-      labels: types.map((t) => typeLabel(t, typeLabels)),
-      datasets: [
-        {
-          data: totals,
-          backgroundColor: types.map((_, i) => CHART_COLORS[i % CHART_COLORS.length].border),
-          borderWidth: 0,
-        },
-      ],
-    },
+    data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: 0 },
       plugins: {
         legend: { labels: { color: '#8b949e', boxWidth: 12, padding: 12 } },
       },
@@ -302,45 +322,54 @@ function getTopTypeCount(userId, topType, byType) {
 }
 
 function renderTopUsers(response, summary) {
-  const tbody = document.getElementById('topUsersBody');
-  tbody.innerHTML = '';
+  const container = document.getElementById('leadersContainer');
+  const existingGlobal = container.querySelector('.type-box--global');
+  if (existingGlobal) existingGlobal.remove();
 
-  if (response.top.length === 0) {
-    tbody.innerHTML =
-      '<tr><td colspan="4" style="color:#8b949e;text-align:center;padding:24px;">Нет данных</td></tr>';
-    return;
-  }
+  if (response.top.length === 0) return;
 
   const labels = summary?.typeLabels;
+  let html = `<div class="type-box type-box--global"><h4>🏆 Топ пользователей ${periodLabel(currentPeriod)}</h4><table style="width:100%;border-collapse:collapse">`;
+  html +=
+    '<thead><tr style="color:#8b949e;font-weight:500;text-transform:uppercase;font-size:10px;letter-spacing:0.5px">';
+  html +=
+    '<th style="text-align:left;padding:4px 8px">#</th><th style="text-align:left;padding:4px 8px">Пользователь</th>';
+  html +=
+    '<th style="text-align:left;padding:4px 8px">Выдано</th><th style="text-align:left;padding:4px 8px">Любимый тип</th>';
+  html += '</tr></thead><tbody>';
 
   for (const u of response.top) {
-    const tr = document.createElement('tr');
-    const rankClass =
-      u.rank === 1 ? 'gold' : u.rank === 2 ? 'silver' : u.rank === 3 ? 'bronze' : '';
+    const rankColor =
+      u.rank === 1 ? '#d29922' : u.rank === 2 ? '#c9d1d9' : u.rank === 3 ? '#a371f7' : '#8b949e';
     let typeText = '\u2014';
     if (u.topType) {
       const name = typeLabel(u.topType, labels);
       const count = getTopTypeCount(u.user_id, u.topType, response.by_type);
       typeText = count > 0 ? `${typeBadge(name)} (${count})` : typeBadge(name);
     }
-    tr.innerHTML = `
-      <td class="rank ${rankClass}">${u.rank}</td>
-      <td>@${u.username || u.user_id}</td>
-      <td>${fmtAllTime(u.claims, u.claimsAllTime)}</td>
-      <td>${typeText}</td>
-    `;
-    tbody.appendChild(tr);
+    html += `<tr><td style="color:${rankColor};padding:4px 8px">${u.rank}</td>`;
+    html += `<td style="padding:4px 8px">@${u.username || u.user_id}</td>`;
+    html += `<td style="padding:4px 8px">${fmtAllTime(u.claims, u.claimsAllTime)}</td>`;
+    html += `<td style="padding:4px 8px">${typeText}</td></tr>`;
   }
+
+  html += '</tbody></table></div>';
+  container.insertAdjacentHTML('afterbegin', html);
 }
 
 function renderByTypeLeaders(response, summary) {
   const container = document.getElementById('leadersContainer');
-  container.innerHTML = '';
+  const globalTop = container.querySelector('.type-box--global');
+
+  const nonGlobal = container.querySelectorAll('.type-box:not(.type-box--global)');
+  for (const el of nonGlobal) el.remove();
 
   const types = summary?.availableTypes || [];
   if (types.length === 0) {
-    container.innerHTML =
-      '<div style="color:#6e7681;text-align:center;padding:24px;">Нет данных</div>';
+    if (!globalTop) {
+      container.innerHTML =
+        '<div style="color:#6e7681;text-align:center;padding:24px;">Нет данных</div>';
+    }
     return;
   }
 
@@ -360,7 +389,7 @@ function renderByTypeLeaders(response, summary) {
       }
     }
     html += '</div>';
-    container.innerHTML += html;
+    container.insertAdjacentHTML('beforeend', html);
   }
 }
 
@@ -402,11 +431,11 @@ function renderErrorGroups(groups, total) {
       ? new Date(`${g.first_seen}Z`).toLocaleString('ru-RU')
       : '\u2014';
     const lastTime = g.last_seen ? new Date(`${g.last_seen}Z`).toLocaleString('ru-RU') : '\u2014';
-    html += `<tr class="error-group-row" data-type="${g.event_type}" data-result="${g.result}" data-detail="${g.detail}" style="cursor:pointer">
+    html += `<tr class="error-group-row" data-type="${g.event_type}" data-result="${g.result}" data-detail="${g.detail}" tabindex="0" role="button" style="cursor:pointer">
       <td style="color:${rowColor}">${errorDescription(g)}</td>
       <td>${g.count}</td>
-      <td style="color:#8b949e;white-space:nowrap">${firstTime}</td>
-      <td style="color:#8b949e;white-space:nowrap">${lastTime}</td>
+      <td style="color:#8b949e">${firstTime}</td>
+      <td style="color:#8b949e">${lastTime}</td>
     </tr>`;
   }
   html += '</tbody></table>';
@@ -415,6 +444,12 @@ function renderErrorGroups(groups, total) {
   for (const row of container.querySelectorAll('.error-group-row')) {
     row.addEventListener('click', () => {
       showErrorFlat(row.dataset.type, row.dataset.result, row.dataset.detail);
+    });
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        showErrorFlat(row.dataset.type, row.dataset.result, row.dataset.detail);
+      }
     });
   }
 }
@@ -542,16 +577,33 @@ function renderErrorFlatList(errors, filters) {
             : type;
 
     html += `<tr>
-      <td style="white-space:nowrap;color:#8b949e">${time}</td>
+      <td style="color:#8b949e">${time}</td>
       <td>${typeLabel}</td>
       <td style="color:${descColor}">${errorDescription(e)}</td>
       <td>${username ? `@${username}` : `ID: ${userId}`}</td>
     </tr>`;
   }
   html += '</tbody></table>';
+
+  if (errors.length >= flatPageSize) {
+    html += `<button id="loadMoreBtn" class="error-load-more">Показать ещё 50</button>`;
+  }
+
   const savedScroll = container.scrollTop;
   container.innerHTML = html;
   container.scrollTop = savedScroll;
+
+  const loadMoreBtn = container.querySelector('#loadMoreBtn');
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener('click', async () => {
+      flatPageSize += 50;
+      await showErrorFlat(
+        errorFilters.type || '',
+        errorFilters.result || '',
+        errorFilters.detail || ''
+      );
+    });
+  }
 }
 
 function renderCurrentErrorView() {
@@ -572,7 +624,7 @@ async function showErrorFlat(type, result, detail) {
     errorUserInteracting = false;
   }, 5000);
 
-  const params = new URLSearchParams({ period: currentPeriod, limit: '200' });
+  const params = new URLSearchParams({ period: currentPeriod, limit: String(flatPageSize) });
   if (type) params.set('type', type);
   if (result) params.set('result', result);
   if (detail) params.set('detail', detail);
@@ -636,9 +688,6 @@ async function loadAll() {
     renderByTypeLeaders(users, summary);
   }
 
-  const titleEl = document.getElementById('topUsersTitle');
-  if (titleEl) titleEl.textContent = `🏆 Топ пользователей ${periodLabel(currentPeriod)}`;
-
   const leadersNote = document.getElementById('leadersPeriodNote');
   if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
 
@@ -646,7 +695,14 @@ async function loadAll() {
   if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
 
   const fresh = document.getElementById('dataFreshness');
-  if (fresh) fresh.textContent = `Обновлено: ${new Date().toLocaleString('ru-RU')}`;
+  if (fresh) {
+    const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
+    const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
+    if (diff < 60) fresh.textContent = 'только что';
+    else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
+  }
+
+  lastUpdateTime = Date.now();
 
   const errCount = errorsResp?.total || 0;
   document.title =
@@ -654,6 +710,25 @@ async function loadAll() {
 
   document.body.classList.remove('loading');
 }
+
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'errorLogHeader' || e.target.closest('#errorLogHeader')) {
+    errorLogCollapsed = !errorLogCollapsed;
+    const header = document.getElementById('errorLogHeader');
+    const body = document.getElementById('errorLogBody');
+    if (header) header.classList.toggle('collapsed', errorLogCollapsed);
+    if (body) body.classList.toggle('collapsed', errorLogCollapsed);
+  }
+  if (e.target.id === 'scrollTopBtn') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+});
+
+window.addEventListener('scroll', () => {
+  const btn = document.getElementById('scrollTopBtn');
+  if (!btn) return;
+  btn.classList.toggle('visible', window.scrollY > 300);
+});
 
 for (const btn of document.querySelectorAll('.controls button[data-period]')) {
   if (btn.dataset.period === currentPeriod) btn.classList.add('active');
@@ -671,4 +746,18 @@ for (const btn of document.querySelectorAll('.controls button[data-period]')) {
 }
 
 loadAll();
-setInterval(loadAll, 30_000);
+
+setInterval(() => {
+  const fresh = document.getElementById('dataFreshness');
+  if (!fresh) return;
+  const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
+  const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
+  if (diff < 60) fresh.textContent = 'только что';
+  else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
+}, 10_000);
+
+async function scheduleNext() {
+  await loadAll();
+  setTimeout(scheduleNext, 30_000);
+}
+setTimeout(scheduleNext, 30_000);
