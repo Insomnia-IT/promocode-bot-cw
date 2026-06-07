@@ -419,38 +419,38 @@ export class MetricsApi {
           AND timestamp >= ${lower}
       `),
         this.queryAnalytics(`
-        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
+        SELECT index1 AS f1, blob5 AS f2, SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
-        GROUP BY user_id
+        GROUP BY f1, f2
         ORDER BY cnt DESC
       `),
         this.queryAnalytics(`
-        SELECT index1 AS user_id, blob3 AS type,
+        SELECT index1 AS f1, blob5 AS f2, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
-        GROUP BY user_id, type
+        GROUP BY f1, f2, type
       `),
         this.queryAnalytics(`
-        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
+        SELECT index1 AS f1, blob5 AS f2, SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-        GROUP BY user_id
+        GROUP BY f1, f2
         ORDER BY cnt DESC
       `),
         this.queryAnalytics(`
-        SELECT index1 AS user_id, blob3 AS type,
+        SELECT index1 AS f1, blob5 AS f2, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
-        GROUP BY user_id, type
+        GROUP BY f1, f2, type
       `),
         this.queryD1(`SELECT user_id, username FROM "user"`),
       ]);
@@ -462,29 +462,45 @@ export class MetricsApi {
       if (uid) usernames.set(uid, un || String(uid));
     }
 
+    function uid(f1: unknown, f2: unknown): number {
+      const a = Number(f1);
+      const b = Number(f2);
+      return isNaN(a) ? b : isNaN(b) ? a : a;
+    }
+
     const uidClaims = new Map<number, number>();
     for (const r of topResult as Record<string, unknown>[]) {
-      uidClaims.set(Number(r.user_id ?? 0), Math.round(Number(r.cnt ?? 0)));
+      const id = uid(r.f1, r.f2);
+      if (isNaN(id)) continue;
+      const cnt = Math.round(Number(r.cnt ?? 0));
+      uidClaims.set(id, (uidClaims.get(id) ?? 0) + cnt);
     }
 
     const uidTypeClaims = new Map<number, Map<string, number>>();
     for (const r of typeResult as Record<string, unknown>[]) {
-      const uid = Number(r.user_id ?? 0);
+      const id = uid(r.f1, r.f2);
+      if (isNaN(id)) continue;
       const type = String(r.type ?? '');
       const cnt = Math.round(Number(r.cnt ?? 0));
-      if (!uidTypeClaims.has(uid)) uidTypeClaims.set(uid, new Map());
-      uidTypeClaims.get(uid)?.set(type, cnt);
+      if (!uidTypeClaims.has(id)) uidTypeClaims.set(id, new Map());
+      const tm = uidTypeClaims.get(id) as Map<string, number>;
+      tm.set(type, (tm.get(type) ?? 0) + cnt);
     }
 
     const uidClaimsAll = new Map<number, number>();
     for (const r of topAllResult as Record<string, unknown>[]) {
-      uidClaimsAll.set(Number(r.user_id ?? 0), Math.round(Number(r.cnt ?? 0)));
+      const id = uid(r.f1, r.f2);
+      if (isNaN(id)) continue;
+      const cnt = Math.round(Number(r.cnt ?? 0));
+      uidClaimsAll.set(id, (uidClaimsAll.get(id) ?? 0) + cnt);
     }
 
     const uidTypeAll = new Map<string, number>();
     for (const r of typeAllResult as Record<string, unknown>[]) {
-      const key = `${Number(r.user_id ?? 0)}:${String(r.type ?? '')}`;
-      uidTypeAll.set(key, Math.round(Number(r.cnt ?? 0)));
+      const id = uid(r.f1, r.f2);
+      if (isNaN(id)) continue;
+      const key = `${id}:${String(r.type ?? '')}`;
+      uidTypeAll.set(key, (uidTypeAll.get(key) ?? 0) + Math.round(Number(r.cnt ?? 0)));
     }
 
     let topEntries = Array.from(uidClaims.entries());
@@ -629,8 +645,8 @@ export class MetricsApi {
         blob2 AS role,
         blob3 AS detail,
         blob4 AS result,
-        blob5 AS username,
-        index1 AS user_id,
+        index1 AS f1,
+        blob5 AS f2,
         _sample_interval
       FROM ${this.config.analyticsDataset}
       WHERE ${this.errorsWhereClause(period)}${extra}
@@ -638,7 +654,22 @@ export class MetricsApi {
       LIMIT ${safeLimit}
     `);
 
-    return this.json(200, { errors: rows });
+    const errors = (rows as Record<string, unknown>[]).map((r) => {
+      const uid1 = Number(r.f1);
+      const uid2 = Number(r.f2);
+      return {
+        timestamp: r.timestamp,
+        event_type: r.event_type,
+        role: r.role,
+        detail: r.detail,
+        result: r.result,
+        username: isNaN(uid1) ? r.f1 : isNaN(uid2) ? r.f2 : r.f2,
+        user_id: isNaN(uid1) ? uid2 : uid1,
+        _sample_interval: r._sample_interval,
+      };
+    });
+
+    return this.json(200, { errors });
   }
 
   private async health(): Promise<Response> {

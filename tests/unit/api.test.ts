@@ -250,22 +250,22 @@ describe('MetricsApi', () => {
       qaSpy
         .mockResolvedValueOnce([{ unique_users: 2 }])
         .mockResolvedValueOnce([
-          { user_id: 1, cnt: 5 },
-          { user_id: 2, cnt: 2 },
+          { f1: '1', f2: 'alice', cnt: 5 },
+          { f1: '2', f2: 'bob', cnt: 2 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, type: 'percent20', cnt: 3 },
-          { user_id: 1, type: 'first_wave_price', cnt: 2 },
-          { user_id: 2, type: 'percent20', cnt: 2 },
+          { f1: '1', f2: 'alice', type: 'percent20', cnt: 3 },
+          { f1: '1', f2: 'alice', type: 'first_wave_price', cnt: 2 },
+          { f1: '2', f2: 'bob', type: 'percent20', cnt: 2 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, cnt: 5 },
-          { user_id: 2, cnt: 2 },
+          { f1: '1', f2: 'alice', cnt: 5 },
+          { f1: '2', f2: 'bob', cnt: 2 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, type: 'percent20', cnt: 3 },
-          { user_id: 1, type: 'first_wave_price', cnt: 2 },
-          { user_id: 2, type: 'percent20', cnt: 2 },
+          { f1: '1', f2: 'alice', type: 'percent20', cnt: 3 },
+          { f1: '1', f2: 'alice', type: 'first_wave_price', cnt: 2 },
+          { f1: '2', f2: 'bob', type: 'percent20', cnt: 2 },
         ]);
       qdSpy.mockResolvedValueOnce([
         { user_id: 1, username: 'alice' },
@@ -304,20 +304,20 @@ describe('MetricsApi', () => {
       qaSpy
         .mockResolvedValueOnce([{ unique_users: 2 }])
         .mockResolvedValueOnce([
-          { user_id: 1, cnt: 2 },
-          { user_id: 2, cnt: 1 },
+          { f1: '1', f2: 'alice', cnt: 2 },
+          { f1: '2', f2: 'bob', cnt: 1 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, type: 'percent20', cnt: 2 },
-          { user_id: 2, type: 'first_wave_price', cnt: 1 },
+          { f1: '1', f2: 'alice', type: 'percent20', cnt: 2 },
+          { f1: '2', f2: 'bob', type: 'first_wave_price', cnt: 1 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, cnt: 2 },
-          { user_id: 2, cnt: 1 },
+          { f1: '1', f2: 'alice', cnt: 2 },
+          { f1: '2', f2: 'bob', cnt: 1 },
         ])
         .mockResolvedValueOnce([
-          { user_id: 1, type: 'percent20', cnt: 2 },
-          { user_id: 2, type: 'first_wave_price', cnt: 1 },
+          { f1: '1', f2: 'alice', type: 'percent20', cnt: 2 },
+          { f1: '2', f2: 'bob', type: 'first_wave_price', cnt: 1 },
         ]);
       qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
 
@@ -345,10 +345,10 @@ describe('MetricsApi', () => {
     it('возвращает by_type с userId', async () => {
       qaSpy
         .mockResolvedValueOnce([{ unique_users: 1 }])
-        .mockResolvedValueOnce([{ user_id: 1, cnt: 3 }])
-        .mockResolvedValueOnce([{ user_id: 1, type: 'percent20', cnt: 3 }])
-        .mockResolvedValueOnce([{ user_id: 1, cnt: 3 }])
-        .mockResolvedValueOnce([{ user_id: 1, type: 'percent20', cnt: 3 }]);
+        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', cnt: 3 }])
+        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', type: 'percent20', cnt: 3 }])
+        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', cnt: 3 }])
+        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', type: 'percent20', cnt: 3 }]);
       qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
 
       const res = await api.handle(
