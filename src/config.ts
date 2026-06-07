@@ -51,6 +51,8 @@ export interface AppConfig extends AppPublicConfig {
   cfAccountId: string;
   /** API Token с правом Analytics Read для запросов к Analytics Engine */
   cfAnalyticsToken: string;
+  /** Имя датасета Analytics Engine для SQL-запросов в /api/metrics */
+  analyticsDataset: string;
   /** Hardcoded-списки никнеймов (уже распарсенные) */
   orgList: string[];
   hrList: string[];
@@ -161,6 +163,7 @@ export function loadConfig(
     agreemodPassword: env.AGREEMOD_PASSWORD ?? '',
     cfAccountId: env.CF_ACCOUNT_ID ?? '',
     cfAnalyticsToken: env.CF_ANALYTICS_TOKEN ?? '',
+    analyticsDataset: env.ANALYTICS_DATASET ?? 'promocode_bot_metrics',
     orgList: hardcodedLists.orgList,
     hrList: hardcodedLists.hrList,
     volunteerList: hardcodedLists.volunteerList,

@@ -23,3 +23,5 @@ wrangler.jsonc.bak
 tests/fixtures/test-users.json
 # Генерируется через npm run gen:types из wrangler.jsonc
 worker-configuration.d.ts
+# Одноразовый скрипт миграции метрик (запускается вручную)
+scripts/migrate-metrics.mjs

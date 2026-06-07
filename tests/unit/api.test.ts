@@ -17,6 +17,7 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
     agreemodPassword: '',
     cfAccountId: 'test-account',
     cfAnalyticsToken: 'test-token',
+    analyticsDataset: 'promocode_bot_metrics',
     hrDirectionUuid: '',
     metricsStartDate: '2026-06-07T06:00:00Z',
     discountTypes: [

@@ -47,6 +47,9 @@ CF_ACCOUNT_ID=
 # Без него дашборд метрик не работает, бот работает
 CF_ANALYTICS_TOKEN=
 
+# Имя датасета Analytics Engine (на production своё, отдельное от staging)
+ANALYTICS_DATASET=promocode_bot_production_metrics
+
 # ─── D1 база данных ───
 
 # ID базы D1 (создаётся через npx wrangler d1 create)

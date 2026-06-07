@@ -176,20 +176,20 @@ export class MetricsApi {
         SELECT
           SUM(_sample_interval) AS total,
           SUM(_sample_interval * double1) AS total_claims
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
       `),
       this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND timestamp >= ${lower}
       `),
       this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
@@ -197,7 +197,7 @@ export class MetricsApi {
       `),
       this.queryAnalytics(`
         SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
@@ -208,20 +208,20 @@ export class MetricsApi {
         SELECT
           SUM(_sample_interval) AS total,
           SUM(_sample_interval * double1) AS total_claims
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           ${since}
       `),
       this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           ${since}
       `),
       this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           ${since}
@@ -229,7 +229,7 @@ export class MetricsApi {
       `),
       this.queryAnalytics(`
         SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           ${since}
@@ -347,7 +347,7 @@ export class MetricsApi {
         toStartOfInterval(timestamp, ${stepInterval}) AS day,
         blob3 AS discount_type,
         SUM(_sample_interval * double1) AS cnt
-      FROM promocode_bot_metrics
+      FROM ${this.config.analyticsDataset}
       WHERE blob1 = 'claim'
         AND blob4 = 'success'
         AND timestamp >= ${lower}
@@ -411,13 +411,13 @@ export class MetricsApi {
       await Promise.all([
         this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND timestamp >= ${lower}
       `),
         this.queryAnalytics(`
         SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
@@ -427,7 +427,7 @@ export class MetricsApi {
         this.queryAnalytics(`
         SELECT index1 AS user_id, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           AND timestamp >= ${lower}
@@ -435,7 +435,7 @@ export class MetricsApi {
       `),
         this.queryAnalytics(`
         SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           ${since}
@@ -445,7 +445,7 @@ export class MetricsApi {
         this.queryAnalytics(`
         SELECT index1 AS user_id, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
           ${since}
@@ -577,7 +577,7 @@ export class MetricsApi {
         SUM(_sample_interval) AS cnt,
         MAX(timestamp) AS last_seen,
         MIN(timestamp) AS first_seen
-      FROM promocode_bot_metrics
+      FROM ${this.config.analyticsDataset}
       WHERE ${this.errorsWhereClause(period)}
       GROUP BY event_type, detail, result
       ORDER BY last_seen DESC
@@ -631,7 +631,7 @@ export class MetricsApi {
         blob5 AS username,
         index1 AS user_id,
         _sample_interval
-      FROM promocode_bot_metrics
+      FROM ${this.config.analyticsDataset}
       WHERE ${this.errorsWhereClause(period)}${extra}
       ORDER BY timestamp DESC
       LIMIT ${safeLimit}
@@ -646,13 +646,13 @@ export class MetricsApi {
     const [errorsResult, spamResult] = await Promise.all([
       this.queryAnalytics(`
         SELECT SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob4 = 'error'
           AND timestamp >= NOW() - ${interval}
       `),
       this.queryAnalytics(`
         SELECT SUM(_sample_interval * double1) AS cnt
-        FROM promocode_bot_metrics
+        FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'spam'
           AND timestamp >= NOW() - ${interval}
       `),
