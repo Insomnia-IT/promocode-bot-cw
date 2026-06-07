@@ -18,6 +18,30 @@ let errorUserInteracting = false;
 let errorLogCollapsed = false;
 let lastUpdateTime = Date.now();
 let flatPageSize = 50;
+let currentTheme = localStorage.getItem('dashboard-theme') || 'system';
+
+function applyTheme(theme) {
+  currentTheme = theme;
+  localStorage.setItem('dashboard-theme', theme);
+  if (theme === 'system') {
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  } else {
+    document.documentElement.setAttribute('data-theme', theme);
+  }
+  for (const btn of document.querySelectorAll('.theme-btn')) {
+    btn.classList.toggle('active', btn.dataset.theme === theme);
+  }
+}
+
+function getChartTheme() {
+  const s = getComputedStyle(document.documentElement);
+  return {
+    tickColor: s.getPropertyValue('--chart-tick').trim(),
+    gridColor: s.getPropertyValue('--chart-grid').trim(),
+    legendColor: s.getPropertyValue('--text-secondary').trim(),
+  };
+}
 
 const API_BASE = '/api/metrics';
 
@@ -40,7 +64,7 @@ function fmtNumber(n) {
 
 function fmtAllTime(val, allTime) {
   if (currentPeriod === 'all' || allTime === undefined || allTime === null) return fmtNumber(val);
-  return `${fmtNumber(val)} (всего ${fmtNumber(allTime)})`;
+  return `<span style="display:inline-flex;justify-content:space-between;width:100%;align-items:baseline"><span>${fmtNumber(val)}</span><span style="opacity:0.4;font-size:0.5em">всего ${fmtNumber(allTime)}</span></span>`;
 }
 
 function periodLabel(period) {
@@ -147,11 +171,9 @@ function errorDescription(e) {
   return `${r}: ${d}`;
 }
 
-function gaugeHtml(claimed, remaining, claimedAllTime) {
-  const total = claimed + remaining;
-  const pct = total > 0 ? (remaining / total) * 100 : 0;
-  const usedPct = total > 0 ? ((claimed / total) * 100).toFixed(0) : 0;
-  return `<div class="gauge-bar" title="${usedPct}% использовано, ${pct.toFixed(0)}% осталось"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><div class="gauge-text">${fmtAllTime(claimed, claimedAllTime)} выдано / ${fmtNumber(remaining)} осталось</div></div>`;
+function gaugeHtml(remaining, total) {
+  const remainingPct = total > 0 ? (remaining / total) * 100 : 0;
+  return `<div class="gauge-bar" title="${remainingPct.toFixed(0)}% осталось от общего пула"><div class="gauge-remaining">${fmtNumber(remaining)} / ${fmtNumber(total)}</div><div class="gauge-track"><div class="gauge-fill" style="width:${remainingPct}%"></div></div></div>`;
 }
 
 async function fetchJson(url) {
@@ -169,42 +191,48 @@ async function safeFetch(url) {
   }
 }
 
-function createCard(label, value, colorClass, suffix) {
-  const suffixText = suffix ? ` (${suffix})` : '';
-  return `<div class="card"><div class="label">${label}${suffixText}</div><div class="value ${colorClass}">${value}</div></div>`;
+function createCard(label, value, colorClass) {
+  return `<div class="card"><div class="label">${label}</div><div class="value ${colorClass}">${value}</div></div>`;
 }
 
 function updateCards(summary, healthVal) {
   const cardsContainer = document.getElementById('cardsContainer');
   const typeCardsContainer = document.getElementById('typeCardsContainer');
 
-  const periodSuffix = currentPeriod !== 'all' ? periodLabel(currentPeriod) : '';
+  const periodInLabel = currentPeriod === 'all' ? 'за всё время' : periodLabel(currentPeriod);
+
+  let totalClaimsHtml = `<div class="card"><div class="label">Выдано промокодов ${periodInLabel}</div><div class="value blue">${fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime)}</div>`;
+  if (summary.availableTypes) {
+    totalClaimsHtml +=
+      '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
+    for (const type of summary.availableTypes) {
+      const label = typeLabel(type, summary.typeLabels);
+      const claimed = summary.claimsByType[type] || 0;
+      const claimedAll = summary.claimsByTypeAllTime?.[type] || 0;
+      totalClaimsHtml += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}: ${fmtNumber(claimed)}</span><span style="opacity:0.4">всего ${fmtNumber(claimedAll)}</span></div>`;
+    }
+    totalClaimsHtml += '</div>';
+  }
+  totalClaimsHtml += '</div>';
 
   cardsContainer.innerHTML =
+    totalClaimsHtml +
     createCard(
-      'Всего выдано',
-      fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime),
-      'blue',
-      periodSuffix
-    ) +
-    createCard(
-      'Уникальных пользователей',
+      `Уникальных пользователей ${periodInLabel}`,
       fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
-      'green',
-      periodSuffix
+      'green'
     ) +
-    createCard('Осталось кодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
-    createCard('Архивировано', fmtNumber(summary.archived), 'purple') +
-    createCard('Ошибки (24ч)', healthVal || '\u2014', 'red');
+    createCard('Всего осталось промокодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
+    createCard('Всего архивированных промокодов', fmtNumber(summary.archived), 'purple') +
+    createCard('Ошибки за последние 24 часа', healthVal || '\u2014', 'red');
 
   typeCardsContainer.innerHTML = '';
   if (summary.availableTypes && summary.availableTypes.length > 0) {
     for (const type of summary.availableTypes) {
       const label = typeLabel(type, summary.typeLabels);
-      const claimed = summary.claimsByType[type] || 0;
-      const claimedAllTime = summary.claimsByTypeAllTime?.[type] || 0;
       const remaining = summary.codesRemaining.byType[type] || 0;
-      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${typeBadge(label)}</div>${gaugeHtml(claimed, remaining, claimedAllTime)}</div>`;
+      const total = (summary.claimsByTypeAllTime?.[type] || 0) + remaining;
+      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${typeBadge(label)}</div>${gaugeHtml(remaining, total)}</div>`;
     }
   }
 }
@@ -245,9 +273,16 @@ function renderClaimsChart(data, period) {
     };
   });
 
+  const ct = getChartTheme();
+
   if (claimsChart) {
     claimsChart.data.labels = labels;
     claimsChart.data.datasets = datasets;
+    claimsChart.options.scales.x.ticks.color = ct.tickColor;
+    claimsChart.options.scales.x.grid.color = ct.gridColor;
+    claimsChart.options.scales.y.ticks.color = ct.tickColor;
+    claimsChart.options.scales.y.grid.color = ct.gridColor;
+    claimsChart.options.plugins.legend.labels.color = ct.legendColor;
     claimsChart.update('none');
     return;
   }
@@ -260,17 +295,17 @@ function renderClaimsChart(data, period) {
       maintainAspectRatio: false,
       layout: { padding: 0 },
       plugins: {
-        legend: { labels: { color: '#8b949e', boxWidth: 12, padding: 12 } },
+        legend: { labels: { color: ct.legendColor, boxWidth: 12, padding: 12 } },
       },
       scales: {
         x: {
-          ticks: { color: '#8b949e', maxTicksLimit: window.innerWidth < 600 ? 5 : 10 },
-          grid: { color: '#21262d' },
+          ticks: { color: ct.tickColor, maxTicksLimit: window.innerWidth < 600 ? 5 : 10 },
+          grid: { color: ct.gridColor },
         },
         y: {
           beginAtZero: true,
-          ticks: { color: '#8b949e', precision: 0 },
-          grid: { color: '#21262d' },
+          ticks: { color: ct.tickColor, precision: 0 },
+          grid: { color: ct.gridColor },
         },
       },
     },
@@ -294,9 +329,12 @@ function renderTypeChart(data) {
   ];
   const labels = types.map((t) => typeLabel(t, typeLabels));
 
+  const ct = getChartTheme();
+
   if (typeChart) {
     typeChart.data.labels = labels;
     typeChart.data.datasets = datasets;
+    typeChart.options.plugins.legend.labels.color = ct.legendColor;
     typeChart.update('none');
     return;
   }
@@ -309,7 +347,7 @@ function renderTypeChart(data) {
       maintainAspectRatio: false,
       layout: { padding: 0 },
       plugins: {
-        legend: { labels: { color: '#8b949e', boxWidth: 12, padding: 12 } },
+        legend: { labels: { color: ct.legendColor, boxWidth: 12, padding: 12 } },
       },
     },
   });
@@ -329,28 +367,21 @@ function renderTopUsers(response, summary) {
   if (response.top.length === 0) return;
 
   const labels = summary?.typeLabels;
-  let html = `<div class="type-box type-box--global"><h4>🏆 Топ пользователей ${periodLabel(currentPeriod)}</h4><table style="width:100%;border-collapse:collapse">`;
-  html +=
-    '<thead><tr style="color:#8b949e;font-weight:500;text-transform:uppercase;font-size:10px;letter-spacing:0.5px">';
-  html +=
-    '<th style="text-align:left;padding:4px 8px">#</th><th style="text-align:left;padding:4px 8px">Пользователь</th>';
-  html +=
-    '<th style="text-align:left;padding:4px 8px">Выдано</th><th style="text-align:left;padding:4px 8px">Любимый тип</th>';
-  html += '</tr></thead><tbody>';
+  let html = `<div class="type-box type-box--global"><h4>🏆 ТОП-15 · ${periodLabel(currentPeriod)}</h4><table><thead><tr><th>#</th><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead><tbody>`;
 
   for (const u of response.top) {
-    const rankColor =
-      u.rank === 1 ? '#d29922' : u.rank === 2 ? '#c9d1d9' : u.rank === 3 ? '#a371f7' : '#8b949e';
+    const rankColors = { 1: '#d29922', 2: '#c9d1d9', 3: '#a371f7' };
+    const rankColor = rankColors[u.rank] || '';
     let typeText = '\u2014';
     if (u.topType) {
       const name = typeLabel(u.topType, labels);
       const count = getTopTypeCount(u.user_id, u.topType, response.by_type);
       typeText = count > 0 ? `${typeBadge(name)} (${count})` : typeBadge(name);
     }
-    html += `<tr><td style="color:${rankColor};padding:4px 8px">${u.rank}</td>`;
-    html += `<td style="padding:4px 8px">@${u.username || u.user_id}</td>`;
-    html += `<td style="padding:4px 8px">${fmtAllTime(u.claims, u.claimsAllTime)}</td>`;
-    html += `<td style="padding:4px 8px">${typeText}</td></tr>`;
+    html += `<tr><td${rankColor ? ` style="color:${rankColor}"` : ''}>${u.rank}</td>`;
+    html += `<td>@${u.username || u.user_id}</td>`;
+    html += `<td>${fmtNumber(u.claims)}</td>`;
+    html += `<td>${typeText}</td></tr>`;
   }
 
   html += '</tbody></table></div>';
@@ -376,16 +407,12 @@ function renderByTypeLeaders(response, summary) {
   for (const type of types) {
     const leaders = response.by_type?.[type] || [];
     const label = typeLabel(type, summary?.typeLabels);
-    let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)}</h4>`;
+    let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)} · топ-10 ${periodLabel(currentPeriod)}</h4>`;
     if (leaders.length === 0) {
-      html += '<div class="leader" style="color:#6e7681;">Нет данных</div>';
+      html += '<div class="leader" style="color:var(--empty-color)">Нет данных</div>';
     } else {
       for (const l of leaders) {
-        const allTimeText =
-          currentPeriod !== 'all' && l.claimsAllTime
-            ? ` ${periodLabel(currentPeriod)} (всего ${fmtNumber(l.claimsAllTime)})`
-            : '';
-        html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)}${allTimeText} выдано</span></div>`;
+        html += `<div class="leader"><span>@${l.username}</span> <span class="count">\u2014 ${fmtNumber(l.claims)}</span></div>`;
       }
     }
     html += '</div>';
@@ -642,83 +669,79 @@ async function loadAll() {
   errorEl.textContent = '';
   document.body.classList.add('loading');
 
-  const summary = await safeFetch(`${API_BASE}/summary?period=${currentPeriod}`);
-  const timeseries = await safeFetch(`${API_BASE}/timeseries?period=${currentPeriod}`);
-  const users = await safeFetch(`${API_BASE}/users?limit=15&period=${currentPeriod}`);
-  const health = await safeFetch(`${API_BASE}/health`);
-  const errorsResp = await safeFetch(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`);
+  try {
+    const summary = await safeFetch(`${API_BASE}/summary?period=${currentPeriod}`);
+    const timeseries = await safeFetch(`${API_BASE}/timeseries?period=${currentPeriod}`);
+    const users = await safeFetch(`${API_BASE}/users?limit=15&period=${currentPeriod}`);
+    const health = await safeFetch(`${API_BASE}/health`);
+    const errorsResp = await safeFetch(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`);
 
-  if (!summary && !timeseries && !users && !health && !errorsResp) {
-    errorEl.textContent = 'Ошибка: все API недоступны';
-    document.body.classList.remove('loading');
-    return;
-  }
+    if (!summary && !timeseries && !users && !health && !errorsResp) {
+      errorEl.textContent = 'Ошибка: все API недоступны';
+      document.body.classList.remove('loading');
+      return;
+    }
 
-  typeLabels = summary?.typeLabels || {};
+    typeLabels = summary?.typeLabels || {};
 
-  if (summary) {
-    const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
-    updateCards(summary, healthVal);
-  }
+    if (summary) {
+      const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
+      updateCards(summary, healthVal);
+    }
 
-  errorGroupsCache = errorsResp;
-  if (!errorUserInteracting) {
-    if (errorView === 'grouped') {
-      renderErrorGroups(errorGroupsCache?.groups || [], errorGroupsCache?.total || 0);
-    } else {
-      try {
-        await showErrorFlat(
-          errorFilters.type || '',
-          errorFilters.result || '',
-          errorFilters.detail || ''
-        );
-      } catch (e) {
-        console.error('Error re-rendering flat log:', e);
+    errorGroupsCache = errorsResp;
+    if (!errorUserInteracting) {
+      if (errorView === 'grouped') {
+        renderErrorGroups(errorGroupsCache?.groups || [], errorGroupsCache?.total || 0);
+      } else {
+        try {
+          await showErrorFlat(
+            errorFilters.type || '',
+            errorFilters.result || '',
+            errorFilters.detail || ''
+          );
+        } catch (e) {
+          console.error('Error re-rendering flat log:', e);
+        }
       }
     }
+
+    if (timeseries) {
+      renderClaimsChart(timeseries, currentPeriod);
+      renderTypeChart(timeseries);
+    }
+
+    if (users && summary) {
+      renderTopUsers(users, summary);
+      renderByTypeLeaders(users, summary);
+    }
+
+    const subEl = document.getElementById('pageSubtitle');
+    if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
+
+    const fresh = document.getElementById('dataFreshness');
+    if (fresh) {
+      const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
+      const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
+      if (diff < 60) fresh.textContent = 'только что';
+      else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
+    }
+
+    lastUpdateTime = Date.now();
+
+    document.title = 'Бессонница: метрики промокодов';
+  } finally {
+    document.body.classList.remove('loading');
   }
-
-  if (timeseries) {
-    renderClaimsChart(timeseries, currentPeriod);
-    renderTypeChart(timeseries);
-  }
-
-  if (users && summary) {
-    renderTopUsers(users, summary);
-    renderByTypeLeaders(users, summary);
-  }
-
-  const leadersNote = document.getElementById('leadersPeriodNote');
-  if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
-
-  const subEl = document.getElementById('pageSubtitle');
-  if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
-
-  const fresh = document.getElementById('dataFreshness');
-  if (fresh) {
-    const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
-    const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
-    if (diff < 60) fresh.textContent = 'только что';
-    else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
-  }
-
-  lastUpdateTime = Date.now();
-
-  const errCount = errorsResp?.total || 0;
-  document.title =
-    errCount > 0 ? `[${errCount}] Дашборд метрик` : 'Insomnia Promocode Bot \u2014 Дашборд метрик';
-
-  document.body.classList.remove('loading');
 }
 
+document.getElementById('errorLogHeader').addEventListener('click', () => {
+  errorLogCollapsed = !errorLogCollapsed;
+  document.getElementById('errorLogHeader').classList.toggle('collapsed', errorLogCollapsed);
+  document.getElementById('errorLogBody').classList.toggle('collapsed', errorLogCollapsed);
+});
+
 document.addEventListener('click', (e) => {
-  if (e.target.id === 'errorLogHeader' || e.target.closest('#errorLogHeader')) {
-    errorLogCollapsed = !errorLogCollapsed;
-    const header = document.getElementById('errorLogHeader');
-    const body = document.getElementById('errorLogBody');
-    if (header) header.classList.toggle('collapsed', errorLogCollapsed);
-    if (body) body.classList.toggle('collapsed', errorLogCollapsed);
-  }
   if (e.target.id === 'scrollTopBtn') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -729,6 +752,27 @@ window.addEventListener('scroll', () => {
   if (!btn) return;
   btn.classList.toggle('visible', window.scrollY > 300);
 });
+
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (currentTheme === 'system') applyTheme('system');
+});
+
+for (const btn of document.querySelectorAll('.theme-btn')) {
+  btn.addEventListener('click', () => {
+    applyTheme(btn.dataset.theme);
+    if (claimsChart) {
+      claimsChart.destroy();
+      claimsChart = null;
+    }
+    if (typeChart) {
+      typeChart.destroy();
+      typeChart = null;
+    }
+    loadAll();
+  });
+}
+
+applyTheme(currentTheme);
 
 for (const btn of document.querySelectorAll('.controls button[data-period]')) {
   if (btn.dataset.period === currentPeriod) btn.classList.add('active');
