@@ -356,7 +356,7 @@ function renderClaimsChart(data, period) {
       backgroundColor: color.bg,
       fill: true,
       tension: 0.3,
-      pointRadius: 0,
+      pointRadius: 3,
     };
   });
 
