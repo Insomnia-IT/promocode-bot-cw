@@ -1,0 +1,130 @@
+// ─── Конфигурация Cloudflare Workers ───
+// Этот файл коммитится в git.
+//
+// database_id не хранится напрямую — вместо него используются плейсхолдеры
+// (__D1_DATABASE_ID_STAGING__, __D1_DATABASE_ID_PRODUCTION__).
+// Pre-deploy скрипт scripts/inject-db-id.mjs подставляет реальный ID из .vars файла,
+// post-deploy скрипт scripts/restore-db-id.mjs возвращает плейсхолдер обратно.
+//
+// Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_*)
+// хранятся отдельно в .vars файлах и загружаются при деплое:
+//   - .dev.vars    — для локальной разработки (npm run dev: --env staging)
+//   - .stage.vars  — для staging (npm run deploy:staging)
+//   - .prod.vars   — для production (npm run deploy:production)
+// Шаблоны: .dev.vars.example, .stage.vars.example, .prod.vars.example
+//
+// Поля, которые МОЖНО менять: "name", "database_name"
+// Поля, которые НЕЛЬЗЯ менять: "binding" (должен совпадать с кодом env.DB)
+//
+// Для локальной разработки используется конфиг env.staging (--env staging),
+// поэтому d1_databases задан только в env.staging и env.production.
+// Отдельный top-level d1_databases не нужен.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "promocode-bot",
+  "secrets": {
+    "required": ["BOT_TOKEN", "ADMINS"]
+  },
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "promocode_bot_metrics"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FILE_PROCESSOR",
+        "class_name": "FileProcessor"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FileProcessor"]
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // ─── Staging (используется также для локальной разработки: wrangler dev --env staging) ───
+  "env": {
+    "staging": {
+      "name": "promocode-bot-staging",
+      "secrets": {
+        "required": ["BOT_TOKEN", "ADMINS"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-staging",
+          "database_id": "__D1_DATABASE_ID_STAGING__"
+        }
+      ],
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "promocode_bot_metrics"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "FILE_PROCESSOR",
+            "class_name": "FileProcessor"
+          }
+        ]
+      },
+      "triggers": {
+        "crons": ["*/1 * * * *"]
+      }
+    },
+    // ─── Production ───
+    "production": {
+      "name": "promocode-bot-production",
+      "secrets": {
+        "required": ["BOT_TOKEN", "ADMINS"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-production",
+          "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+        }
+      ],
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "promocode_bot_metrics"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "FILE_PROCESSOR",
+            "class_name": "FileProcessor"
+          }
+        ]
+      },
+      "triggers": {
+        "crons": ["*/1 * * * *"]
+      }
+    }
+  }
+}

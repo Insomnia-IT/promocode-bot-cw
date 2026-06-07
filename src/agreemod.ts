@@ -42,7 +42,7 @@ export class AgreemodClient {
   private password: string;
 
   constructor(baseUrl: string, login: string, password: string) {
-    this.baseUrl = baseUrl;
+    this.baseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     this.login = login;
     this.password = password;
   }
