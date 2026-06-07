@@ -37,28 +37,36 @@ if (!existsSync(VARS_FILE)) {
   process.exit(1);
 }
 
-// Читаем D1_DATABASE_ID из .vars файла
+// Читаем D1_DATABASE_ID и ANALYTICS_DATASET из .vars файла
 const varsContent = readFileSync(VARS_FILE, 'utf-8');
-const match = varsContent.match(/^D1_DATABASE_ID=(.+)$/m);
 
-if (!match || !match[1].trim()) {
+const dbMatch = varsContent.match(/^D1_DATABASE_ID=(.+)$/m);
+if (!dbMatch || !dbMatch[1].trim()) {
   console.error(`D1_DATABASE_ID не найден в ${VARS_FILE}`);
   process.exit(1);
 }
+const dbId = dbMatch[1].trim();
 
-const dbId = match[1].trim();
+const adMatch = varsContent.match(/^ANALYTICS_DATASET=(.+)$/m);
+let analyticsDataset = '';
+if (adMatch?.[1].trim()) {
+  analyticsDataset = adMatch[1].trim();
+}
 
-const placeholder = `__D1_DATABASE_ID_${ENV.toUpperCase()}__`;
+const ENV_UPPER = ENV.toUpperCase();
+const dbPlaceholder = `__D1_DATABASE_ID_${ENV_UPPER}__`;
+const adPlaceholder = `__ANALYTICS_DATASET_${ENV_UPPER}__`;
+
 let wranglerContent = readFileSync(WRANGLER_JSONC, 'utf-8');
 
-// Если файл уже содержит реальный ID (повторный запуск после упавшего деплоя)
-if (!wranglerContent.includes(placeholder)) {
+// Если файл уже содержит реальные значения (повторный запуск после упавшего деплоя)
+if (!wranglerContent.includes(dbPlaceholder)) {
   if (existsSync(WRANGLER_BAK)) {
-    console.log(`⚠ Плейсхолдер ${placeholder} не найден, восстанавливаю из бэкапа`);
+    console.log(`⚠ Плейсхолдер ${dbPlaceholder} не найден, восстанавливаю из бэкапа`);
     copyFileSync(WRANGLER_BAK, WRANGLER_JSONC);
     wranglerContent = readFileSync(WRANGLER_JSONC, 'utf-8');
   } else {
-    console.error(`Плейсхолдер ${placeholder} не найден и бэкап отсутствует`);
+    console.error(`Плейсхолдер ${dbPlaceholder} не найден и бэкап отсутствует`);
     process.exit(1);
   }
 }
@@ -68,7 +76,20 @@ if (!existsSync(WRANGLER_BAK)) {
   copyFileSync(WRANGLER_JSONC, WRANGLER_BAK);
 }
 
-// Подстановка
-const updated = wranglerContent.replaceAll(placeholder, dbId);
+// Подстановка D1_DATABASE_ID
+let updated = wranglerContent.replaceAll(dbPlaceholder, dbId);
+console.log(`✓ Заменён ${dbPlaceholder} → ${dbId}`);
+
+// Подстановка ANALYTICS_DATASET (опционально — если не задан, плейсхолдер остаётся)
+if (analyticsDataset) {
+  if (updated.includes(adPlaceholder)) {
+    updated = updated.replaceAll(adPlaceholder, analyticsDataset);
+    console.log(`✓ Заменён ${adPlaceholder} → ${analyticsDataset}`);
+  } else {
+    console.log(`⚠ Плейсхолдер ${adPlaceholder} не найден, пропускаю`);
+  }
+} else {
+  console.log(`⚠ ANALYTICS_DATASET не задан в ${VARS_FILE}, плейсхолдер не заменён`);
+}
+
 writeFileSync(WRANGLER_JSONC, updated, 'utf-8');
-console.log(`✓ Заменён ${placeholder} → ${dbId} в wrangler.jsonc`);

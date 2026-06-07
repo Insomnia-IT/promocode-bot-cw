@@ -80,7 +80,7 @@
       "analytics_engine_datasets": [
         {
           "binding": "ANALYTICS",
-          "dataset": "promocode_bot_staging_metrics"
+          "dataset": "__ANALYTICS_DATASET_STAGING__"
         }
       ],
       "durable_objects": {
@@ -111,7 +111,7 @@
       "analytics_engine_datasets": [
         {
           "binding": "ANALYTICS",
-          "dataset": "promocode_bot_production_metrics"
+          "dataset": "__ANALYTICS_DATASET_PRODUCTION__"
         }
       ],
       "durable_objects": {
