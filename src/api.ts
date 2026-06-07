@@ -236,7 +236,11 @@ export class MetricsApi {
          WHERE c.used_dt IS NULL AND c.type != 'archived'
          GROUP BY c.type`
       ),
-      this.queryD1("SELECT COUNT(*) AS cnt FROM code WHERE type = 'archived'"),
+      this.queryD1(
+        `SELECT COALESCE(original_type, 'unknown') AS key, COUNT(*) AS cnt
+         FROM code WHERE type = 'archived'
+         GROUP BY key`
+      ),
     ]);
     let codesTotal = 0;
     const codesByType: Record<string, number> = {};
@@ -248,11 +252,18 @@ export class MetricsApi {
       typeSet.add(key);
     }
 
-    const archived = Math.round(
-      Number((archivedRows[0] as Record<string, number> | undefined)?.cnt ?? 0)
-    );
+    let archived = 0;
+    const archivedByType: Record<string, number> = {};
+    for (const r of archivedRows) {
+      const key = String(r.key ?? 'unknown');
+      const cnt = Number(r.cnt ?? 0);
+      archivedByType[key] = cnt;
+      archived += cnt;
+    }
 
-    const availableTypes = Array.from(typeSet).sort();
+    const availableTypes = this.config.discountTypes
+      .map((dt) => dt.id)
+      .filter((id) => typeSet.has(id));
 
     const typeLabels: Record<string, string> = {};
     for (const dt of this.config.discountTypes) {
@@ -269,6 +280,7 @@ export class MetricsApi {
       claimsByTypeAllTime,
       codesRemaining: { total: codesTotal, byType: codesByType },
       archived,
+      archived_by_type: archivedByType,
       availableTypes,
       typeLabels,
     });

@@ -10,13 +10,13 @@
 let currentPeriod = new URLSearchParams(location.search).get('period') || 'all';
 let claimsChart = null;
 let typeChart = null;
+let ridgelineChart = null;
 let typeLabels = {};
 let errorView = 'grouped';
 let errorGroupsCache = null;
 let errorFilters = {};
 let errorUserInteracting = false;
 let errorLogCollapsed = false;
-let lastUpdateTime = Date.now();
 let flatPageSize = 50;
 let currentTheme = localStorage.getItem('dashboard-theme') || 'system';
 
@@ -79,6 +79,21 @@ function periodLabel(period) {
       return 'за всё время';
     default:
       return `за период ${period}`;
+  }
+}
+
+function periodLabelShort(period) {
+  switch (period) {
+    case '24h':
+      return 'за 24ч';
+    case '7d':
+      return 'за 7 дней';
+    case '30d':
+      return 'за 30 дней';
+    case 'all':
+      return 'за всё время';
+    default:
+      return `за ${period}`;
   }
 }
 
@@ -171,9 +186,9 @@ function errorDescription(e) {
   return `${r}: ${d}`;
 }
 
-function gaugeHtml(remaining, total) {
-  const remainingPct = total > 0 ? (remaining / total) * 100 : 0;
-  return `<div class="gauge-bar" title="${remainingPct.toFixed(0)}% осталось от общего пула"><div class="gauge-remaining">${fmtNumber(remaining)} / ${fmtNumber(total)}</div><div class="gauge-track"><div class="gauge-fill" style="width:${remainingPct}%"></div></div></div>`;
+function gaugeBar(remaining, total) {
+  const pct = total > 0 ? (remaining / total) * 100 : 0;
+  return `<div class="gauge-bar" title="${pct.toFixed(0)}% осталось"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div></div>`;
 }
 
 async function fetchJson(url) {
@@ -196,45 +211,92 @@ function createCard(label, value, colorClass) {
 }
 
 function updateCards(summary, healthVal) {
-  const cardsContainer = document.getElementById('cardsContainer');
-  const typeCardsContainer = document.getElementById('typeCardsContainer');
+  const container = document.getElementById('cardsContainer');
 
+  const totalAll = (summary.totalClaimsAllTime || 0) + (summary.codesRemaining.total || 0);
+  const claimed = summary.totalClaimsAllTime || 0;
+  const remaining = summary.codesRemaining.total || 0;
+
+  let html = `<div class="card">
+    <div class="label">Всего в базе промокодов</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(claimed)}</span> <span style="color:var(--text-secondary);font-size:14px">выдано</span></span>
+      <span><span style="color:var(--text-secondary);font-size:14px">из </span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(totalAll)}</span></span>
+    </div>
+    ${gaugeBar(remaining, totalAll)}`;
+
+  if (summary.availableTypes && summary.availableTypes.length > 0) {
+    html += '<div class="mini-cards">';
+    for (const type of summary.availableTypes) {
+      const label = typeLabel(type, summary.typeLabels);
+      const claimedType = summary.claimsByTypeAllTime?.[type] || 0;
+      const remainingType = summary.codesRemaining.byType[type] || 0;
+      const typeTotal = claimedType + remainingType;
+      html += `<div class="mini-card">
+        <div class="label">${TICKET} ${typeBadge(label)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(claimedType)}</span> <span style="color:var(--text-secondary);font-size:12px">выдано</span></span>
+          <span><span style="color:var(--text-secondary);font-size:12px">из </span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(typeTotal)}</span></span>
+        </div>
+        ${gaugeBar(remainingType, typeTotal)}
+      </div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  html += `<div class="card">
+    <div class="label">Всего архивированных промокодов</div>
+    <div class="value purple">${fmtNumber(summary.archived || 0)}</div>`;
+  if (summary.archived_by_type && Object.keys(summary.archived_by_type).length > 0) {
+    html +=
+      '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
+    for (const [type, count] of Object.entries(summary.archived_by_type)) {
+      if (type === 'unknown') continue;
+      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${typeLabel(type, summary.typeLabels)}</span><span>${fmtNumber(count)}</span></div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  html += createCard('Ошибки за последние 24 часа', healthVal || '\u2014', 'red');
+
+  container.innerHTML = html;
+}
+
+function updateFilteredTotal(summary) {
+  const container = document.getElementById('filteredTotalContainer');
   const periodInLabel = currentPeriod === 'all' ? 'за всё время' : periodLabel(currentPeriod);
 
-  let totalClaimsHtml = `<div class="card"><div class="label">Выдано промокодов ${periodInLabel}</div><div class="value blue">${fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime)}</div>`;
+  let html = `<div class="card"><div class="label">Выдано промокодов ${periodInLabel}</div><div class="value blue">${fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime)}</div>`;
   if (summary.availableTypes) {
-    totalClaimsHtml +=
+    html +=
       '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
     for (const type of summary.availableTypes) {
       const label = typeLabel(type, summary.typeLabels);
       const claimed = summary.claimsByType[type] || 0;
       const claimedAll = summary.claimsByTypeAllTime?.[type] || 0;
-      totalClaimsHtml += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}: ${fmtNumber(claimed)}</span><span style="opacity:0.4">всего ${fmtNumber(claimedAll)}</span></div>`;
+      const suffix =
+        currentPeriod !== 'all'
+          ? `<span style="opacity:0.4">всего ${fmtNumber(claimedAll)}</span>`
+          : '';
+      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}: ${fmtNumber(claimed)}</span>${suffix}</div>`;
     }
-    totalClaimsHtml += '</div>';
+    html += '</div>';
   }
-  totalClaimsHtml += '</div>';
+  html += '</div>';
 
-  cardsContainer.innerHTML =
-    totalClaimsHtml +
-    createCard(
-      `Уникальных пользователей ${periodInLabel}`,
-      fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
-      'green'
-    ) +
-    createCard('Всего осталось промокодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
-    createCard('Всего архивированных промокодов', fmtNumber(summary.archived), 'purple') +
-    createCard('Ошибки за последние 24 часа', healthVal || '\u2014', 'red');
+  container.innerHTML = html;
+}
 
-  typeCardsContainer.innerHTML = '';
-  if (summary.availableTypes && summary.availableTypes.length > 0) {
-    for (const type of summary.availableTypes) {
-      const label = typeLabel(type, summary.typeLabels);
-      const remaining = summary.codesRemaining.byType[type] || 0;
-      const total = (summary.claimsByTypeAllTime?.[type] || 0) + remaining;
-      typeCardsContainer.innerHTML += `<div class="card"><div class="label">${TICKET} ${typeBadge(label)}</div>${gaugeHtml(remaining, total)}</div>`;
-    }
-  }
+function updateFilteredStats(summary) {
+  const container = document.getElementById('filteredStatsContainer');
+  const periodInLabel = currentPeriod === 'all' ? 'за всё время' : periodLabel(currentPeriod);
+  container.innerHTML = createCard(
+    `Уникальных пользователей ${periodInLabel}`,
+    fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
+    'green'
+  );
 }
 
 function renderClaimsChart(data, period) {
@@ -265,11 +327,11 @@ function renderClaimsChart(data, period) {
     return {
       label: typeLabel(type, typeLabels),
       data: points.map((p) => p[type] || 0),
-      borderColor: color.border,
+      borderColor: 'transparent',
       backgroundColor: color.bg,
-      fill: true,
+      fill: '-1',
       tension: 0.3,
-      pointRadius: 3,
+      pointRadius: 0,
     };
   });
 
@@ -282,6 +344,7 @@ function renderClaimsChart(data, period) {
     claimsChart.options.scales.x.grid.color = ct.gridColor;
     claimsChart.options.scales.y.ticks.color = ct.tickColor;
     claimsChart.options.scales.y.grid.color = ct.gridColor;
+    claimsChart.options.scales.y.stacked = 'single';
     claimsChart.options.plugins.legend.labels.color = ct.legendColor;
     claimsChart.update('none');
     return;
@@ -303,7 +366,7 @@ function renderClaimsChart(data, period) {
           grid: { color: ct.gridColor },
         },
         y: {
-          beginAtZero: true,
+          stacked: 'single',
           ticks: { color: ct.tickColor, precision: 0 },
           grid: { color: ct.gridColor },
         },
@@ -353,61 +416,177 @@ function renderTypeChart(data) {
   });
 }
 
+function renderRidgelinePlot(data) {
+  const { types, points, granularity } = data;
+  if (!types || types.length === 0) return;
+
+  const labels = points.map((p) => {
+    if (granularity === 'hour' && p.date) {
+      return new Date(`${p.date.replace(' ', 'T')}:00:00Z`).toLocaleString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+    return p.label || p.date;
+  });
+
+  let maxVal = 0;
+  for (const type of types) {
+    for (const p of points) {
+      maxVal = Math.max(maxVal, p[type] || 0);
+    }
+  }
+  if (maxVal === 0) return;
+
+  const BAND_HEIGHT = Math.max(maxVal * 0.7, 2);
+  const datasets = [];
+
+  for (let i = 0; i < types.length; i++) {
+    const type = types[i];
+    const offset = i * BAND_HEIGHT;
+    const color = CHART_COLORS[i % CHART_COLORS.length];
+    const fillColor = `${color.border}40`;
+
+    datasets.push({
+      label: null,
+      data: points.map(() => offset),
+      borderColor: 'transparent',
+      backgroundColor: 'transparent',
+      pointRadius: 0,
+      borderWidth: 0,
+      fill: false,
+      showLine: true,
+    });
+
+    const baselineIdx = datasets.length - 1;
+
+    datasets.push({
+      label: typeLabel(type, typeLabels),
+      data: points.map((p) => offset + (p[type] || 0)),
+      borderColor: color.border,
+      backgroundColor: fillColor,
+      fill: { target: baselineIdx },
+      pointRadius: 0,
+      tension: 0.3,
+      borderWidth: 1,
+    });
+  }
+
+  const ctx = document.getElementById('ridgelineChart').getContext('2d');
+  const ct = getChartTheme();
+  const lastBand = (types.length - 1) * BAND_HEIGHT;
+  const maxData = maxVal * 1.1;
+
+  if (ridgelineChart) {
+    ridgelineChart.data.labels = labels;
+    ridgelineChart.data.datasets = datasets;
+    ridgelineChart.options.scales.x.ticks.color = ct.tickColor;
+    ridgelineChart.options.scales.x.grid.color = ct.gridColor;
+    ridgelineChart.options.scales.y.ticks.color = ct.tickColor;
+    ridgelineChart.options.scales.y.grid.color = ct.gridColor;
+    ridgelineChart.options.plugins.legend.labels.color = ct.legendColor;
+    ridgelineChart.update('none');
+    return;
+  }
+
+  ridgelineChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: 0 },
+      elements: { point: { radius: 0 } },
+      plugins: {
+        legend: {
+          labels: { color: ct.legendColor, boxWidth: 12, padding: 12 },
+        },
+        tooltip: { mode: 'index', intersect: false },
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: ct.tickColor,
+            maxTicksLimit: window.innerWidth < 600 ? 5 : 10,
+          },
+          grid: { color: ct.gridColor },
+        },
+        y: {
+          min: 0,
+          max: lastBand + maxData,
+          ticks: {
+            color: ct.tickColor,
+            stepSize: BAND_HEIGHT,
+            callback(value) {
+              const idx = Math.round(value / BAND_HEIGHT);
+              if (idx >= 0 && idx < types.length) {
+                return typeLabel(types[idx], typeLabels);
+              }
+              return '';
+            },
+          },
+          grid: {
+            color: ct.gridColor,
+          },
+        },
+      },
+    },
+  });
+}
+
 function getTopTypeCount(userId, topType, byType) {
   if (!topType || !byType[topType]) return 0;
   const entry = byType[topType].find((l) => l.userId === userId);
   return entry ? entry.claims : 0;
 }
 
-function renderTopUsers(response, summary) {
-  const container = document.getElementById('leadersContainer');
-  const existingGlobal = container.querySelector('.type-box--global');
+function renderTopUsers(response, summary, containerEl) {
+  const existingGlobal = containerEl.querySelector('.type-box--global');
   if (existingGlobal) existingGlobal.remove();
 
   if (response.top.length === 0) return;
 
   const labels = summary?.typeLabels;
-  let html = `<div class="type-box type-box--global"><h4>🏆 ТОП-15 · ${periodLabel(currentPeriod)}</h4><table><thead><tr><th>#</th><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead><tbody>`;
+  const period = response.period || currentPeriod;
+  let html = `<div class="type-box type-box--global"><h4>🏆 ТОП-10 · ${periodLabelShort(period)}</h4><table><thead><tr><th>Пользователь</th><th>Выдано</th><th>Любимый тип</th></tr></thead><tbody>`;
 
   for (const u of response.top) {
-    const rankColors = { 1: '#d29922', 2: '#c9d1d9', 3: '#a371f7' };
-    const rankColor = rankColors[u.rank] || '';
     let typeText = '\u2014';
     if (u.topType) {
       const name = typeLabel(u.topType, labels);
       const count = getTopTypeCount(u.user_id, u.topType, response.by_type);
       typeText = count > 0 ? `${typeBadge(name)} (${count})` : typeBadge(name);
     }
-    html += `<tr><td${rankColor ? ` style="color:${rankColor}"` : ''}>${u.rank}</td>`;
+    html += '<tr>';
     html += `<td>@${u.username || u.user_id}</td>`;
     html += `<td>${fmtNumber(u.claims)}</td>`;
     html += `<td>${typeText}</td></tr>`;
   }
 
   html += '</tbody></table></div>';
-  container.insertAdjacentHTML('afterbegin', html);
+  containerEl.insertAdjacentHTML('afterbegin', html);
 }
 
-function renderByTypeLeaders(response, summary) {
-  const container = document.getElementById('leadersContainer');
-  const globalTop = container.querySelector('.type-box--global');
+function renderByTypeLeaders(response, summary, containerEl) {
+  const globalTop = containerEl.querySelector('.type-box--global');
 
-  const nonGlobal = container.querySelectorAll('.type-box:not(.type-box--global)');
+  const nonGlobal = containerEl.querySelectorAll('.type-box:not(.type-box--global)');
   for (const el of nonGlobal) el.remove();
 
   const types = summary?.availableTypes || [];
   if (types.length === 0) {
     if (!globalTop) {
-      container.innerHTML =
+      containerEl.innerHTML =
         '<div style="color:#6e7681;text-align:center;padding:24px;">Нет данных</div>';
     }
     return;
   }
 
+  const period = response.period || currentPeriod;
   for (const type of types) {
     const leaders = response.by_type?.[type] || [];
     const label = typeLabel(type, summary?.typeLabels);
-    let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)} · топ-10 ${periodLabel(currentPeriod)}</h4>`;
+    let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)} · топ-10 ${periodLabelShort(period)}</h4>`;
     if (leaders.length === 0) {
       html += '<div class="leader" style="color:var(--empty-color)">Нет данных</div>';
     } else {
@@ -416,7 +595,7 @@ function renderByTypeLeaders(response, summary) {
       }
     }
     html += '</div>';
-    container.insertAdjacentHTML('beforeend', html);
+    containerEl.insertAdjacentHTML('beforeend', html);
   }
 }
 
@@ -672,7 +851,8 @@ async function loadAll() {
   try {
     const summary = await safeFetch(`${API_BASE}/summary?period=${currentPeriod}`);
     const timeseries = await safeFetch(`${API_BASE}/timeseries?period=${currentPeriod}`);
-    const users = await safeFetch(`${API_BASE}/users?limit=15&period=${currentPeriod}`);
+    const users = await safeFetch(`${API_BASE}/users?limit=10&period=${currentPeriod}`);
+    const usersAllTime = await safeFetch(`${API_BASE}/users?limit=10&period=all`);
     const health = await safeFetch(`${API_BASE}/health`);
     const errorsResp = await safeFetch(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`);
 
@@ -684,10 +864,34 @@ async function loadAll() {
 
     typeLabels = summary?.typeLabels || {};
 
-    if (summary) {
-      const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
-      updateCards(summary, healthVal);
+    const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
+
+    // Section 1: unfiltered (all-time)
+    if (summary) updateCards(summary, healthVal);
+    if (usersAllTime && summary) {
+      renderTopUsers(usersAllTime, summary, document.getElementById('leadersContainer'));
+      renderByTypeLeaders(usersAllTime, summary, document.getElementById('leadersContainer'));
     }
+
+    // Section 2: filtered
+    if (summary) updateFilteredTotal(summary);
+
+    if (timeseries) {
+      renderClaimsChart(timeseries, currentPeriod);
+      renderTypeChart(timeseries);
+      renderRidgelinePlot(timeseries);
+    }
+
+    if (summary) updateFilteredStats(summary);
+
+    if (users && summary) {
+      renderTopUsers(users, summary, document.getElementById('filteredLeadersContainer'));
+      renderByTypeLeaders(users, summary, document.getElementById('filteredLeadersContainer'));
+    }
+
+    const filteredHeading = document.getElementById('filteredLeadersHeading');
+    if (filteredHeading)
+      filteredHeading.textContent = `🏆 Топ пользователей · ${periodLabelShort(currentPeriod)}`;
 
     errorGroupsCache = errorsResp;
     if (!errorUserInteracting) {
@@ -706,28 +910,13 @@ async function loadAll() {
       }
     }
 
-    if (timeseries) {
-      renderClaimsChart(timeseries, currentPeriod);
-      renderTypeChart(timeseries);
-    }
-
-    if (users && summary) {
-      renderTopUsers(users, summary);
-      renderByTypeLeaders(users, summary);
-    }
-
     const subEl = document.getElementById('pageSubtitle');
     if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
 
     const fresh = document.getElementById('dataFreshness');
     if (fresh) {
-      const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
-      const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
-      if (diff < 60) fresh.textContent = 'только что';
-      else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
+      fresh.textContent = new Date().toLocaleString('ru-RU');
     }
-
-    lastUpdateTime = Date.now();
 
     document.title = 'Бессонница: метрики промокодов';
   } finally {
@@ -768,16 +957,20 @@ for (const btn of document.querySelectorAll('.theme-btn')) {
       typeChart.destroy();
       typeChart = null;
     }
+    if (ridgelineChart) {
+      ridgelineChart.destroy();
+      ridgelineChart = null;
+    }
     loadAll();
   });
 }
 
 applyTheme(currentTheme);
 
-for (const btn of document.querySelectorAll('.controls button[data-period]')) {
+for (const btn of document.querySelectorAll('#periodControls button[data-period]')) {
   if (btn.dataset.period === currentPeriod) btn.classList.add('active');
   btn.addEventListener('click', () => {
-    for (const b of document.querySelectorAll('.controls button[data-period]')) {
+    for (const b of document.querySelectorAll('#periodControls button[data-period]')) {
       b.classList.remove('active');
     }
     btn.classList.add('active');
@@ -794,10 +987,7 @@ loadAll();
 setInterval(() => {
   const fresh = document.getElementById('dataFreshness');
   if (!fresh) return;
-  const diff = Math.round((Date.now() - lastUpdateTime) / 1000);
-  const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
-  if (diff < 60) fresh.textContent = 'только что';
-  else fresh.textContent = rtf.format(-Math.round(diff / 60), 'minute');
+  fresh.textContent = new Date().toLocaleString('ru-RU');
 }, 10_000);
 
 async function scheduleNext() {

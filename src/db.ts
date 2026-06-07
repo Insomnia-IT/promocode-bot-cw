@@ -33,6 +33,11 @@ export class Database {
     for (const sql of SCHEMA_STATEMENTS) {
       await this.db.exec(sql);
     }
+    try {
+      await this.db.exec('ALTER TABLE code ADD COLUMN original_type TEXT');
+    } catch {
+      // already exists — ignore
+    }
   }
 
   /**
@@ -150,7 +155,7 @@ export class Database {
     for (const typeId of typeIds) {
       const result = await this.db
         .prepare(
-          `UPDATE code SET type = 'archived'
+          `UPDATE code SET type = 'archived', original_type = type
            WHERE used_dt IS NULL AND type = ?1`
         )
         .bind(typeId)
@@ -305,7 +310,7 @@ export class Database {
       all.push(
         this.db
           .prepare(
-            `UPDATE code SET type = 'archived'
+            `UPDATE code SET type = 'archived', original_type = type
              WHERE used_dt IS NULL AND type = ?1
              AND code NOT IN (SELECT code FROM pending_code)`
           )
