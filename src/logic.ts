@@ -334,7 +334,9 @@ const INF = '\u221e';
 export async function buildConfigText(
   config: AppConfig,
   agreemod?: AgreemodClient,
-  metrics?: MetricsService
+  metrics?: MetricsService,
+  userId?: number,
+  username?: string
 ): Promise<string> {
   const lines: string[] = [];
 
@@ -357,6 +359,8 @@ export async function buildConfigText(
           const health: AgreemodHealth = await agreemod.checkConnection();
           if (!health.ok) {
             metrics?.track(MetricEvent.SYSTEM_ERROR, {
+              userId,
+              username,
               detail: `agreemod_check: ${health.status}`,
               result: 'error',
             });
@@ -367,6 +371,8 @@ export async function buildConfigText(
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           metrics?.track(MetricEvent.SYSTEM_ERROR, {
+            userId,
+            username,
             detail: `agreemod_check: ${msg}`,
             result: 'error',
           });

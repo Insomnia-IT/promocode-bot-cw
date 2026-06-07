@@ -258,7 +258,9 @@ export function registerHandlers(
       return;
     }
 
-    await ctx.reply(await buildConfigText(config, agreemod, metrics));
+    await ctx.reply(
+      await buildConfigText(config, agreemod, metrics, person.userId, person.username)
+    );
   });
 
   // --- /archive — только админы ---
