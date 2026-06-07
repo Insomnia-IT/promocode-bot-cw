@@ -5,12 +5,12 @@
  * не добавляют latency к ответу пользователя.
  *
  * Схема dataset promocode_bot_metrics:
- *   index1: username  — Telegram username (ключ семплирования per-user); если не задан — user_id
+ *   index1: user_id (str) — ключ семплирования per-user
  *   blob1:  event_type  — категория события
  *   blob2:  role        — роль пользователя
  *   blob3:  detail      — специфика события (discount_type / auth_source / command / file_type)
  *   blob4:  result      — исход (success / fail / denied / not_found / error / limit_exceeded / no_codes)
- *   blob5:  user_id     — Telegram user_id
+ *   blob5:  username    — Telegram username (для отображения в дашборде)
  *   double1: count      — всегда 1
  *   double2: value      — дополнительное числовое значение (loaded_count, skipped_count, processing_ms)
  */
@@ -59,12 +59,12 @@ export interface MetricData {
  *   system_error  — необработанная ошибка grammY (blob4: result)
  *
  * Схема data point:
- *   index1: username    — Telegram username (ключ семплирования per-user); если не задан — user_id
+ *   index1: user_id (str) — ключ семплирования per-user
  *   blob1:  event_type    — категория события
  *   blob2:  role          — роль пользователя
  *   blob3:  detail        — специфика события (discount_type / auth_source / command / file_type / step)
  *   blob4:  result        — исход (success / fail / denied / not_found / error / limit_exceeded / no_codes)
- *   blob5:  user_id       — Telegram user_id
+ *   blob5:  username      — Telegram username (для дашборда)
  *   double1: count        — всегда 1
  *   double2: value        — дополнительное числовое значение (loaded_count, processing_ms)
  */
@@ -81,8 +81,8 @@ export class MetricsService {
     if (!this.enabled) return;
 
     this.binding.writeDataPoint({
-      indexes: [data.username || String(data.userId ?? 0)],
-      blobs: [event, data.role ?? '', data.detail ?? '', data.result ?? '', String(data.userId ?? 0)],
+      indexes: [String(data.userId ?? 0)],
+      blobs: [event, data.role ?? '', data.detail ?? '', data.result ?? '', data.username ?? ''],
       doubles: [1, data.value ?? 0],
     });
   }

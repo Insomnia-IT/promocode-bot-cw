@@ -25,7 +25,7 @@ describe('MetricsService', () => {
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
       indexes: ['123'],
-      blobs: ['claim', 'volunteer', 'percentage', 'success', '123'],
+      blobs: ['claim', 'volunteer', 'percentage', 'success', ''],
       doubles: [1, 0],
     });
   });
@@ -52,8 +52,8 @@ describe('MetricsService', () => {
     svc.claim(456, 'org', 'first_wave_price', 'success', 'testuser');
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['testuser'],
-      blobs: ['claim', 'org', 'first_wave_price', 'success', '456'],
+      indexes: ['456'],
+      blobs: ['claim', 'org', 'first_wave_price', 'success', 'testuser'],
       doubles: [1, 0],
     });
   });
@@ -66,7 +66,7 @@ describe('MetricsService', () => {
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
       indexes: ['789'],
-      blobs: ['auth', 'hr', 'agreemod', 'success', '789'],
+      blobs: ['auth', 'hr', 'agreemod', 'success', ''],
       doubles: [1, 0],
     });
   });
@@ -79,7 +79,7 @@ describe('MetricsService', () => {
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
       indexes: ['111'],
-      blobs: ['file_upload', 'admin', 'csv', 'success', '111'],
+      blobs: ['file_upload', 'admin', 'csv', 'success', ''],
       doubles: [1, 42],
     });
   });
@@ -92,7 +92,7 @@ describe('MetricsService', () => {
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
       indexes: ['222'],
-      blobs: ['command', 'volunteer', '/claim', '', '222'],
+      blobs: ['command', 'volunteer', '/claim', '', ''],
       doubles: [1, 0],
     });
   });
@@ -105,7 +105,7 @@ describe('MetricsService', () => {
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
       indexes: ['333'],
-      blobs: ['spam', '', '', '', '333'],
+      blobs: ['spam', '', '', '', ''],
       doubles: [1, 0],
     });
   });

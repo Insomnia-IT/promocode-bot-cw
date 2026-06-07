@@ -419,7 +419,7 @@ export class MetricsApi {
           AND timestamp >= ${lower}
       `),
         this.queryAnalytics(`
-        SELECT blob5 AS user_id, SUM(_sample_interval * double1) AS cnt
+        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
@@ -428,7 +428,7 @@ export class MetricsApi {
         ORDER BY cnt DESC
       `),
         this.queryAnalytics(`
-        SELECT blob5 AS user_id, blob3 AS type,
+        SELECT index1 AS user_id, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
@@ -437,7 +437,7 @@ export class MetricsApi {
         GROUP BY user_id, type
       `),
         this.queryAnalytics(`
-        SELECT blob5 AS user_id, SUM(_sample_interval * double1) AS cnt
+        SELECT index1 AS user_id, SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
@@ -445,7 +445,7 @@ export class MetricsApi {
         ORDER BY cnt DESC
       `),
         this.queryAnalytics(`
-        SELECT blob5 AS user_id, blob3 AS type,
+        SELECT index1 AS user_id, blob3 AS type,
           SUM(_sample_interval * double1) AS cnt
         FROM ${this.config.analyticsDataset}
         WHERE blob1 = 'claim'
@@ -629,8 +629,8 @@ export class MetricsApi {
         blob2 AS role,
         blob3 AS detail,
         blob4 AS result,
-        index1 AS username,
-        blob5 AS user_id,
+        blob5 AS username,
+        index1 AS user_id,
         _sample_interval
       FROM ${this.config.analyticsDataset}
       WHERE ${this.errorsWhereClause(period)}${extra}
