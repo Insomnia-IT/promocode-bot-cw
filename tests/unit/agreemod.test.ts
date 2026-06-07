@@ -176,6 +176,13 @@ describe('AgreemodClient', () => {
       expect(result.status).toContain('HTTP 500');
     });
 
+    it('возвращает 504 Gateway Timeout при HTTP 504', async () => {
+      mockFetch.mockResolvedValue({ status: 504 });
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(false);
+      expect(result.status).toBe('Недоступен: 504 Gateway Timeout (таймаут nginx)');
+    });
+
     it('возвращает ошибку сети при reject', async () => {
       mockFetch.mockRejectedValue(new Error('Network timeout'));
       const result = await client.checkConnection();
@@ -189,6 +196,14 @@ describe('AgreemodClient', () => {
       const call = mockFetch.mock.calls[0];
       expect(call[0]).toContain('_healthcheck_');
       expect(call[1]?.headers?.Authorization).toContain('Basic');
+    });
+
+    it('возвращает таймаут при превышении 5 с', async () => {
+      const timeoutError = new DOMException('The operation timed out', 'TimeoutError');
+      mockFetch.mockRejectedValue(timeoutError);
+      const result = await client.checkConnection();
+      expect(result.ok).toBe(false);
+      expect(result.status).toBe('Таймаут: сервер не ответил за 5 с');
     });
   });
 

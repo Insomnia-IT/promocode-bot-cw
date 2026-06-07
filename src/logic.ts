@@ -1,7 +1,7 @@
 import type { AgreemodClient, AgreemodHealth } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
-import type { MetricsService } from './metrics';
+import { MetricEvent, type MetricsService } from './metrics';
 import { TEXTS } from './texts';
 import type { AgreemodContact, PendingRow, Person, Role, TopClaimer } from './types';
 
@@ -324,14 +324,17 @@ const INF = '\u221e';
  *
  * В режиме Agreemod показывает статус соединения и URL.
  * В режиме hardcoded показывает количество аккаунтов в каждом списке.
+ * При ошибке соединения с Agreemod логирует событие в метрики.
  *
  * @param config — конфигурация приложения
  * @param agreemod — опциональный клиент Agreemod API для проверки соединения
+ * @param metrics — опциональный сервис метрик для логирования ошибок
  * @returns отформатированный текст
  */
 export async function buildConfigText(
   config: AppConfig,
-  agreemod?: AgreemodClient
+  agreemod?: AgreemodClient,
+  metrics?: MetricsService
 ): Promise<string> {
   const lines: string[] = [];
 
@@ -350,8 +353,25 @@ export async function buildConfigText(
     if (config.agreemodUrl) {
       let status = '—';
       if (agreemod) {
-        const health: AgreemodHealth = await agreemod.checkConnection();
-        status = health.ok ? `✅ ${health.status}` : `❌ ${health.status}`;
+        try {
+          const health: AgreemodHealth = await agreemod.checkConnection();
+          if (!health.ok) {
+            metrics?.track(MetricEvent.SYSTEM_ERROR, {
+              detail: `agreemod_check: ${health.status}`,
+              result: 'error',
+            });
+            status = `❌ ${health.status}`;
+          } else {
+            status = `✅ ${health.status}`;
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          metrics?.track(MetricEvent.SYSTEM_ERROR, {
+            detail: `agreemod_check: ${msg}`,
+            result: 'error',
+          });
+          status = `❌ ${msg}`;
+        }
       }
       lines.push(`Agreemod: ${status}`);
     } else {

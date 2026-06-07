@@ -16,7 +16,9 @@ import type { AgreemodContact, ParticipationShort } from './types';
 /** Результат проверки соединения с Agreemod API. */
 export interface AgreemodHealth {
   ok: boolean;
-  /** Человекочитаемый статус: 'Доступен', 'Ошибка авторизации', 'Недоступен: ...' */
+  /** Человекочитаемый статус: 'Доступен', 'Ошибка авторизации',
+   * 'Недоступен: HTTP ...', 'Недоступен: 504 Gateway Timeout ...',
+   * 'Таймаут: сервер не ответил за 5 с' */
   status: string;
 }
 
@@ -132,6 +134,7 @@ export class AgreemodClient {
     try {
       const response = await fetch(url.toString(), {
         headers: { Authorization: `Basic ${auth}` },
+        signal: AbortSignal.timeout(5000),
       });
 
       if (response.status === 200) {
@@ -140,9 +143,15 @@ export class AgreemodClient {
       if (response.status === 401) {
         return { ok: false, status: 'Ошибка авторизации' };
       }
+      if (response.status === 504) {
+        return { ok: false, status: 'Недоступен: 504 Gateway Timeout (таймаут nginx)' };
+      }
 
       return { ok: false, status: `Недоступен: HTTP ${response.status}` };
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'TimeoutError') {
+        return { ok: false, status: 'Таймаут: сервер не ответил за 5 с' };
+      }
       return {
         ok: false,
         status: `Недоступен: ${e instanceof Error ? e.message : String(e)}`,
