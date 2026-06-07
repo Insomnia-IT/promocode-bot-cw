@@ -75,7 +75,7 @@ app.config.ts         # Публичная конфигурация (лимит�
 
 dashboard/
 ├── index.html        # Chart.js SPA с тёмной темой
-├── app.js            # Логика дашборда: графики, топ-15, period switcher
+├── app.js            # Логика дашборда: графики, топ-5, period switcher
 └── _worker.js        # Pages Functions прокси
 
 scripts/

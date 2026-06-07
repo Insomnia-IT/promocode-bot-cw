@@ -154,9 +154,17 @@ export class MetricsApi {
   private async summary(period: string): Promise<Response> {
     const interval = this.intervalClause(period);
 
-    const [claimsResult, usersResult, typeResult, claimsAllResult, usersAllResult, typeAllResult] =
-      await Promise.all([
-        this.queryAnalytics(`
+    const [
+      claimsResult,
+      usersResult,
+      typeResult,
+      roleResult,
+      claimsAllResult,
+      usersAllResult,
+      typeAllResult,
+      roleAllResult,
+    ] = await Promise.all([
+      this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
           SUM(_sample_interval * double1) AS total_claims
@@ -165,13 +173,13 @@ export class MetricsApi {
           AND blob4 = 'success'
           AND timestamp >= NOW() - ${interval}
       `),
-        this.queryAnalytics(`
+      this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND timestamp >= NOW() - ${interval}
       `),
-        this.queryAnalytics(`
+      this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
@@ -179,8 +187,16 @@ export class MetricsApi {
           AND timestamp >= NOW() - ${interval}
         GROUP BY type
       `),
-        // All-time (без фильтра по времени — за весь срок)
-        this.queryAnalytics(`
+      this.queryAnalytics(`
+        SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+          AND timestamp >= NOW() - ${interval}
+        GROUP BY blob2
+      `),
+      // All-time (без фильтра по времени — за весь срок)
+      this.queryAnalytics(`
         SELECT
           SUM(_sample_interval) AS total,
           SUM(_sample_interval * double1) AS total_claims
@@ -188,19 +204,26 @@ export class MetricsApi {
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
       `),
-        this.queryAnalytics(`
+      this.queryAnalytics(`
         SELECT COUNT(DISTINCT index1) AS unique_users
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
       `),
-        this.queryAnalytics(`
+      this.queryAnalytics(`
         SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
         FROM promocode_bot_metrics
         WHERE blob1 = 'claim'
           AND blob4 = 'success'
         GROUP BY type
       `),
-      ]);
+      this.queryAnalytics(`
+        SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
+        FROM promocode_bot_metrics
+        WHERE blob1 = 'claim'
+          AND blob4 = 'success'
+        GROUP BY blob2
+      `),
+    ]);
 
     const total = (claimsResult[0] as Record<string, number> | undefined)?.total_claims ?? 0;
     const uniqueUsers = (usersResult[0] as Record<string, number> | undefined)?.unique_users ?? 0;
@@ -226,6 +249,15 @@ export class MetricsApi {
       const cnt = Math.round(Number(r.cnt ?? 0));
       claimsByTypeAllTime[t] = cnt;
       typeSet.add(t);
+    }
+
+    const uniqueUsersByRole: Record<string, number> = {};
+    for (const r of roleResult as Record<string, unknown>[]) {
+      uniqueUsersByRole[String(r.role ?? '')] = Math.round(Number(r.cnt ?? 0));
+    }
+    const uniqueUsersByRoleAllTime: Record<string, number> = {};
+    for (const r of roleAllResult as Record<string, unknown>[]) {
+      uniqueUsersByRoleAllTime[String(r.role ?? '')] = Math.round(Number(r.cnt ?? 0));
     }
 
     // Коды remaining из D1 — без JOIN code_type
@@ -282,6 +314,8 @@ export class MetricsApi {
       totalClaimsAllTime: totalAllTime,
       uniqueUsersAllTime,
       claimsByTypeAllTime,
+      uniqueUsersByRole,
+      uniqueUsersByRoleAllTime,
       codesRemaining: { total: codesTotal, byType: codesByType },
       archived,
       archived_by_type: archivedByType,
@@ -315,7 +349,7 @@ export class MetricsApi {
       const type = String(row.discount_type ?? '');
       if (type) allTypes.add(type);
     }
-    const types = Array.from(allTypes).sort();
+    const types = this.config.discountTypes.map((dt) => dt.id).filter((id) => allTypes.has(id));
 
     // Группируем по временным слотам (час / день)
     const bySlot = new Map<string, Record<string, number>>();

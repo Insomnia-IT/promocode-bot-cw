@@ -10,7 +10,6 @@
 let currentPeriod = new URLSearchParams(location.search).get('period') || 'all';
 let claimsChart = null;
 let typeChart = null;
-let ridgelineChart = null;
 let proportionChart = null;
 let typeLabels = {};
 let errorView = 'grouped';
@@ -207,10 +206,6 @@ async function safeFetch(url) {
   }
 }
 
-function createCard(label, value, colorClass) {
-  return `<div class="card"><div class="label">${label}</div><div class="value ${colorClass}">${value}</div></div>`;
-}
-
 function updateCards(summary) {
   const container = document.getElementById('cardsContainer');
 
@@ -218,11 +213,11 @@ function updateCards(summary) {
   const claimed = summary.totalClaimsAllTime || 0;
   const remaining = summary.codesRemaining.total || 0;
 
-  let html = `<div class="card">
+  let html = `<div class="card" style="aspect-ratio:3/2">
     <div class="label">Всего в базе промокодов</div>
     <div style="display:flex;justify-content:space-between;align-items:baseline">
-      <span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(claimed)}</span> <span style="color:var(--text-secondary);font-size:14px">выдано</span></span>
-      <span><span style="color:var(--text-secondary);font-size:14px">из </span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(totalAll)}</span></span>
+      <span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(remaining)}</span> <span style="color:var(--text-secondary);font-size:14px">осталось</span></span>
+      <span><span style="color:var(--text-secondary);font-size:14px">выдано </span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(claimed)}</span><span style="color:var(--text-secondary);font-size:14px"> из </span><span style="color:var(--text-heading);font-weight:700;font-size:28px">${fmtNumber(totalAll)}</span></span>
     </div>
     ${gaugeBar(remaining, totalAll, 8)}`;
 
@@ -236,8 +231,8 @@ function updateCards(summary) {
       html += `<div class="mini-card">
         <div class="label">${TICKET} ${typeBadge(label)}</div>
         <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(claimedType)}</span> <span style="color:var(--text-secondary);font-size:12px">выдано</span></span>
-          <span><span style="color:var(--text-secondary);font-size:12px">из </span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(typeTotal)}</span></span>
+          <span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(remainingType)}</span> <span style="color:var(--text-secondary);font-size:12px">осталось</span></span>
+          <span><span style="color:var(--text-secondary);font-size:12px">выдано </span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(claimedType)}</span><span style="color:var(--text-secondary);font-size:12px"> из </span><span style="color:var(--text-heading);font-weight:700;font-size:20px">${fmtNumber(typeTotal)}</span></span>
         </div>
         ${gaugeBar(remainingType, typeTotal)}
       </div>`;
@@ -246,14 +241,14 @@ function updateCards(summary) {
   }
   html += '</div>';
 
-  html += `<div class="card" style="grid-column:1/-1">
-    <div class="label">Пропорции выданных промокодов</div>
-    <div style="height:120px"><canvas id="proportionChart"></canvas></div>
+  html += `<div class="card">
+    <div class="label">📊 По типам скидок</div>
+    <div style="flex:1;min-height:100px"><canvas id="proportionChart"></canvas></div>
   </div>`;
 
   html += `<div class="card">
     <div class="label">Всего архивированных промокодов</div>
-    <div class="value purple">${fmtNumber(summary.archived || 0)}</div>`;
+    <div style="display:flex;justify-content:flex-end"><div class="value purple">${fmtNumber(summary.archived || 0)}</div></div>`;
   if (summary.fixedTypes && summary.fixedTypes.length > 0) {
     html +=
       '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
@@ -275,19 +270,22 @@ function updateFilteredTotal(summary) {
 
   let html = `<div class="card"><div class="label">Выдано промокодов ${periodInLabel}</div><div class="value blue">${fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime)}</div>`;
   if (summary.availableTypes) {
-    html +=
-      '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
+    const cells = [];
     for (const type of summary.availableTypes) {
       const label = typeLabel(type, summary.typeLabels);
       const claimed = summary.claimsByType[type] || 0;
       const claimedAll = summary.claimsByTypeAllTime?.[type] || 0;
-      const suffix =
-        currentPeriod !== 'all'
-          ? `<span style="opacity:0.4">всего ${fmtNumber(claimedAll)}</span>`
-          : '';
-      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}:</span><span>${fmtNumber(claimed)} ${suffix}</span></div>`;
+      cells.push(`<span style="text-align:right;white-space:nowrap">${label}:</span>`);
+      cells.push(`<span>${fmtNumber(claimed)}</span>`);
+      if (currentPeriod !== 'all') {
+        cells.push(
+          `<span style="text-align:right;white-space:nowrap;opacity:0.4">всего ${fmtNumber(claimedAll)}</span>`
+        );
+      } else {
+        cells.push('<span></span>');
+      }
     }
-    html += '</div>';
+    html += `<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px"><div style="display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px">${cells.join('')}</div></div>`;
   }
   html += '</div>';
 
@@ -297,11 +295,30 @@ function updateFilteredTotal(summary) {
 function updateFilteredStats(summary) {
   const container = document.getElementById('filteredStatsContainer');
   const periodInLabel = currentPeriod === 'all' ? 'за всё время' : periodLabel(currentPeriod);
-  container.innerHTML = createCard(
-    `Уникальных пользователей ${periodInLabel}`,
-    fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
-    'green'
-  );
+  const roleLabels = { org: 'организаторы', hr: 'HR', volunteer: 'волонтёры' };
+  const roleOrder = ['org', 'hr', 'volunteer'];
+
+  let html = `<div class="card"><div class="label">Уникальных пользователей ${periodInLabel}</div><div class="value green">${fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime)}</div>`;
+  if (summary.uniqueUsersByRole) {
+    const cells = [];
+    for (const role of roleOrder) {
+      const count = summary.uniqueUsersByRole?.[role] || 0;
+      const countAll = summary.uniqueUsersByRoleAllTime?.[role] || 0;
+      const label = roleLabels[role] || role;
+      cells.push(`<span style="text-align:right;white-space:nowrap">${label}:</span>`);
+      cells.push(`<span>${fmtNumber(count)}</span>`);
+      if (currentPeriod !== 'all') {
+        cells.push(
+          `<span style="text-align:right;white-space:nowrap;opacity:0.4">всего ${fmtNumber(countAll)}</span>`
+        );
+      } else {
+        cells.push('<span></span>');
+      }
+    }
+    html += `<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px"><div style="display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px">${cells.join('')}</div></div>`;
+  }
+  html += '</div>';
+  container.innerHTML = html;
 }
 
 function renderClaimsChart(data, period) {
@@ -332,9 +349,9 @@ function renderClaimsChart(data, period) {
     return {
       label: typeLabel(type, typeLabels),
       data: points.map((p) => p[type] || 0),
-      borderColor: 'transparent',
+      borderColor: color.border,
       backgroundColor: color.bg,
-      fill: '-1',
+      fill: true,
       tension: 0.3,
       pointRadius: 0,
     };
@@ -349,7 +366,6 @@ function renderClaimsChart(data, period) {
     claimsChart.options.scales.x.grid.color = ct.gridColor;
     claimsChart.options.scales.y.ticks.color = ct.tickColor;
     claimsChart.options.scales.y.grid.color = ct.gridColor;
-    claimsChart.options.scales.y.stacked = 'single';
     claimsChart.options.plugins.legend.position = 'right';
     claimsChart.options.plugins.legend.labels.color = ct.legendColor;
     claimsChart.update('none');
@@ -375,7 +391,7 @@ function renderClaimsChart(data, period) {
           grid: { color: ct.gridColor },
         },
         y: {
-          stacked: 'single',
+          beginAtZero: true,
           ticks: { color: ct.tickColor, precision: 0 },
           grid: { color: ct.gridColor },
         },
@@ -429,126 +445,6 @@ function renderTypeChart(data) {
   });
 }
 
-function renderRidgelinePlot(data) {
-  const { types, points, granularity } = data;
-  if (!types || types.length === 0) return;
-
-  const labels = points.map((p) => {
-    if (granularity === 'hour' && p.date) {
-      return new Date(`${p.date.replace(' ', 'T')}:00:00Z`).toLocaleString('ru-RU', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    }
-    return p.label || p.date;
-  });
-
-  let maxVal = 0;
-  for (const type of types) {
-    for (const p of points) {
-      maxVal = Math.max(maxVal, p[type] || 0);
-    }
-  }
-  if (maxVal === 0) return;
-
-  const BAND_HEIGHT = Math.max(maxVal * 0.7, 2);
-  const datasets = [];
-
-  for (let i = 0; i < types.length; i++) {
-    const type = types[i];
-    const offset = i * BAND_HEIGHT;
-    const color = CHART_COLORS[i % CHART_COLORS.length];
-    const fillColor = `${color.border}40`;
-
-    datasets.push({
-      label: null,
-      data: points.map(() => offset),
-      borderColor: 'transparent',
-      backgroundColor: 'transparent',
-      pointRadius: 0,
-      borderWidth: 0,
-      fill: false,
-      showLine: true,
-    });
-
-    const baselineIdx = datasets.length - 1;
-
-    datasets.push({
-      label: typeLabel(type, typeLabels),
-      data: points.map((p) => offset + (p[type] || 0)),
-      borderColor: color.border,
-      backgroundColor: fillColor,
-      fill: { target: baselineIdx },
-      pointRadius: 0,
-      tension: 0.3,
-      borderWidth: 1,
-    });
-  }
-
-  const ctx = document.getElementById('ridgelineChart').getContext('2d');
-  const ct = getChartTheme();
-  const lastBand = (types.length - 1) * BAND_HEIGHT;
-  const maxData = maxVal * 1.1;
-
-  if (ridgelineChart) {
-    ridgelineChart.data.labels = labels;
-    ridgelineChart.data.datasets = datasets;
-    ridgelineChart.options.scales.x.ticks.color = ct.tickColor;
-    ridgelineChart.options.scales.x.grid.color = ct.gridColor;
-    ridgelineChart.options.scales.y.ticks.color = ct.tickColor;
-    ridgelineChart.options.scales.y.grid.color = ct.gridColor;
-    ridgelineChart.options.plugins.legend.position = 'right';
-    ridgelineChart.options.plugins.legend.labels.color = ct.legendColor;
-    ridgelineChart.update('none');
-    return;
-  }
-
-  ridgelineChart = new Chart(ctx, {
-    type: 'line',
-    data: { labels, datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      layout: { padding: 0 },
-      elements: { point: { radius: 0 } },
-      plugins: {
-        legend: {
-          position: 'right',
-          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
-        },
-        tooltip: { mode: 'index', intersect: false },
-      },
-      scales: {
-        x: {
-          ticks: {
-            color: ct.tickColor,
-            maxTicksLimit: window.innerWidth < 600 ? 5 : 10,
-          },
-          grid: { color: ct.gridColor },
-        },
-        y: {
-          min: 0,
-          max: lastBand + maxData,
-          ticks: {
-            color: ct.tickColor,
-            stepSize: BAND_HEIGHT,
-            callback(value) {
-              const idx = Math.round(value / BAND_HEIGHT);
-              if (idx >= 0 && idx < types.length) {
-                return typeLabel(types[idx], typeLabels);
-              }
-              return '';
-            },
-          },
-          grid: {
-            color: ct.gridColor,
-          },
-        },
-      },
-    },
-  });
-}
-
 function getTopTypeCount(userId, topType, byType) {
   if (!topType || !byType[topType]) return 0;
   const entry = byType[topType].find((l) => l.userId === userId);
@@ -571,7 +467,7 @@ function renderProportionChart(summary) {
     proportionChart.data.datasets[0].backgroundColor = types.map(
       (_, i) => CHART_COLORS[i % CHART_COLORS.length].border
     );
-    proportionChart.options.plugins.legend.position = 'right';
+    proportionChart.options.plugins.legend.position = 'bottom';
     proportionChart.options.plugins.legend.labels.color = ct.legendColor;
     proportionChart.update('none');
     return;
@@ -595,7 +491,7 @@ function renderProportionChart(summary) {
       cutout: '40%',
       plugins: {
         legend: {
-          position: 'right',
+          position: 'bottom',
           labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
         },
       },
@@ -932,7 +828,10 @@ async function loadAll() {
       const n = health ? health.systemErrors : null;
       badge.innerHTML =
         n != null
-          ? `<a href="#error-log" style="color:inherit;text-decoration:none">\uD83D\uDD34 \u041E\u0448\u0438\u0431\u043A\u0438 \u0437\u0430 24\u0447: ${fmtNumber(n)}</a>`
+          ? `<a href="#error-log" style="color:inherit;text-decoration:none;display:block">
+       <div class="badge-label">\u041E\u0448\u0438\u0431\u043A\u0438 \u0437\u0430 24\u0447</div>
+       <div class="badge-value">${fmtNumber(n)}</div>
+     </a>`
           : '';
       badge.classList.toggle('has-errors', n != null && n > 0);
     }
@@ -953,7 +852,6 @@ async function loadAll() {
     if (timeseries) {
       renderClaimsChart(timeseries, currentPeriod);
       renderTypeChart(timeseries);
-      renderRidgelinePlot(timeseries);
     }
 
     if (summary) updateFilteredStats(summary);
@@ -1030,10 +928,6 @@ for (const btn of document.querySelectorAll('.theme-btn')) {
     if (typeChart) {
       typeChart.destroy();
       typeChart = null;
-    }
-    if (ridgelineChart) {
-      ridgelineChart.destroy();
-      ridgelineChart = null;
     }
     if (proportionChart) {
       proportionChart.destroy();
