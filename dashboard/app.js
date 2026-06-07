@@ -323,7 +323,10 @@ function updateFilteredStats(summary) {
 
 function renderClaimsChart(data, period) {
   const { types, points, granularity } = data;
-  if (!types || types.length === 0) return;
+  if (!types || types.length === 0) {
+    if (claimsChart) { claimsChart.destroy(); claimsChart = null; }
+    return;
+  }
 
   const isHourly = granularity === 'hour' || period === '24h';
   const labels = points.map((p) => {
@@ -402,7 +405,10 @@ function renderClaimsChart(data, period) {
 
 function renderTypeChart(data) {
   const { types, points } = data;
-  if (!types || types.length === 0) return;
+  if (!types || types.length === 0) {
+    if (typeChart) { typeChart.destroy(); typeChart = null; }
+    return;
+  }
 
   const totals = types.map((type) => points.reduce((s, p) => s + (p[type] || 0), 0));
 
@@ -458,7 +464,10 @@ function renderProportionChart(summary) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const totals = types.map((t) => summary.claimsByTypeAllTime?.[t] || 0);
-  if (totals.every((v) => v === 0)) return;
+  if (totals.every((v) => v === 0)) {
+    if (proportionChart) { proportionChart.destroy(); proportionChart = null; }
+    return;
+  }
   const labels = types.map((t) => typeLabel(t, summary.typeLabels));
   const ct = getChartTheme();
   if (proportionChart) {
