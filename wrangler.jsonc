@@ -74,7 +74,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-staging",
-          "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+          "database_id": "__D1_DATABASE_ID_STAGING__"
         }
       ],
       "analytics_engine_datasets": [
