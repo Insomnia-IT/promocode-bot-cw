@@ -462,6 +462,10 @@ export class MetricsApi {
       if (uid) usernames.set(uid, un || String(uid));
     }
 
+    /**
+     * TODO: Temporary — remove after broken-period AE records (index1 ↔ blob5 swap, 2026-06-07) are gone.
+     * After cleanup, revert to `SELECT index1 AS user_id` and drop this helper.
+     */
     function uid(f1: unknown, f2: unknown): number {
       const a = Number(f1);
       const b = Number(f2);
@@ -654,6 +658,8 @@ export class MetricsApi {
       LIMIT ${safeLimit}
     `);
 
+    // TODO: Temporary — remove after broken-period AE records (index1 ↔ blob5 swap, 2026-06-07) are gone.
+    // After cleanup, revert SQL to `blob5 AS username, index1 AS user_id` and drop this mapping.
     const errors = (rows as Record<string, unknown>[]).map((r) => {
       const uid1 = Number(r.f1);
       const uid2 = Number(r.f2);

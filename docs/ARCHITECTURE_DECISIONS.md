@@ -109,6 +109,21 @@
   - Hardcoded-списки продолжают работать штатно, если переключены вручную (`useAgreemod: false`)
       - Добавлен интерфейс `AgreemodHealth` и метод `checkConnection()` в `AgreemodClient` (200=доступен (даже null body — пользователь не найден), 401=auth error, остальное=недоступен)
   - `buildConfigText()` асинхронный, принимает опциональный `agreemod?: AgreemodClient`
-   - Удалены тесты, проверявшие fallback поведение; добавлены тесты для new режима и systemError
+    - Удалены тесты, проверявшие fallback поведение; добавлены тесты для new режима и systemError
+
+### AD-008: Временный костыль для AE-записей из broken-периода
+
+- **Дата**: 2026-06-07
+- **Контекст**: При смене схемы AE (commit 36279d3) index1 и blob5 поменялись
+  местами. За время между сменой и откатом (до 13a5bc7) часть записей записана
+  с перевёрнутыми полями. AE — append-only, UPDATE невозможен.
+- **Решение**: В `api.ts` resolve-функция `uid(f1,f2)` и errorsFlat post-process
+  читают оба поля, определяют числовое (userId) и строковое (username).
+- **Последствия**:
+  - Все периоды отображаются корректно
+  - Оверхед: `isNaN`, map accumulations
+  - **TODO: удалить после вытеснения broken-записей из AE**
+  - При удалении: вернуть SQL к `SELECT index1 AS user_id, blob5 AS username`,
+    убрать resolve-функции и f1/f2 алиасы
 
 
