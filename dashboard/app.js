@@ -458,16 +458,14 @@ function getTopTypeCount(userId, topType, byType) {
 }
 
 function renderProportionChart(summary) {
+  if (proportionChart) { proportionChart.destroy(); proportionChart = null; }
   const types = summary.availableTypes;
   if (!types || types.length === 0) return;
   const canvas = document.getElementById('proportionChart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const totals = types.map((t) => summary.claimsByTypeAllTime?.[t] || 0);
-  if (totals.every((v) => v === 0)) {
-    if (proportionChart) { proportionChart.destroy(); proportionChart = null; }
-    return;
-  }
+  if (totals.every((v) => v === 0)) return;
   const labels = types.map((t) => typeLabel(t, summary.typeLabels));
   const ct = getChartTheme();
   if (proportionChart) {
