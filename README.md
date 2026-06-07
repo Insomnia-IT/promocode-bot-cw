@@ -125,7 +125,6 @@ SKDJFHLKS,0.2
 | `spam` | антиспам сработал |
 | `timing` | время выполнения операции (xlsx_parse, db_batch, …) |
 | `system_error` | необработанная ошибка grammY |
-| `system_error` | необработанная ошибка grammY |
 
 **Просмотр метрик:**
 1. **В Telegram:** `/metrics` (только админы)
