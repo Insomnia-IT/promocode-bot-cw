@@ -11,6 +11,7 @@ let currentPeriod = new URLSearchParams(location.search).get('period') || 'all';
 let claimsChart = null;
 let typeChart = null;
 let ridgelineChart = null;
+let proportionChart = null;
 let typeLabels = {};
 let errorView = 'grouped';
 let errorGroupsCache = null;
@@ -245,15 +246,21 @@ function updateCards(summary) {
   }
   html += '</div>';
 
+  html += `<div class="card" style="grid-column:1/-1">
+    <div class="label">Пропорции выданных промокодов</div>
+    <div style="height:120px"><canvas id="proportionChart"></canvas></div>
+  </div>`;
+
   html += `<div class="card">
     <div class="label">Всего архивированных промокодов</div>
     <div class="value purple">${fmtNumber(summary.archived || 0)}</div>`;
-  if (summary.archived_by_type && Object.keys(summary.archived_by_type).length > 0) {
+  if (summary.fixedTypes && summary.fixedTypes.length > 0) {
     html +=
       '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
-    for (const [type, count] of Object.entries(summary.archived_by_type)) {
-      if (type === 'unknown') continue;
-      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${typeLabel(type, summary.typeLabels)}</span><span>${fmtNumber(count)}</span></div>`;
+    for (const type of summary.fixedTypes) {
+      const label = typeLabel(type, summary.typeLabels);
+      const count = summary.archived_by_type?.[type] || 0;
+      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}</span><span>${fmtNumber(count)}</span></div>`;
     }
     html += '</div>';
   }
@@ -278,7 +285,7 @@ function updateFilteredTotal(summary) {
         currentPeriod !== 'all'
           ? `<span style="opacity:0.4">всего ${fmtNumber(claimedAll)}</span>`
           : '';
-      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}: ${fmtNumber(claimed)}</span>${suffix}</div>`;
+      html += `<div style="display:flex;justify-content:space-between;padding:1px 0"><span>${label}:</span><span>${fmtNumber(claimed)} ${suffix}</span></div>`;
     }
     html += '</div>';
   }
@@ -546,6 +553,54 @@ function getTopTypeCount(userId, topType, byType) {
   if (!topType || !byType[topType]) return 0;
   const entry = byType[topType].find((l) => l.userId === userId);
   return entry ? entry.claims : 0;
+}
+
+function renderProportionChart(summary) {
+  const types = summary.availableTypes;
+  if (!types || types.length === 0) return;
+  const canvas = document.getElementById('proportionChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const totals = types.map((t) => summary.claimsByTypeAllTime?.[t] || 0);
+  if (totals.every((v) => v === 0)) return;
+  const labels = types.map((t) => typeLabel(t, summary.typeLabels));
+  const ct = getChartTheme();
+  if (proportionChart) {
+    proportionChart.data.labels = labels;
+    proportionChart.data.datasets[0].data = totals;
+    proportionChart.data.datasets[0].backgroundColor = types.map(
+      (_, i) => CHART_COLORS[i % CHART_COLORS.length].border
+    );
+    proportionChart.options.plugins.legend.position = 'right';
+    proportionChart.options.plugins.legend.labels.color = ct.legendColor;
+    proportionChart.update('none');
+    return;
+  }
+  proportionChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [
+        {
+          data: totals,
+          backgroundColor: types.map((_, i) => CHART_COLORS[i % CHART_COLORS.length].border),
+          borderWidth: 0,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: 0 },
+      cutout: '40%',
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
+        },
+      },
+    },
+  });
 }
 
 function renderTopUsers(response, summary, containerEl) {
@@ -875,13 +930,18 @@ async function loadAll() {
     const badge = document.getElementById('errorBadge');
     if (badge) {
       const n = health ? health.systemErrors : null;
-      badge.textContent =
-        n != null ? `\uD83D\uDD34 \u041E\u0448\u0438\u0431\u043A\u0438: ${fmtNumber(n)}` : '';
+      badge.innerHTML =
+        n != null
+          ? `<a href="#error-log" style="color:inherit;text-decoration:none">\uD83D\uDD34 \u041E\u0448\u0438\u0431\u043A\u0438 \u0437\u0430 24\u0447: ${fmtNumber(n)}</a>`
+          : '';
       badge.classList.toggle('has-errors', n != null && n > 0);
     }
 
     // Section 1: unfiltered (all-time)
-    if (summary) updateCards(summary);
+    if (summary) {
+      updateCards(summary);
+      renderProportionChart(summary);
+    }
     if (usersAllTime && summary) {
       renderTopUsers(usersAllTime, summary, document.getElementById('leadersContainer'));
       renderByTypeLeaders(usersAllTime, summary, document.getElementById('leadersContainer'));
@@ -974,6 +1034,10 @@ for (const btn of document.querySelectorAll('.theme-btn')) {
     if (ridgelineChart) {
       ridgelineChart.destroy();
       ridgelineChart = null;
+    }
+    if (proportionChart) {
+      proportionChart.destroy();
+      proportionChart = null;
     }
     loadAll();
   });

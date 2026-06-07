@@ -270,6 +270,10 @@ export class MetricsApi {
       typeLabels[dt.id] = dt.discountName;
     }
 
+    const fixedTypes = this.config.discountTypes
+      .filter((dt) => dt.category === 'fixed')
+      .map((dt) => dt.id);
+
     return this.json(200, {
       period,
       totalClaims: Math.round(total),
@@ -283,6 +287,7 @@ export class MetricsApi {
       archived_by_type: archivedByType,
       availableTypes,
       typeLabels,
+      fixedTypes,
     });
   }
 
