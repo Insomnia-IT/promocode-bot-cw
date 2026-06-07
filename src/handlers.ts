@@ -288,23 +288,6 @@ export function registerHandlers(
     await ctx.reply(TEXTS.archiveComplete(count));
   });
 
-  // --- /migrate — временная миграция метрик (удалить после использования) ---
-  bot.command('migrate', async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    if (!config.admins.includes(person.username.toLowerCase())) {
-      await ctx.reply(TEXTS.notAllowed);
-      return;
-    }
-
-    metrics?.claim(243945983, 'volunteer', 'minimal_price', 'success', 'fyrc1k');
-    metrics?.claim(243945983, 'volunteer', 'minimal_price', 'success', 'fyrc1k');
-    metrics?.claim(281757643, 'admin', 'first_wave_price', 'success', 'genkush');
-    metrics?.claim(281757643, 'admin', 'percent20', 'success', 'genkush');
-
-    await ctx.reply('✅ 4 записи вставлены');
-  });
-
   // --- Обработка inline-кнопок (выбор типа скидки) ---
   bot.callbackQuery(/^claim:(.+)$/, async (ctx) => {
     const person = getPerson(ctx);
