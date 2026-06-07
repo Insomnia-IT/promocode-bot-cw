@@ -7,13 +7,14 @@
  * Названия типов берутся из API (typeLabels).
  */
 
-let currentPeriod = 'all';
+let currentPeriod = new URLSearchParams(location.search).get('period') || 'all';
 let claimsChart = null;
 let typeChart = null;
 let typeLabels = {};
 let errorView = 'grouped';
 let errorGroupsCache = null;
 let errorFilters = {};
+let errorUserInteracting = false;
 
 const API_BASE = '/api/metrics';
 
@@ -155,24 +156,38 @@ async function fetchJson(url) {
   return res.json();
 }
 
-function createCard(label, value, colorClass) {
-  return `<div class="card"><div class="label">${label}</div><div class="value ${colorClass}">${value}</div></div>`;
+async function safeFetch(url) {
+  try {
+    return await fetchJson(url);
+  } catch (e) {
+    console.error(`API error: ${url}`, e);
+    return null;
+  }
+}
+
+function createCard(label, value, colorClass, suffix) {
+  const suffixText = suffix ? ` (${suffix})` : '';
+  return `<div class="card"><div class="label">${label}${suffixText}</div><div class="value ${colorClass}">${value}</div></div>`;
 }
 
 function updateCards(summary, healthVal) {
   const cardsContainer = document.getElementById('cardsContainer');
   const typeCardsContainer = document.getElementById('typeCardsContainer');
 
+  const periodSuffix = currentPeriod !== 'all' ? periodLabel(currentPeriod) : '';
+
   cardsContainer.innerHTML =
     createCard(
       'Всего выдано',
       fmtAllTime(summary.totalClaims, summary.totalClaimsAllTime),
-      'blue'
+      'blue',
+      periodSuffix
     ) +
     createCard(
       'Уникальных пользователей',
       fmtAllTime(summary.uniqueUsers, summary.uniqueUsersAllTime),
-      'green'
+      'green',
+      periodSuffix
     ) +
     createCard('Осталось кодов', fmtNumber(summary.codesRemaining.total), 'yellow') +
     createCard('Архивировано', fmtNumber(summary.archived), 'purple') +
@@ -325,7 +340,7 @@ function renderByTypeLeaders(response, summary) {
   const types = summary?.availableTypes || [];
   if (types.length === 0) {
     container.innerHTML =
-      '<div style="color:#484f58;text-align:center;padding:24px;">Нет данных</div>';
+      '<div style="color:#6e7681;text-align:center;padding:24px;">Нет данных</div>';
     return;
   }
 
@@ -334,7 +349,7 @@ function renderByTypeLeaders(response, summary) {
     const label = typeLabel(type, summary?.typeLabels);
     let html = `<div class="type-box"><h4>${TICKET} ${typeBadge(label)}</h4>`;
     if (leaders.length === 0) {
-      html += '<div class="leader" style="color:#484f58;">Нет данных</div>';
+      html += '<div class="leader" style="color:#6e7681;">Нет данных</div>';
     } else {
       for (const l of leaders) {
         const allTimeText =
@@ -534,7 +549,9 @@ function renderErrorFlatList(errors, filters) {
     </tr>`;
   }
   html += '</tbody></table>';
+  const savedScroll = container.scrollTop;
   container.innerHTML = html;
+  container.scrollTop = savedScroll;
 }
 
 function renderCurrentErrorView() {
@@ -550,14 +567,18 @@ function renderCurrentErrorView() {
 async function showErrorFlat(type, result, detail) {
   errorView = 'flat';
   errorFilters = { type, result, detail };
+  errorUserInteracting = true;
+  setTimeout(() => {
+    errorUserInteracting = false;
+  }, 5000);
 
   const params = new URLSearchParams({ period: currentPeriod, limit: '200' });
   if (type) params.set('type', type);
   if (result) params.set('result', result);
   if (detail) params.set('detail', detail);
 
-  const data = await fetchJson(`${API_BASE}/errors?${params}`);
-  renderErrorFlatList(data.errors || [], errorFilters);
+  const data = await safeFetch(`${API_BASE}/errors?${params}`);
+  if (data) renderErrorFlatList(data.errors || [], errorFilters);
 }
 
 async function applyFlatFilters() {
@@ -569,58 +590,82 @@ async function loadAll() {
   errorEl.textContent = '';
   document.body.classList.add('loading');
 
-  try {
-    const [summary, timeseries, users, health, errorsResp] = await Promise.all([
-      fetchJson(`${API_BASE}/summary?period=${currentPeriod}`),
-      fetchJson(`${API_BASE}/timeseries?period=${currentPeriod}`),
-      fetchJson(`${API_BASE}/users?limit=15&period=${currentPeriod}`),
-      fetchJson(`${API_BASE}/health`),
-      fetchJson(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`),
-    ]);
+  const summary = await safeFetch(`${API_BASE}/summary?period=${currentPeriod}`);
+  const timeseries = await safeFetch(`${API_BASE}/timeseries?period=${currentPeriod}`);
+  const users = await safeFetch(`${API_BASE}/users?limit=15&period=${currentPeriod}`);
+  const health = await safeFetch(`${API_BASE}/health`);
+  const errorsResp = await safeFetch(`${API_BASE}/errors?period=${currentPeriod}&grouped=1`);
 
-    typeLabels = summary.typeLabels || {};
-    const healthVal = fmtNumber(health.systemErrors);
+  if (!summary && !timeseries && !users && !health && !errorsResp) {
+    errorEl.textContent = 'Ошибка: все API недоступны';
+    document.body.classList.remove('loading');
+    return;
+  }
+
+  typeLabels = summary?.typeLabels || {};
+
+  if (summary) {
+    const healthVal = health ? fmtNumber(health.systemErrors) : '\u2014';
     updateCards(summary, healthVal);
+  }
 
-    errorGroupsCache = errorsResp;
+  errorGroupsCache = errorsResp;
+  if (!errorUserInteracting) {
     if (errorView === 'grouped') {
-      renderErrorGroups(errorGroupsCache.groups || [], errorGroupsCache.total || 0);
+      renderErrorGroups(errorGroupsCache?.groups || [], errorGroupsCache?.total || 0);
     } else {
-      await showErrorFlat(
-        errorFilters.type || '',
-        errorFilters.result || '',
-        errorFilters.detail || ''
-      );
+      try {
+        await showErrorFlat(
+          errorFilters.type || '',
+          errorFilters.result || '',
+          errorFilters.detail || ''
+        );
+      } catch (e) {
+        console.error('Error re-rendering flat log:', e);
+      }
     }
+  }
 
+  if (timeseries) {
     renderClaimsChart(timeseries, currentPeriod);
     renderTypeChart(timeseries);
+  }
+
+  if (users && summary) {
     renderTopUsers(users, summary);
     renderByTypeLeaders(users, summary);
-
-    const titleEl = document.getElementById('topUsersTitle');
-    if (titleEl) titleEl.textContent = `🏆 Топ пользователей ${periodLabel(currentPeriod)}`;
-
-    const leadersNote = document.getElementById('leadersPeriodNote');
-    if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
-
-    const subEl = document.getElementById('pageSubtitle');
-    if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
-  } catch (e) {
-    errorEl.textContent = `Ошибка: ${e.message}`;
-    console.error('Dashboard load error:', e);
-  } finally {
-    document.body.classList.remove('loading');
   }
+
+  const titleEl = document.getElementById('topUsersTitle');
+  if (titleEl) titleEl.textContent = `🏆 Топ пользователей ${periodLabel(currentPeriod)}`;
+
+  const leadersNote = document.getElementById('leadersPeriodNote');
+  if (leadersNote) leadersNote.textContent = `Топ по категориям ${periodLabel(currentPeriod)}`;
+
+  const subEl = document.getElementById('pageSubtitle');
+  if (subEl) subEl.textContent = `Бизнес-метрики · ${periodLabel(currentPeriod)}`;
+
+  const fresh = document.getElementById('dataFreshness');
+  if (fresh) fresh.textContent = `Обновлено: ${new Date().toLocaleString('ru-RU')}`;
+
+  const errCount = errorsResp?.total || 0;
+  document.title =
+    errCount > 0 ? `[${errCount}] Дашборд метрик` : 'Insomnia Promocode Bot \u2014 Дашборд метрик';
+
+  document.body.classList.remove('loading');
 }
 
 for (const btn of document.querySelectorAll('.controls button[data-period]')) {
+  if (btn.dataset.period === currentPeriod) btn.classList.add('active');
   btn.addEventListener('click', () => {
     for (const b of document.querySelectorAll('.controls button[data-period]')) {
       b.classList.remove('active');
     }
     btn.classList.add('active');
     currentPeriod = btn.dataset.period;
+    history.replaceState(null, '', `?period=${currentPeriod}`);
+    errorView = 'grouped';
+    errorFilters = {};
     loadAll();
   });
 }
