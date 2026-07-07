@@ -142,7 +142,7 @@ async function main() {
   const stream = fs.createWriteStream(OUTPUT_FILE);
   stream.write('-- Migration from Analytics Engine to D1 (log_event)\n');
   stream.write(`-- Generated: ${new Date().toISOString()}\n`);
-  stream.write(`-- Dataset: ${DATASET}\n`);
+  stream.write(`-- Dataset: ${usedDataset}\n`);
   stream.write(`-- Records: ${rows.length}\n\n`);
 
   for (const row of rows) {
