@@ -29,14 +29,4 @@ AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1
 AGREEMOD_LOGIN=
 AGREEMOD_PASSWORD=
 
-# ─── Метрики (Analytics Engine) ───
-# Опционально для локальной разработки. Без них метрики не пишутся.
 
-# Cloudflare Account ID
-CF_ACCOUNT_ID=
-
-# API-токен с правом Analytics Read
-CF_ANALYTICS_TOKEN=
-
-# Имя датасета Analytics Engine
-ANALYTICS_DATASET=promocode_bot_metrics

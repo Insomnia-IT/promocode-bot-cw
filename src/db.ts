@@ -14,6 +14,23 @@ const SCHEMA_STATEMENTS = [
   'CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS idx_log_user_type ON log_code_usage(user_id, code_type)',
   `CREATE TABLE IF NOT EXISTS pending_code (code TEXT PRIMARY KEY, amount INTEGER NOT NULL, raw_value TEXT NOT NULL, is_percentage INTEGER NOT NULL DEFAULT 0, created_dt TEXT NOT NULL DEFAULT (datetime('now')))`,
+  `CREATE TABLE IF NOT EXISTS log_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id BIGINT,
+    event_type TEXT NOT NULL,
+    role TEXT DEFAULT '',
+    detail TEXT DEFAULT '',
+    result TEXT DEFAULT '',
+    username TEXT DEFAULT '',
+    created_dt TEXT NOT NULL
+  )`,
+];
+
+/** SQL для дополнительных индексов (выполняются после таблиц, безопасны для повторения). */
+const EXTRA_INDEX_STATEMENTS = [
+  'CREATE INDEX IF NOT EXISTS idx_log_claimed_dt ON log_code_usage(claimed_dt)',
+  'CREATE INDEX IF NOT EXISTS idx_log_event_created_dt ON log_event(created_dt)',
+  'CREATE INDEX IF NOT EXISTS idx_log_event_type_result ON log_event(event_type, result)',
 ];
 
 /** Оборачивает все операции с D1. */
@@ -33,24 +50,51 @@ export class Database {
     for (const sql of SCHEMA_STATEMENTS) {
       await this.db.exec(sql);
     }
+    for (const sql of EXTRA_INDEX_STATEMENTS) {
+      await this.db.exec(sql);
+    }
+    try {
+      await this.db.exec(`ALTER TABLE "user" ADD COLUMN role TEXT DEFAULT ''`);
+    } catch {
+      // колонка уже существует — игнорируем
+    }
   }
 
   /**
    * Сохраняет или обновляет пользователя.
+   *
+   * @param role — опциональная роль. Если передана — сохраняется в БД.
+   *   При конфликте новая роль заменяет старую (COALESCE защищает от перезаписи
+   *   пустой строкой, если backfill уже установил реальную роль).
    */
-  async upsertUser(userId: number, username: string, name: string): Promise<void> {
+  async upsertUser(userId: number, username: string, name: string, role?: string): Promise<void> {
     const now = new Date().toISOString();
-    await this.db
-      .prepare(
-        `INSERT INTO "user" (user_id, username, name, created_dt, updated_dt)
-         VALUES (?1, ?2, ?3, ?4, ?4)
-         ON CONFLICT(user_id) DO UPDATE SET
-           username = ?2,
-           name = ?3,
-           updated_dt = ?4`
-      )
-      .bind(userId, username, name, now)
-      .run();
+    if (role !== undefined) {
+      await this.db
+        .prepare(
+          `INSERT INTO "user" (user_id, username, name, role, created_dt, updated_dt)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+           ON CONFLICT(user_id) DO UPDATE SET
+             username = ?2,
+             name = ?3,
+             role = COALESCE(NULLIF(?4, ''), role),
+             updated_dt = ?5`
+        )
+        .bind(userId, username, name, role, now)
+        .run();
+    } else {
+      await this.db
+        .prepare(
+          `INSERT INTO "user" (user_id, username, name, created_dt, updated_dt)
+           VALUES (?1, ?2, ?3, ?4, ?4)
+           ON CONFLICT(user_id) DO UPDATE SET
+             username = ?2,
+             name = ?3,
+             updated_dt = ?4`
+        )
+        .bind(userId, username, name, now)
+        .run();
+    }
   }
 
   /**
@@ -510,5 +554,38 @@ export class Database {
       .first<{ cnt: number }>();
 
     return result?.cnt ?? 0;
+  }
+
+  /**
+   * Записывает событие в лог (log_event).
+   *
+   * Неблокирующий вызов — предназначен для использования через ctx.waitUntil(),
+   * не влияет на latency ответа пользователя.
+   *
+   * @param userId — Telegram user_id (null если неизвестен)
+   * @param eventType — категория события (claim, auth, spam, system_error, file_upload, command)
+   * @param role — роль пользователя (или пустая строка)
+   * @param detail — специфика события (discount_type / auth_source / command / file_type)
+   * @param result — исход (success / error / denied / not_found / limit_exceeded / no_codes)
+   * @param username — Telegram username (для отображения в дашборде)
+   * @param createdDt — явная дата (для миграции исторических данных из AE)
+   */
+  async insertEvent(
+    userId: number | null,
+    eventType: string,
+    role: string,
+    detail: string,
+    result: string,
+    username: string,
+    createdDt?: string
+  ): Promise<void> {
+    const dt = createdDt ?? new Date().toISOString();
+    await this.db
+      .prepare(
+        `INSERT INTO log_event (user_id, event_type, role, detail, result, username, created_dt)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+      )
+      .bind(userId ?? null, eventType, role, detail, result, username, dt)
+      .run();
   }
 }

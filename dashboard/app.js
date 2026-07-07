@@ -324,7 +324,10 @@ function updateFilteredStats(summary) {
 function renderClaimsChart(data, period) {
   const { types, points, granularity } = data;
   if (!types || types.length === 0) {
-    if (claimsChart) { claimsChart.destroy(); claimsChart = null; }
+    if (claimsChart) {
+      claimsChart.destroy();
+      claimsChart = null;
+    }
     return;
   }
 
@@ -406,7 +409,10 @@ function renderClaimsChart(data, period) {
 function renderTypeChart(data) {
   const { types, points } = data;
   if (!types || types.length === 0) {
-    if (typeChart) { typeChart.destroy(); typeChart = null; }
+    if (typeChart) {
+      typeChart.destroy();
+      typeChart = null;
+    }
     return;
   }
 
@@ -458,7 +464,10 @@ function getTopTypeCount(userId, topType, byType) {
 }
 
 function renderProportionChart(summary) {
-  if (proportionChart) { proportionChart.destroy(); proportionChart = null; }
+  if (proportionChart) {
+    proportionChart.destroy();
+    proportionChart = null;
+  }
   const types = summary.availableTypes;
   if (!types || types.length === 0) return;
   const canvas = document.getElementById('proportionChart');

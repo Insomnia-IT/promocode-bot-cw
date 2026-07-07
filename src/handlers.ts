@@ -107,7 +107,7 @@ export function registerHandlers(
 
     // Сохраняем/обновляем пользователя в БД
     const person = result.person as Person;
-    await db.upsertUser(person.userId, person.username, person.name);
+    await db.upsertUser(person.userId, person.username, person.name, person.role);
 
     // Прокидываем person в контекст
     ctx.person = person;

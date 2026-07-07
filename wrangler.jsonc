@@ -28,12 +28,6 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-05-24",
   "compatibility_flags": ["nodejs_compat"],
-  "analytics_engine_datasets": [
-    {
-      "binding": "ANALYTICS",
-      "dataset": "promocode_bot_metrics"
-    }
-  ],
   "durable_objects": {
     "bindings": [
       {
@@ -77,12 +71,6 @@
           "database_id": "__D1_DATABASE_ID_STAGING__"
         }
       ],
-      "analytics_engine_datasets": [
-        {
-          "binding": "ANALYTICS",
-          "dataset": "__ANALYTICS_DATASET_STAGING__"
-        }
-      ],
       "durable_objects": {
         "bindings": [
           {
@@ -106,12 +94,6 @@
           "binding": "DB",
           "database_name": "promocode-bot-db-production",
           "database_id": "__D1_DATABASE_ID_PRODUCTION__"
-        }
-      ],
-      "analytics_engine_datasets": [
-        {
-          "binding": "ANALYTICS",
-          "dataset": "__ANALYTICS_DATASET_PRODUCTION__"
         }
       ],
       "durable_objects": {

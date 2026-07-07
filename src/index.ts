@@ -50,6 +50,15 @@ function parseHardcodedList(raw: string): string[] {
 let dbInitialized = false;
 
 /**
+ * Module-level кэш MetricsService.
+ *
+ * Обновляется на каждом запросе через setCtx(), чтобы handlers,
+ * зарегистрированные один раз при первом запросе, использовали
+ * актуальный ExecutionContext на последующих запросах.
+ */
+let cachedMetrics: MetricsService | null = null;
+
+/**
  * Кэш grammY-обработчика на уровне модуля.
  *
  * Bot создаётся, handlers регистрируются и webhookCallback создаётся
@@ -103,16 +112,23 @@ export default {
         }
       );
 
-      const metrics = new MetricsService(env.ANALYTICS);
-
       const dbBinding = env.DB;
       if (!dbBinding) throw new Error('DB binding not configured');
       const db = new Database(dbBinding);
 
+      // MetricsService: обновляем ctx на каждом запросе, чтобы
+      // закешированные handlers видели актуальный ExecutionContext
+      if (!cachedMetrics) {
+        cachedMetrics = new MetricsService(dbBinding, _ctx);
+      } else {
+        cachedMetrics.setCtx(_ctx);
+      }
+      const metrics = cachedMetrics as MetricsService;
+
       // API-эндпоинты для дашборда (после db — нужен для codesRemaining + dynamic types)
       const url = new URL(request.url);
       if (url.pathname.startsWith('/api/')) {
-        const api = new MetricsApi(config, metrics, dbBinding);
+        const api = new MetricsApi(config, dbBinding);
         return api.handle(request);
       }
       if (!dbInitialized) {
@@ -151,7 +167,6 @@ export default {
 
           _ctx.waitUntil(
             (async () => {
-              const t0 = Date.now();
               try {
                 const username = (from.username as string) ?? '';
                 const fullName =
@@ -180,7 +195,12 @@ export default {
                   return;
                 }
 
-                await db.upsertUser(auth.person.userId, auth.person.username, auth.person.name);
+                await db.upsertUser(
+                  auth.person.userId,
+                  auth.person.username,
+                  auth.person.name,
+                  auth.person.role
+                );
                 metrics?.command(userId, auth.person.role, ':file', auth.person.username);
 
                 // Скачиваем файл через Telegram API (I/O)
@@ -213,7 +233,6 @@ export default {
                   return;
                 }
                 const buffer = await fileBody.arrayBuffer();
-                metrics?.timing('downloaded', Date.now() - t0);
 
                 // Проверяем, нет ли уже pending-загрузки
                 const existingPending = await db.getPendingCount();
@@ -252,12 +271,10 @@ export default {
                   },
                 });
                 const parseResult: ParseResult = await doResponse.json();
-                metrics?.timing('parsed', Date.now() - t0);
 
                 // Cохраняем в pending_code (I/O)
                 await db.clearPendingCodes();
                 await db.insertPendingCodes(parseResult.rows);
-                metrics?.timing('db_pending', Date.now() - t0);
 
                 // Отвечаем админу с предложением выбрать тип (I/O)
                 const meta = await db.getPendingMetadata();

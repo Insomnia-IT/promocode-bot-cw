@@ -1,10 +1,10 @@
 import type { AppConfig } from './config';
-import type { MetricsService } from './metrics';
-
-const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
 /**
  * REST API для дашборда бизнес-метрик.
+ *
+ * Все данные из D1 (log_code_usage + log_event + code + user).
+ * Analytics Engine полностью удалён.
  *
  * Эндпоинты (GET):
  *   /api/metrics/summary?period=7d               — сводка
@@ -13,47 +13,24 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
  *   /api/metrics/health                           — systemErrors, spamTriggers за 24ч
  *   /api/metrics/errors?grouped=1&period=7d       — сводка ошибок (группы + total)
  *   /api/metrics/errors?type=auth&result=error&limit=200&period=7d — лог с фильтром
- *
- * Число типов промокодов не хардкожено — summary и users подстраиваются
- * динамически под то, что есть в config.discountTypes, AE и D1.
  */
+const ERROR_CONDITIONS = `(
+  (event_type = 'auth' AND result IN ('error', 'not_found', 'denied', 'no_username'))
+  OR (event_type = 'claim' AND result IN ('no_codes', 'limit_exceeded'))
+  OR (event_type = 'system_error' AND result = 'error')
+)`;
+
 export class MetricsApi {
   private config: AppConfig;
-  private metrics: MetricsService;
   private db: D1Database;
-  private allowedTypeIds: Set<string>;
 
-  constructor(config: AppConfig, metrics: MetricsService, db: D1Database) {
+  constructor(config: AppConfig, db: D1Database) {
     this.config = config;
-    this.metrics = metrics;
     this.db = db;
-    this.allowedTypeIds = new Set(config.discountTypes.map((dt) => dt.id));
   }
 
   /**
    * Обрабатывает входящий HTTP-запрос к API дашборда.
-   *
-   * Эндпоинты (GET):
-   *   /api/metrics/summary?period=7d
-   *     — сводка: totalClaims, uniqueUsers, claimsByType, codesRemaining, archived
-   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
-   *
-   *   /api/metrics/timeseries?period=7d
-   *     — claims по дням (24h — по часам) и типам скидок
-   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
-   *     @returns { types, points[], granularity: 'day'|'hour' }
-   *
-   *   /api/metrics/users?limit=5&period=7d&type=
-   *     — топ пользователей по claims; per-type breakdown
-   *     @query limit — макс. количество (default 5, max 50)
-   *     @query period — '24h' | '7d' (default) | '30d' | 'all'
-   *     @query type — фильтр по типу (percent20 | first_wave_price | minimal_price)
-   *
-   *   /api/metrics/health
-   *     — systemErrors, spamTriggers за 24ч
-   *
-   * @param request — входящий HTTP-запрос
-   * @returns Response с JSON-телом
    */
   async handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -92,37 +69,23 @@ export class MetricsApi {
     }
   }
 
-  private async queryAnalytics(sql: string): Promise<unknown[]> {
-    const { cfAccountId, cfAnalyticsToken } = this.config;
-    if (!cfAccountId || !cfAnalyticsToken) {
-      return [];
-    }
-
-    const url = `${CF_API_BASE}/accounts/${cfAccountId}/analytics_engine/sql`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cfAnalyticsToken}`,
-        'Content-Type': 'text/plain',
-      },
-      body: sql,
-    });
-
-    if (!res.ok) {
-      console.error(JSON.stringify({ event: 'analytics_query_error', status: res.status }));
-      return [];
-    }
-
-    const data = (await res.json()) as { data: unknown[] };
-    return data.data ?? [];
-  }
-
-  private async queryD1(sql: string): Promise<Record<string, unknown>[]> {
+  private async queryD1(sql: string, ...bindings: unknown[]): Promise<Record<string, unknown>[]> {
     try {
       const stmt = this.db.prepare(sql);
+      if (bindings.length > 0) {
+        stmt.bind(...bindings);
+      }
       const result = await stmt.all();
       return (result.results ?? []) as Record<string, unknown>[];
-    } catch {
+    } catch (e) {
+      const truncated = sql.length > 200 ? `${sql.slice(0, 200)}...` : sql;
+      console.error(
+        JSON.stringify({
+          event: 'd1_query_error',
+          sql: truncated,
+          error: e instanceof Error ? e.message : String(e),
+        })
+      );
       return [];
     }
   }
@@ -130,24 +93,15 @@ export class MetricsApi {
   private timeLowerBound(period: string): string {
     switch (period) {
       case '24h':
-        return "NOW() - INTERVAL '24' HOUR";
+        return "datetime('now', '-24 hours')";
       case '7d':
-        return "NOW() - INTERVAL '7' DAY";
+        return "datetime('now', '-7 days')";
       case '30d':
-        return "NOW() - INTERVAL '30' DAY";
+        return "datetime('now', '-30 days')";
       case 'all':
-        return "NOW() - INTERVAL '1000' YEAR";
+        return "datetime('now', '-1000 years')";
       default:
-        return "NOW() - INTERVAL '7' DAY";
-    }
-  }
-
-  private timeseriesStepInterval(period: string): string {
-    switch (period) {
-      case '24h':
-        return "INTERVAL '1' HOUR";
-      default:
-        return "INTERVAL '1' DAY";
+        return "datetime('now', '-7 days')";
     }
   }
 
@@ -155,113 +109,44 @@ export class MetricsApi {
     const lower = this.timeLowerBound(period);
 
     const [
-      claimsResult,
-      usersResult,
-      typeResult,
-      roleResult,
-      claimsAllResult,
-      usersAllResult,
-      typeAllResult,
-      roleAllResult,
+      periodRows,
+      allTimeRows,
+      periodRoleRows,
+      allTimeRoleRows,
+      codesRows,
+      codesTotalRows,
+      archivedRows,
+      uniquePeriodRows,
+      uniqueAllTimeRows,
     ] = await Promise.all([
-      this.queryAnalytics(`
-        SELECT
-          SUM(_sample_interval) AS total,
-          SUM(_sample_interval * double1) AS total_claims
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-          AND timestamp >= ${lower}
-      `),
-      this.queryAnalytics(`
-        SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND timestamp >= ${lower}
-      `),
-      this.queryAnalytics(`
-        SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-          AND timestamp >= ${lower}
-        GROUP BY type
-      `),
-      this.queryAnalytics(`
-        SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-          AND timestamp >= ${lower}
-        GROUP BY blob2
-      `),
-      // All-time (без фильтра по времени — вся история)
-      this.queryAnalytics(`
-        SELECT
-          SUM(_sample_interval) AS total,
-          SUM(_sample_interval * double1) AS total_claims
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-      `),
-      this.queryAnalytics(`
-        SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-      `),
-      this.queryAnalytics(`
-        SELECT blob3 AS type, SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-        GROUP BY type
-      `),
-      this.queryAnalytics(`
-        SELECT blob2 AS role, COUNT(DISTINCT index1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-        GROUP BY blob2
-      `),
-    ]);
-
-    const total = (claimsResult[0] as Record<string, number> | undefined)?.total_claims ?? 0;
-    const uniqueUsers = (usersResult[0] as Record<string, number> | undefined)?.unique_users ?? 0;
-
-    const totalAllTime = Math.round(
-      (claimsAllResult[0] as Record<string, number> | undefined)?.total_claims ?? 0
-    );
-    const uniqueUsersAllTime = Math.round(
-      (usersAllResult[0] as Record<string, number> | undefined)?.unique_users ?? 0
-    );
-
-    const claimsByType: Record<string, number> = {};
-    const claimsByTypeAllTime: Record<string, number> = {};
-    const typeSet = new Set<string>();
-    for (const r of typeResult as Record<string, unknown>[]) {
-      const t = String(r.type ?? '');
-      const cnt = Math.round(Number(r.cnt ?? 0));
-      claimsByType[t] = cnt;
-      typeSet.add(t);
-    }
-    for (const r of typeAllResult as Record<string, unknown>[]) {
-      const t = String(r.type ?? '');
-      const cnt = Math.round(Number(r.cnt ?? 0));
-      claimsByTypeAllTime[t] = cnt;
-      typeSet.add(t);
-    }
-
-    const uniqueUsersByRole: Record<string, number> = {};
-    for (const r of roleResult as Record<string, unknown>[]) {
-      uniqueUsersByRole[String(r.role ?? '')] = Math.round(Number(r.cnt ?? 0));
-    }
-    const uniqueUsersByRoleAllTime: Record<string, number> = {};
-    for (const r of roleAllResult as Record<string, unknown>[]) {
-      uniqueUsersByRoleAllTime[String(r.role ?? '')] = Math.round(Number(r.cnt ?? 0));
-    }
-
-    // Коды remaining из D1
-    const [codesRows, codesTotalRows, archivedRows] = await Promise.all([
+      this.queryD1(
+        `SELECT code_type AS type, COUNT(*) AS cnt,
+                COUNT(DISTINCT user_id) AS unique_users
+         FROM log_code_usage
+         WHERE claimed_dt >= ${lower}
+         GROUP BY code_type`
+      ),
+      this.queryD1(
+        `SELECT code_type AS type, COUNT(*) AS cnt,
+                COUNT(DISTINCT user_id) AS unique_users
+         FROM log_code_usage
+         GROUP BY code_type`
+      ),
+      this.queryD1(
+        `SELECT u.role, COUNT(DISTINCT lcu.user_id) AS cnt
+         FROM log_code_usage lcu
+         JOIN "user" u ON u.user_id = lcu.user_id
+         WHERE lcu.claimed_dt >= ${lower}
+           AND u.role IS NOT NULL AND u.role != ''
+         GROUP BY u.role`
+      ),
+      this.queryD1(
+        `SELECT u.role, COUNT(DISTINCT lcu.user_id) AS cnt
+         FROM log_code_usage lcu
+         JOIN "user" u ON u.user_id = lcu.user_id
+         WHERE u.role IS NOT NULL AND u.role != ''
+         GROUP BY u.role`
+      ),
       this.queryD1(
         `SELECT c.type AS key, COUNT(*) AS cnt
          FROM code c
@@ -279,7 +164,47 @@ export class MetricsApi {
          FROM code WHERE type = 'archived'
          GROUP BY key`
       ),
+      this.queryD1(
+        `SELECT COUNT(DISTINCT user_id) AS cnt
+         FROM log_code_usage
+         WHERE claimed_dt >= ${lower}`
+      ),
+      this.queryD1(
+        `SELECT COUNT(DISTINCT user_id) AS cnt
+         FROM log_code_usage`
+      ),
     ]);
+
+    let totalClaims = 0;
+    const claimsByType: Record<string, number> = {};
+    const typeSet = new Set<string>();
+    for (const r of periodRows) {
+      const t = String(r.type ?? '');
+      const cnt = Number(r.cnt ?? 0);
+      claimsByType[t] = cnt;
+      totalClaims += cnt;
+      typeSet.add(t);
+    }
+
+    let totalClaimsAllTime = 0;
+    const claimsByTypeAllTime: Record<string, number> = {};
+    for (const r of allTimeRows) {
+      const t = String(r.type ?? '');
+      const cnt = Number(r.cnt ?? 0);
+      claimsByTypeAllTime[t] = cnt;
+      totalClaimsAllTime += cnt;
+      typeSet.add(t);
+    }
+
+    const uniqueUsersByRole: Record<string, number> = {};
+    for (const r of periodRoleRows) {
+      uniqueUsersByRole[String(r.role ?? '')] = Number(r.cnt ?? 0);
+    }
+    const uniqueUsersByRoleAllTime: Record<string, number> = {};
+    for (const r of allTimeRoleRows) {
+      uniqueUsersByRoleAllTime[String(r.role ?? '')] = Number(r.cnt ?? 0);
+    }
+
     let codesRemainingTotal = 0;
     const codesRemainingByType: Record<string, number> = {};
     for (const r of codesRows) {
@@ -317,16 +242,23 @@ export class MetricsApi {
       typeLabels[dt.id] = dt.discountName;
     }
 
+    const uniqueUsers = Number(
+      (uniquePeriodRows[0] as Record<string, number> | undefined)?.cnt ?? 0
+    );
+    const uniqueUsersAllTime = Number(
+      (uniqueAllTimeRows[0] as Record<string, number> | undefined)?.cnt ?? 0
+    );
+
     const fixedTypes = this.config.discountTypes
       .filter((dt) => dt.category === 'fixed')
       .map((dt) => dt.id);
 
     return this.json(200, {
       period,
-      totalClaims: Math.round(total),
-      uniqueUsers: Math.round(uniqueUsers),
+      totalClaims,
+      uniqueUsers,
       claimsByType,
-      totalClaimsAllTime: totalAllTime,
+      totalClaimsAllTime,
       uniqueUsersAllTime,
       claimsByTypeAllTime,
       uniqueUsersByRole,
@@ -343,44 +275,40 @@ export class MetricsApi {
 
   private async timeseries(period: string): Promise<Response> {
     const lower = this.timeLowerBound(period);
-    const stepInterval = this.timeseriesStepInterval(period);
     const granularity = period === '24h' ? 'hour' : 'day';
+    const dateExpr =
+      granularity === 'hour'
+        ? "strftime('%Y-%m-%d %H:00:00', claimed_dt)"
+        : "strftime('%Y-%m-%d', claimed_dt)";
 
-    const rows = await this.queryAnalytics(`
-      SELECT
-        toStartOfInterval(timestamp, ${stepInterval}) AS day,
-        blob3 AS discount_type,
-        SUM(_sample_interval * double1) AS cnt
-      FROM ${this.config.analyticsDataset}
-      WHERE blob1 = 'claim'
-        AND blob4 = 'success'
-        AND timestamp >= ${lower}
-      GROUP BY day, discount_type
-      ORDER BY day ASC
-    `);
+    const rows = await this.queryD1(
+      `SELECT ${dateExpr} AS day, code_type AS discount_type, COUNT(*) AS cnt
+       FROM log_code_usage
+       WHERE claimed_dt >= ${lower}
+       GROUP BY day, discount_type
+       ORDER BY day ASC`
+    );
 
-    // Собираем все типы, встречающиеся в данных
     const allTypes = new Set<string>();
-    for (const row of rows as Record<string, unknown>[]) {
+    for (const row of rows) {
       const type = String(row.discount_type ?? '');
       if (type) allTypes.add(type);
     }
     const types = this.config.discountTypes.map((dt) => dt.id).filter((id) => allTypes.has(id));
 
-    // Группируем по временным слотам (час / день)
     const bySlot = new Map<string, Record<string, number>>();
     const slotLabels = new Map<string, string>();
-    for (const row of rows as Record<string, unknown>[]) {
+    for (const row of rows) {
       const raw = String(row.day ?? '');
       if (!raw) continue;
 
       let key: string;
       let label: string;
       if (granularity === 'hour') {
-        key = raw.substring(0, 13); // "2026-06-04 10"
-        label = raw.substring(11, 16); // "10:00" — только часы
+        key = raw.substring(0, 13);
+        label = raw.substring(11, 16);
       } else {
-        key = raw.substring(0, 10); // "2026-06-04"
+        key = raw.substring(0, 10);
         label = key;
       }
 
@@ -389,7 +317,7 @@ export class MetricsApi {
       }
       const entry = bySlot.get(key) as Record<string, number>;
       const type = String(row.discount_type ?? '');
-      const cnt = Math.round(Number(row.cnt ?? 0));
+      const cnt = Number(row.cnt ?? 0);
       entry[type] = (entry[type] ?? 0) + cnt;
       slotLabels.set(key, label);
     }
@@ -406,120 +334,68 @@ export class MetricsApi {
   }
 
   private async users(limit: number, period: string, typeFilter: string): Promise<Response> {
-    const safeType = this.allowedTypeIds.has(typeFilter) ? typeFilter : '';
     const lower = this.timeLowerBound(period);
+    const safeLimit = Math.min(limit, 50);
     const typeNames = this.config.discountTypes.map((dt) => dt.id);
 
-    const [uniqueResult, topResult, typeResult, topAllResult, typeAllResult, usernameRows] =
-      await Promise.all([
-        this.queryAnalytics(`
-        SELECT COUNT(DISTINCT index1) AS unique_users
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND timestamp >= ${lower}
-      `),
-        this.queryAnalytics(`
-        SELECT index1 AS f1, blob5 AS f2, SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-          AND timestamp >= ${lower}
-        GROUP BY f1, f2
-        ORDER BY cnt DESC
-      `),
-        this.queryAnalytics(`
-        SELECT index1 AS f1, blob5 AS f2, blob3 AS type,
-          SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-          AND timestamp >= ${lower}
-        GROUP BY f1, f2, type
-      `),
-        this.queryAnalytics(`
-        SELECT index1 AS f1, blob5 AS f2, SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-        GROUP BY f1, f2
-        ORDER BY cnt DESC
-      `),
-        this.queryAnalytics(`
-        SELECT index1 AS f1, blob5 AS f2, blob3 AS type,
-          SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'claim'
-          AND blob4 = 'success'
-        GROUP BY f1, f2, type
-      `),
-        this.queryD1(`SELECT user_id, username FROM "user"`),
-      ]);
+    // Один запрос на всё: user_id, username, code_type, count
+    const allRows = await this.queryD1(
+      `SELECT lcu.user_id, u.username, lcu.code_type, COUNT(*) AS cnt
+       FROM log_code_usage lcu
+       LEFT JOIN "user" u ON u.user_id = lcu.user_id
+       WHERE lcu.claimed_dt >= ${lower}
+       GROUP BY lcu.user_id, lcu.code_type`
+    );
 
-    const usernames = new Map<number, string>();
-    for (const r of usernameRows) {
+    const allTimeRows = await this.queryD1(
+      `SELECT lcu.user_id, lcu.code_type, COUNT(*) AS cnt
+       FROM log_code_usage lcu
+       GROUP BY lcu.user_id, lcu.code_type`
+    );
+
+    // Собираем по user_id: общие claims и по типам
+    const userTotals = new Map<number, number>();
+    const userByType = new Map<number, Map<string, number>>();
+    const userNames = new Map<number, string>();
+
+    for (const r of allRows) {
       const uid = Number(r.user_id ?? 0);
-      const un = String(r.username ?? '');
-      if (uid) usernames.set(uid, un || String(uid));
+      if (!uid) continue;
+      const type = String(r.code_type ?? '');
+      const cnt = Number(r.cnt ?? 0);
+      userTotals.set(uid, (userTotals.get(uid) ?? 0) + cnt);
+      if (!userByType.has(uid)) userByType.set(uid, new Map());
+      (userByType.get(uid) as Map<string, number>).set(type, cnt);
+      if (!userNames.has(uid)) {
+        userNames.set(uid, String(r.username ?? uid));
+      }
     }
 
-    /**
-     * TODO: Temporary — remove after broken-period AE records (index1 ↔ blob5 swap, 2026-06-07) are gone.
-     * After cleanup, revert to `SELECT index1 AS user_id` and drop this helper.
-     */
-    function uid(f1: unknown, f2: unknown): number {
-      const a = Number(f1);
-      const b = Number(f2);
-      return isNaN(a) ? b : isNaN(b) ? a : a;
+    const uniqueUsers = userTotals.size;
+
+    // All-time totals per type per user
+    const allTimeUserType = new Map<string, number>();
+    for (const r of allTimeRows) {
+      const uid = Number(r.user_id ?? 0);
+      if (!uid) continue;
+      const key = `${uid}:${String(r.code_type ?? '')}`;
+      allTimeUserType.set(key, Number(r.cnt ?? 0));
     }
 
-    const uidClaims = new Map<number, number>();
-    for (const r of topResult as Record<string, unknown>[]) {
-      const id = uid(r.f1, r.f2);
-      if (isNaN(id)) continue;
-      const cnt = Math.round(Number(r.cnt ?? 0));
-      uidClaims.set(id, (uidClaims.get(id) ?? 0) + cnt);
+    // Сортируем и берём топ
+    let topEntries = Array.from(userTotals.entries());
+    if (typeFilter) {
+      topEntries = topEntries.filter(([uid]) => userByType.get(uid)?.has(typeFilter));
     }
-
-    const uidTypeClaims = new Map<number, Map<string, number>>();
-    for (const r of typeResult as Record<string, unknown>[]) {
-      const id = uid(r.f1, r.f2);
-      if (isNaN(id)) continue;
-      const type = String(r.type ?? '');
-      const cnt = Math.round(Number(r.cnt ?? 0));
-      if (!uidTypeClaims.has(id)) uidTypeClaims.set(id, new Map());
-      const tm = uidTypeClaims.get(id) as Map<string, number>;
-      tm.set(type, (tm.get(type) ?? 0) + cnt);
-    }
-
-    const uidClaimsAll = new Map<number, number>();
-    for (const r of topAllResult as Record<string, unknown>[]) {
-      const id = uid(r.f1, r.f2);
-      if (isNaN(id)) continue;
-      const cnt = Math.round(Number(r.cnt ?? 0));
-      uidClaimsAll.set(id, (uidClaimsAll.get(id) ?? 0) + cnt);
-    }
-
-    const uidTypeAll = new Map<string, number>();
-    for (const r of typeAllResult as Record<string, unknown>[]) {
-      const id = uid(r.f1, r.f2);
-      if (isNaN(id)) continue;
-      const key = `${id}:${String(r.type ?? '')}`;
-      uidTypeAll.set(key, (uidTypeAll.get(key) ?? 0) + Math.round(Number(r.cnt ?? 0)));
-    }
-
-    let topEntries = Array.from(uidClaims.entries());
-    if (safeType) {
-      topEntries = topEntries.filter(([uid]) => uidTypeClaims.get(uid)?.has(safeType));
-    }
-    topEntries = topEntries.slice(0, Math.min(limit, 50));
+    topEntries = topEntries.sort((a, b) => b[1] - a[1]).slice(0, safeLimit);
 
     const top = topEntries.map(([uid, claims], idx) => {
-      const typeMap = uidTypeClaims.get(uid);
+      const typeMap = userByType.get(uid);
       let topType = '';
       let topVal = 0;
       if (typeMap) {
         for (const [t, c] of typeMap) {
-          if (safeType && t !== safeType) continue;
+          if (typeFilter && t !== typeFilter) continue;
           if (c > topVal) {
             topVal = c;
             topType = t;
@@ -528,14 +404,27 @@ export class MetricsApi {
       }
       return {
         user_id: uid,
-        username: usernames.get(uid) ?? String(uid),
+        username: userNames.get(uid) ?? String(uid),
         claims,
         topType,
         rank: idx + 1,
-        claimsAllTime: uidClaimsAll.get(uid) ?? 0,
+        claimsAllTime: 0, // вычисляется ниже
       };
     });
 
+    // Добавляем all-time claims
+    for (const entry of top) {
+      let allTime = 0;
+      const typeMap = userByType.get(entry.user_id);
+      if (typeMap) {
+        for (const t of typeMap.keys()) {
+          allTime += allTimeUserType.get(`${entry.user_id}:${t}`) ?? 0;
+        }
+      }
+      entry.claimsAllTime = allTime;
+    }
+
+    // By-type breakdown
     const byType: Record<
       string,
       { userId: number; username: string; claims: number; claimsAllTime: number }[]
@@ -543,13 +432,13 @@ export class MetricsApi {
     for (const tn of typeNames) {
       const leaders: { userId: number; username: string; claims: number; claimsAllTime: number }[] =
         [];
-      for (const [uid, typeMap] of uidTypeClaims) {
+      for (const [uid, typeMap] of userByType) {
         if (typeMap.has(tn)) {
           leaders.push({
             userId: uid,
-            username: usernames.get(uid) ?? String(uid),
+            username: userNames.get(uid) ?? String(uid),
             claims: typeMap.get(tn) ?? 0,
-            claimsAllTime: uidTypeAll.get(`${uid}:${tn}`) ?? 0,
+            claimsAllTime: allTimeUserType.get(`${uid}:${tn}`) ?? 0,
           });
         }
       }
@@ -558,57 +447,38 @@ export class MetricsApi {
 
     return this.json(200, {
       period,
-      total_users: Math.round(
-        Number((uniqueResult[0] as Record<string, number> | undefined)?.unique_users ?? 0)
-      ),
+      total_users: uniqueUsers,
       top,
       by_type: byType,
     });
   }
 
-  /**
-   * WHERE-условие для выборки ошибок (auth, claim, system_error).
-   * Используется в errorsGrouped и errorsFlat.
-   */
   private errorsWhereClause(period: string): string {
     const lower = this.timeLowerBound(period);
-    return `(
-      (blob1 = 'auth' AND blob4 IN ('error', 'not_found', 'denied', 'no_username'))
-      OR (blob1 = 'claim' AND blob4 IN ('no_codes', 'limit_exceeded'))
-      OR (blob1 = 'system_error' AND blob4 = 'error')
-    )
-    AND timestamp >= ${lower}`;
+    return `${ERROR_CONDITIONS}
+    AND created_dt >= ${lower}`;
   }
 
-  /**
-   * Группировка ошибок по (event_type, detail, result) — сводка.
-   *
-   * Возвращает groups — массив с count, first_seen, last_seen,
-   * и total — сумма всех count.
-   * Без LIMIT: максимум ~10 групп.
-   *
-   * @param period — '24h' | '7d' | '30d' | 'all'
-   */
   private async errorsGrouped(period: string): Promise<Response> {
-    const rows = await this.queryAnalytics(`
-      SELECT
-        blob1 AS event_type,
-        blob3 AS detail,
-        blob4 AS result,
-        SUM(_sample_interval) AS cnt,
-        MAX(timestamp) AS last_seen,
-        MIN(timestamp) AS first_seen
-      FROM ${this.config.analyticsDataset}
-      WHERE ${this.errorsWhereClause(period)}
-      GROUP BY event_type, detail, result
-      ORDER BY last_seen DESC
-    `);
+    const rows = await this.queryD1(
+      `SELECT
+         event_type,
+         detail,
+         result,
+         COUNT(*) AS cnt,
+         MAX(created_dt) AS last_seen,
+         MIN(created_dt) AS first_seen
+       FROM log_event
+       WHERE ${this.errorsWhereClause(period)}
+       GROUP BY event_type, detail, result
+       ORDER BY last_seen DESC`
+    );
 
-    const groups = (rows as Record<string, unknown>[]).map((r) => ({
+    const groups = rows.map((r) => ({
       event_type: r.event_type,
       detail: r.detail,
       result: r.result,
-      count: Math.round(Number(r.cnt ?? 0)),
+      count: Number(r.cnt ?? 0),
       last_seen: r.last_seen,
       first_seen: r.first_seen,
     }));
@@ -616,15 +486,6 @@ export class MetricsApi {
     return this.json(200, { groups, total });
   }
 
-  /**
-   * Плоский лог ошибок с опциональными фильтрами по type, result, detail.
-   *
-   * @param limit — макс. строк (max 200)
-   * @param period — '24h' | '7d' | '30d' | 'all'
-   * @param type — фильтр по event_type (auth / claim / system_error)
-   * @param result — фильтр по result (error / denied / not_found / …)
-   * @param detail — фильтр по detail (agreemod / hardcoded / …)
-   */
   private async errorsFlat(
     limit: number,
     period: string,
@@ -634,71 +495,65 @@ export class MetricsApi {
   ): Promise<Response> {
     const safeLimit = Math.min(limit, 200);
 
-    const filterClauses: string[] = [];
-    if (type && this.allowedTypeIds.has(type)) {
-      filterClauses.push(`blob1 = '${type}'`);
+    const conditions: string[] = [ERROR_CONDITIONS];
+    conditions.push(`created_dt >= ${this.timeLowerBound(period)}`);
+    const bindings: unknown[] = [];
+
+    if (type) {
+      conditions.push('event_type = ?');
+      bindings.push(type);
     }
-    if (result) filterClauses.push(`blob4 = '${result}'`);
-    if (detail) filterClauses.push(`blob3 = '${detail}'`);
-    const extra = filterClauses.length > 0 ? ` AND ${filterClauses.join(' AND ')}` : '';
+    if (result) {
+      conditions.push('result = ?');
+      bindings.push(result);
+    }
+    if (detail) {
+      conditions.push('detail = ?');
+      bindings.push(detail);
+    }
 
-    const rows = await this.queryAnalytics(`
-      SELECT
-        timestamp,
-        blob1 AS event_type,
-        blob2 AS role,
-        blob3 AS detail,
-        blob4 AS result,
-        index1 AS f1,
-        blob5 AS f2,
-        _sample_interval
-      FROM ${this.config.analyticsDataset}
-      WHERE ${this.errorsWhereClause(period)}${extra}
-      ORDER BY timestamp DESC
-      LIMIT ${safeLimit}
-    `);
+    const sql = `SELECT created_dt AS timestamp, event_type, role, detail, result,
+      user_id, username
+      FROM log_event
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY created_dt DESC
+      LIMIT ?`;
+    bindings.push(safeLimit);
 
-    // TODO: Temporary — remove after broken-period AE records (index1 ↔ blob5 swap, 2026-06-07) are gone.
-    // After cleanup, revert SQL to `blob5 AS username, index1 AS user_id` and drop this mapping.
-    const errors = (rows as Record<string, unknown>[]).map((r) => {
-      const uid1 = Number(r.f1);
-      const uid2 = Number(r.f2);
-      return {
-        timestamp: r.timestamp,
-        event_type: r.event_type,
-        role: r.role,
-        detail: r.detail,
-        result: r.result,
-        username: isNaN(uid1) ? r.f1 : isNaN(uid2) ? r.f2 : r.f2,
-        user_id: isNaN(uid1) ? uid2 : uid1,
-        _sample_interval: r._sample_interval,
-      };
-    });
+    const rows = await this.queryD1(sql, ...bindings);
+
+    const errors = rows.map((r) => ({
+      timestamp: r.timestamp,
+      event_type: r.event_type,
+      role: r.role,
+      detail: r.detail,
+      result: r.result,
+      username: r.username ?? '',
+      user_id: r.user_id ?? 0,
+    }));
 
     return this.json(200, { errors });
   }
 
   private async health(): Promise<Response> {
-    const interval = "INTERVAL '24' HOUR";
-
-    const [errorsResult, spamResult] = await Promise.all([
-      this.queryAnalytics(`
-        SELECT SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob4 = 'error'
-          AND timestamp >= NOW() - ${interval}
-      `),
-      this.queryAnalytics(`
-        SELECT SUM(_sample_interval * double1) AS cnt
-        FROM ${this.config.analyticsDataset}
-        WHERE blob1 = 'spam'
-          AND timestamp >= NOW() - ${interval}
-      `),
+    const [errors, spam] = await Promise.all([
+      this.queryD1(
+        `SELECT COUNT(*) AS cnt
+         FROM log_event
+         WHERE result = 'error'
+           AND created_dt >= datetime('now', '-24 hours')`
+      ),
+      this.queryD1(
+        `SELECT COUNT(*) AS cnt
+         FROM log_event
+         WHERE event_type = 'spam'
+           AND created_dt >= datetime('now', '-24 hours')`
+      ),
     ]);
 
     return this.json(200, {
-      systemErrors: Math.round((errorsResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
-      spamTriggers: Math.round((spamResult[0] as Record<string, number> | undefined)?.cnt ?? 0),
+      systemErrors: Number((errors[0] as Record<string, number> | undefined)?.cnt ?? 0),
+      spamTriggers: Number((spam[0] as Record<string, number> | undefined)?.cnt ?? 0),
     });
   }
 

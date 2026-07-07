@@ -15,9 +15,6 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
     agreemodUrl: '',
     agreemodLogin: '',
     agreemodPassword: '',
-    cfAccountId: 'test-account',
-    cfAnalyticsToken: 'test-token',
-    analyticsDataset: 'promocode_bot_metrics',
     hrDirectionUuid: '',
     discountTypes: [
       { id: 'percent20', discountName: '20%', category: 'percentage' },
@@ -36,36 +33,24 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function mockMetrics() {
-  return {
-    track: vi.fn(),
-    claim: vi.fn(),
-    auth: vi.fn(),
-    fileUpload: vi.fn(),
-    command: vi.fn(),
-    spam: vi.fn(),
-  };
-}
-
 function mockDb() {
-  const allFn = vi.fn();
-  return {
-    prepare: vi.fn(() => ({ all: allFn })),
-    allFn,
-  };
+  const allResolved: Record<string, unknown>[] = [];
+  const all = vi.fn().mockResolvedValue({ results: allResolved });
+  const bind = vi.fn(() => ({ all }));
+  const prepare = vi.fn(() => ({ bind }));
+  return { prepare, bind, all };
 }
 
 describe('MetricsApi', () => {
   let api: MetricsApi;
-  let qaSpy: ReturnType<typeof vi.spyOn>;
   let qdSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     const config = mockConfig();
-    const metrics = mockMetrics();
-    const { prepare } = mockDb();
-    api = new MetricsApi(config, metrics as never, { prepare } as never);
-    qaSpy = vi.spyOn(api as never, 'queryAnalytics').mockResolvedValue([]);
+    const db = mockDb();
+    api = new MetricsApi(config, { prepare: db.prepare } as never);
+
+    // Spy on the private queryD1 method
     qdSpy = vi.spyOn(api as never, 'queryD1').mockResolvedValue([]);
   });
 
@@ -109,7 +94,7 @@ describe('MetricsApi', () => {
     });
 
     it('возвращает 500 при ошибке в обработчике', async () => {
-      qaSpy.mockRejectedValue(new Error('test error'));
+      qdSpy.mockRejectedValue(new Error('test error'));
       const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=7d'));
       expect(res.status).toBe(500);
       const body = await res.json();
@@ -119,24 +104,53 @@ describe('MetricsApi', () => {
 
   describe('summary', () => {
     it('возвращает корректную структуру с данными', async () => {
-      qaSpy
-        .mockResolvedValueOnce([{ total_claims: 10 }])
-        .mockResolvedValueOnce([{ unique_users: 5 }])
+      // period rows (code_type, cnt, unique_users)
+      qdSpy
         .mockResolvedValueOnce([
-          { type: 'percent20', cnt: 6 },
-          { type: 'first_wave_price', cnt: 4 },
-        ]);
-      qdSpy.mockResolvedValueOnce([
-        { key: 'percent20', cnt: 50 },
-        { key: 'first_wave_price', cnt: 20 },
-      ]);
+          { type: 'percent20', cnt: 6, unique_users: 3 },
+          { type: 'first_wave_price', cnt: 4, unique_users: 2 },
+        ])
+        // all-time rows
+        .mockResolvedValueOnce([
+          { type: 'percent20', cnt: 20, unique_users: 10 },
+          { type: 'first_wave_price', cnt: 15, unique_users: 8 },
+        ])
+        // period role rows
+        .mockResolvedValueOnce([
+          { role: 'org', cnt: 3 },
+          { role: 'volunteer', cnt: 2 },
+        ])
+        // all-time role rows
+        .mockResolvedValueOnce([
+          { role: 'org', cnt: 10 },
+          { role: 'volunteer', cnt: 8 },
+        ])
+        // codes remaining
+        .mockResolvedValueOnce([
+          { key: 'percent20', cnt: 50 },
+          { key: 'first_wave_price', cnt: 20 },
+        ])
+        // codes total
+        .mockResolvedValueOnce([
+          { key: 'percent20', cnt: 56 },
+          { key: 'first_wave_price', cnt: 24 },
+        ])
+        // archived
+        .mockResolvedValueOnce([])
+        // unique users (period)
+        .mockResolvedValueOnce([{ cnt: 4 }])
+        // unique users (all-time)
+        .mockResolvedValueOnce([{ cnt: 15 }]);
 
       const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=7d'));
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.totalClaims).toBe(10);
-      expect(body.uniqueUsers).toBe(5);
+      expect(body.uniqueUsers).toBe(4);
       expect(body.claimsByType).toEqual({ percent20: 6, first_wave_price: 4 });
+      expect(body.totalClaimsAllTime).toBe(35);
+      expect(body.uniqueUsersAllTime).toBe(15);
+      expect(body.uniqueUsersByRole).toEqual({ org: 3, volunteer: 2 });
       expect(body.codesRemaining.total).toBe(70);
       expect(body.codesRemaining.byType).toEqual({ percent20: 50, first_wave_price: 20 });
       expect(body.availableTypes).toEqual(['percent20', 'first_wave_price']);
@@ -158,30 +172,33 @@ describe('MetricsApi', () => {
       expect(body.availableTypes).toEqual([]);
     });
 
-    it('intervalClause 24h генерирует правильный интервал', async () => {
+    it('period 24h использует SQLite -24 hours', async () => {
+      qdSpy.mockResolvedValue([]);
       const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=24h'));
       expect(res.status).toBe(200);
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '24' HOUR"));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining("-24 hours'"));
     });
 
-    it('timeLowerBound all использует 1000 YEAR', async () => {
+    it('period all использует -1000 years', async () => {
+      qdSpy.mockResolvedValue([]);
       const res = await api.handle(new Request('http://localhost/api/metrics/summary?period=all'));
       expect(res.status).toBe(200);
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining("-1000 years'"));
     });
 
-    it('intervalClause неизвестного периода использует 7d по умолчанию', async () => {
+    it('неизвестный период использует -7 days по умолчанию', async () => {
+      qdSpy.mockResolvedValue([]);
       const res = await api.handle(
         new Request('http://localhost/api/metrics/summary?period=unknown')
       );
       expect(res.status).toBe(200);
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '7' DAY"));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining("-7 days'"));
     });
   });
 
   describe('timeseries', () => {
     it('возвращает данные, сгруппированные по дням', async () => {
-      qaSpy.mockResolvedValueOnce([
+      qdSpy.mockResolvedValueOnce([
         { day: '2026-06-01', discount_type: 'percent20', cnt: 3 },
         { day: '2026-06-01', discount_type: 'first_wave_price', cnt: 1 },
         { day: '2026-06-02', discount_type: 'percent20', cnt: 2 },
@@ -203,7 +220,7 @@ describe('MetricsApi', () => {
     });
 
     it('возвращает почасовую гранулярность для 24h', async () => {
-      qaSpy.mockResolvedValueOnce([
+      qdSpy.mockResolvedValueOnce([
         { day: '2026-06-04 10:00:00', discount_type: 'percent20', cnt: 3 },
         { day: '2026-06-04 11:00:00', discount_type: 'percent20', cnt: 2 },
       ]);
@@ -222,16 +239,16 @@ describe('MetricsApi', () => {
       expect(body.points[1].percent20).toBe(2);
     });
 
-    it('использует INTERVAL 1 HOUR в SQL для 24h', async () => {
-      qaSpy.mockResolvedValueOnce([]);
+    it('использует strftime в SQL для hourly', async () => {
+      qdSpy.mockResolvedValueOnce([]);
       await api.handle(new Request('http://localhost/api/metrics/timeseries?period=24h'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1' HOUR"));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining("strftime('%Y-%m-%d %H:00:00'"));
     });
 
-    it('использует INTERVAL 1 DAY в SQL для 7d', async () => {
-      qaSpy.mockResolvedValueOnce([]);
+    it('использует strftime в SQL для daily', async () => {
+      qdSpy.mockResolvedValueOnce([]);
       await api.handle(new Request('http://localhost/api/metrics/timeseries?period=7d'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1' DAY"));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining("strftime('%Y-%m-%d'"));
     });
 
     it('возвращает пустой массив при отсутствии данных', async () => {
@@ -246,31 +263,20 @@ describe('MetricsApi', () => {
   });
 
   describe('users', () => {
-    it('возвращает топ пользователей и by_type из AE', async () => {
-      qaSpy
-        .mockResolvedValueOnce([{ unique_users: 2 }])
+    it('возвращает топ пользователей и by_type из одного D1 запроса', async () => {
+      qdSpy
+        // period data: один запрос с user_id, username, code_type, cnt
         .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', cnt: 5 },
-          { f1: '2', f2: 'bob', cnt: 2 },
+          { user_id: 1, username: 'alice', code_type: 'percent20', cnt: 3 },
+          { user_id: 1, username: 'alice', code_type: 'first_wave_price', cnt: 2 },
+          { user_id: 2, username: 'bob', code_type: 'percent20', cnt: 2 },
         ])
+        // all-time data
         .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', type: 'percent20', cnt: 3 },
-          { f1: '1', f2: 'alice', type: 'first_wave_price', cnt: 2 },
-          { f1: '2', f2: 'bob', type: 'percent20', cnt: 2 },
-        ])
-        .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', cnt: 5 },
-          { f1: '2', f2: 'bob', cnt: 2 },
-        ])
-        .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', type: 'percent20', cnt: 3 },
-          { f1: '1', f2: 'alice', type: 'first_wave_price', cnt: 2 },
-          { f1: '2', f2: 'bob', type: 'percent20', cnt: 2 },
+          { user_id: 1, code_type: 'percent20', cnt: 3 },
+          { user_id: 1, code_type: 'first_wave_price', cnt: 2 },
+          { user_id: 2, code_type: 'percent20', cnt: 2 },
         ]);
-      qdSpy.mockResolvedValueOnce([
-        { user_id: 1, username: 'alice' },
-        { user_id: 2, username: 'bob' },
-      ]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?limit=15&period=7d')
@@ -281,11 +287,9 @@ describe('MetricsApi', () => {
       expect(body.top[0].username).toBe('alice');
       expect(body.top[0].claims).toBe(5);
       expect(body.top[0].topType).toBe('percent20');
-      expect(body.top[0].claimsAllTime).toBe(5);
       expect(body.top[1].username).toBe('bob');
       expect(body.top[1].claims).toBe(2);
       expect(body.top[1].topType).toBe('percent20');
-      expect(body.top[1].claimsAllTime).toBe(2);
       expect(body.by_type.percent20).toHaveLength(2);
       expect(body.by_type.first_wave_price).toHaveLength(1);
       expect(body.by_type.percent20[0].claimsAllTime).toBe(3);
@@ -301,25 +305,15 @@ describe('MetricsApi', () => {
     });
 
     it('фильтрует по типу', async () => {
-      qaSpy
-        .mockResolvedValueOnce([{ unique_users: 2 }])
+      qdSpy
         .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', cnt: 2 },
-          { f1: '2', f2: 'bob', cnt: 1 },
+          { user_id: 1, username: 'alice', code_type: 'percent20', cnt: 2 },
+          { user_id: 2, username: 'bob', code_type: 'first_wave_price', cnt: 1 },
         ])
         .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', type: 'percent20', cnt: 2 },
-          { f1: '2', f2: 'bob', type: 'first_wave_price', cnt: 1 },
-        ])
-        .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', cnt: 2 },
-          { f1: '2', f2: 'bob', cnt: 1 },
-        ])
-        .mockResolvedValueOnce([
-          { f1: '1', f2: 'alice', type: 'percent20', cnt: 2 },
-          { f1: '2', f2: 'bob', type: 'first_wave_price', cnt: 1 },
+          { user_id: 1, code_type: 'percent20', cnt: 2 },
+          { user_id: 2, code_type: 'first_wave_price', cnt: 1 },
         ]);
-      qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?type=percent20&period=7d')
@@ -331,25 +325,10 @@ describe('MetricsApi', () => {
       expect(body.top[0].claims).toBe(2);
     });
 
-    it('typeFilter отклоняет невалидные имена типов', async () => {
-      const res = await api.handle(
-        new Request('http://localhost/api/metrics/users?type=%27%3B%20DROP%20TABLE--&period=7d')
-      );
-      expect(res.status).toBe(200);
-      for (const args of qaSpy.mock.calls) {
-        const sql = args[0] as string;
-        expect(sql).not.toContain('DROP');
-      }
-    });
-
     it('возвращает by_type с userId', async () => {
-      qaSpy
-        .mockResolvedValueOnce([{ unique_users: 1 }])
-        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', cnt: 3 }])
-        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', type: 'percent20', cnt: 3 }])
-        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', cnt: 3 }])
-        .mockResolvedValueOnce([{ f1: '1', f2: 'alice', type: 'percent20', cnt: 3 }]);
-      qdSpy.mockResolvedValueOnce([{ user_id: 1, username: 'alice' }]);
+      qdSpy
+        .mockResolvedValueOnce([{ user_id: 1, username: 'alice', code_type: 'percent20', cnt: 3 }])
+        .mockResolvedValueOnce([{ user_id: 1, code_type: 'percent20', cnt: 3 }]);
 
       const res = await api.handle(
         new Request('http://localhost/api/metrics/users?limit=15&period=7d')
@@ -370,7 +349,7 @@ describe('MetricsApi', () => {
     });
 
     it('возвращает суммы ошибок', async () => {
-      qaSpy.mockResolvedValueOnce([{ cnt: 2 }]).mockResolvedValueOnce([{ cnt: 5 }]);
+      qdSpy.mockResolvedValueOnce([{ cnt: 2 }]).mockResolvedValueOnce([{ cnt: 5 }]);
 
       const res = await api.handle(new Request('http://localhost/api/metrics/health'));
       const body = await res.json();
@@ -381,7 +360,7 @@ describe('MetricsApi', () => {
 
   describe('errors', () => {
     it('возвращает grouped данные', async () => {
-      qaSpy.mockResolvedValueOnce([
+      qdSpy.mockResolvedValueOnce([
         {
           event_type: 'auth',
           detail: 'agreemod',
@@ -422,59 +401,29 @@ describe('MetricsApi', () => {
     });
 
     it('передаёт фильтры type и result в SQL flat-запроса', async () => {
+      qdSpy.mockResolvedValueOnce([]);
       await api.handle(
         new Request('http://localhost/api/metrics/errors?type=auth&result=error&period=7d&limit=50')
       );
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("blob1 = 'auth'"));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("blob4 = 'error'"));
+      // Значения фильтров передаются как bind-параметры
+      expect(qdSpy).toHaveBeenCalledWith(
+        expect.stringContaining('event_type = ?'),
+        'auth',
+        'error',
+        expect.any(Number)
+      );
     });
 
     it('ограничивает limit 200', async () => {
+      qdSpy.mockResolvedValueOnce([]);
       await api.handle(new Request('http://localhost/api/metrics/errors?limit=999&period=7d'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT 200'));
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), 200);
     });
 
     it('использует по умолчанию limit 50 без grouped', async () => {
+      qdSpy.mockResolvedValueOnce([]);
       await api.handle(new Request('http://localhost/api/metrics/errors?period=7d'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT 50'));
-    });
-  });
-
-  describe('queryAnalytics (без CF_* секретов)', () => {
-    it('возвращает пустой массив без cfAccountId', async () => {
-      const config = mockConfig({ cfAccountId: '' });
-      const metrics = mockMetrics();
-      const { prepare } = mockDb();
-      const localApi = new MetricsApi(config, metrics as never, { prepare } as never);
-      const res = await localApi.handle(
-        new Request('http://localhost/api/metrics/summary?period=7d')
-      );
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.totalClaims).toBe(0);
-    });
-
-    it('возвращает пустой массив при period=all', async () => {
-      qaSpy.mockResolvedValue([]);
-      await api.handle(new Request('http://localhost/api/metrics/errors?period=all'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '1000' YEAR"));
-    });
-
-    it('возвращает пустой массив при period=30d', async () => {
-      qaSpy.mockResolvedValue([]);
-      await api.handle(new Request('http://localhost/api/metrics/errors?period=30d'));
-      expect(qaSpy).toHaveBeenCalledWith(expect.stringContaining("INTERVAL '30' DAY"));
-    });
-
-    it('возвращает пустой массив без cfAnalyticsToken', async () => {
-      const config = mockConfig({ cfAnalyticsToken: '' });
-      const metrics = mockMetrics();
-      const { prepare } = mockDb();
-      const localApi = new MetricsApi(config, metrics as never, { prepare } as never);
-      const res = await localApi.handle(
-        new Request('http://localhost/api/metrics/summary?period=7d')
-      );
-      expect(res.status).toBe(200);
+      expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), 50);
     });
   });
 });

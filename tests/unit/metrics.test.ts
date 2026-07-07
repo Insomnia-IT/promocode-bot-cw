@@ -5,16 +5,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MetricEvent, MetricsService } from '../../src/metrics';
 
-function makeAnalyticsMock() {
-  return {
-    writeDataPoint: vi.fn(),
-  };
+function makeD1Mock() {
+  const run = vi.fn().mockResolvedValue({ success: true });
+  const bind = vi.fn(() => ({ run }));
+  const prepare = vi.fn(() => ({ bind }));
+  return { prepare, bind, run };
+}
+
+function makeCtxMock() {
+  return { waitUntil: vi.fn() };
 }
 
 describe('MetricsService', () => {
-  it('пишет data point при вызове track', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+  it('пишет в D1 при вызове track', () => {
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
     svc.track(MetricEvent.CLAIM, {
       userId: 123,
@@ -23,125 +29,98 @@ describe('MetricsService', () => {
       result: 'success',
     });
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['123'],
-      blobs: ['claim', 'volunteer', 'percentage', 'success', ''],
-      doubles: [1, 0],
-    });
+    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO log_event'));
+    expect(db.bind).toHaveBeenCalledWith(123, 'claim', 'volunteer', 'percentage', 'success', '');
+    expect(ctx.waitUntil).toHaveBeenCalled();
   });
 
   it('не пишет если disabled', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine, false);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never, false);
 
     svc.track(MetricEvent.CLAIM);
-    expect(ae.writeDataPoint).not.toHaveBeenCalled();
+    expect(db.prepare).not.toHaveBeenCalled();
   });
 
-  it('не пишет если нет binding', () => {
-    const svc = new MetricsService(undefined);
-
+  it('не пишет если нет binding (undefined db)', () => {
+    const svc = new MetricsService(undefined as never, undefined as never);
     svc.track(MetricEvent.CLAIM);
     // no error
   });
 
   it('helper claim() вызывает track с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
     svc.claim(456, 'org', 'first_wave_price', 'success', 'testuser');
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['456'],
-      blobs: ['claim', 'org', 'first_wave_price', 'success', 'testuser'],
-      doubles: [1, 0],
-    });
+    expect(db.prepare).toHaveBeenCalled();
+    expect(db.bind).toHaveBeenCalledWith(
+      456,
+      'claim',
+      'org',
+      'first_wave_price',
+      'success',
+      'testuser'
+    );
   });
 
   it('helper auth() вызывает track с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
     svc.auth(789, 'agreemod', 'success', 'hr');
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['789'],
-      blobs: ['auth', 'hr', 'agreemod', 'success', ''],
-      doubles: [1, 0],
-    });
+    expect(db.bind).toHaveBeenCalledWith(789, 'auth', 'hr', 'agreemod', 'success', '');
   });
 
   it('helper fileUpload() вызывает track с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
-    svc.fileUpload(111, 'csv', 'success', 42);
+    svc.fileUpload(111, 'csv', 'success');
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['111'],
-      blobs: ['file_upload', 'admin', 'csv', 'success', ''],
-      doubles: [1, 42],
-    });
+    expect(db.bind).toHaveBeenCalledWith(111, 'file_upload', 'admin', 'csv', 'success', '');
   });
 
   it('helper command() вызывает track с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
     svc.command(222, 'volunteer', '/claim');
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['222'],
-      blobs: ['command', 'volunteer', '/claim', '', ''],
-      doubles: [1, 0],
-    });
+    expect(db.bind).toHaveBeenCalledWith(222, 'command', 'volunteer', '/claim', '', '');
   });
 
   it('helper spam() вызывает track с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+    const db = makeD1Mock();
+    const ctx = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx as never);
 
     svc.spam(333);
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['333'],
-      blobs: ['spam', '', '', '', ''],
-      doubles: [1, 0],
-    });
+    expect(db.bind).toHaveBeenCalledWith(333, 'spam', '', '', '', '');
   });
 
-  it('helper timing() вызывает writeDataPoint с правильными аргументами', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
+  it('setCtx обновляет ExecutionContext', () => {
+    const db = makeD1Mock();
+    const ctx1 = makeCtxMock();
+    const ctx2 = makeCtxMock();
+    const svc = new MetricsService(db as never, ctx1 as never);
 
-    svc.timing('parse', 500);
+    svc.track(MetricEvent.CLAIM, { userId: 1 });
+    expect(ctx1.waitUntil).toHaveBeenCalledTimes(1);
+    expect(ctx2.waitUntil).not.toHaveBeenCalled();
 
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['0'],
-      blobs: ['timing', 'file_processing', 'parse', '', ''],
-      doubles: [1, 500],
-    });
-  });
+    svc.setCtx(ctx2 as never);
+    svc.track(MetricEvent.CLAIM, { userId: 2 });
 
-  it('helper timing() использует 0 по умолчанию', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine);
-
-    svc.timing('init');
-
-    expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ['0'],
-      blobs: ['timing', 'file_processing', 'init', '', ''],
-      doubles: [1, 0],
-    });
-  });
-
-  it('helper timing() ничего не делает если disabled', () => {
-    const ae = makeAnalyticsMock();
-    const svc = new MetricsService(ae as unknown as AnalyticsEngine, false);
-
-    svc.timing('step', 100);
-
-    expect(ae.writeDataPoint).not.toHaveBeenCalled();
+    expect(ctx2.waitUntil).toHaveBeenCalledTimes(1);
+    expect(ctx1.waitUntil).toHaveBeenCalledTimes(1);
   });
 });

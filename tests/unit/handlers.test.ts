@@ -430,9 +430,20 @@ describe('auth middleware', () => {
     const ctx = makeCtx();
     // Auth middleware — второй use (индекс 1), пропускаем антиспам (0)
     await middlewares[1]?.fn(ctx, next);
-    expect(db.upsertUser).toHaveBeenCalledWith(12345, 'testuser', '[волонтёр] Test User');
+    expect(db.upsertUser).toHaveBeenCalledWith(
+      12345,
+      'testuser',
+      '[волонтёр] Test User',
+      'volunteer'
+    );
     expect(next).toHaveBeenCalled();
-    expect(metrics.auth).toHaveBeenCalledWith(12345, 'agreemod', 'success', 'volunteer', 'testuser');
+    expect(metrics.auth).toHaveBeenCalledWith(
+      12345,
+      'agreemod',
+      'success',
+      'volunteer',
+      'testuser'
+    );
   });
 
   it('отвечает системной ошибкой при недоступности Agreemod (без fallback)', async () => {
