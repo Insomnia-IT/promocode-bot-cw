@@ -97,17 +97,30 @@ FROM ${dataset};`;
     throw new Error(`Неожиданный формат ответа AE: ${JSON.stringify(json).slice(0, 300)}`);
   }
 
-  const columnNames = (json.meta || []).map((col) => col.name);
+  const meta = json.meta || [];
+  const columnNames = meta.map((col) => col.name);
+
+  console.error(`📊 Получено ${json.data.length} записей`);
+  if (json.data.length > 0) {
+    const sample = json.data[0];
+    console.error(
+      `📋 Формат data: ${Array.isArray(sample) ? 'массив массивов' : 'массив объектов'}`
+    );
+    console.error(`📋 Первая запись: ${JSON.stringify(sample).slice(0, 300)}`);
+  }
 
   const rows = json.data.map((values) => {
-    const obj = {};
-    columnNames.forEach((name, i) => {
-      obj[name] = values[i];
-    });
-    return obj;
+    if (Array.isArray(values)) {
+      const obj = {};
+      columnNames.forEach((name, i) => {
+        obj[name] = values[i];
+      });
+      return obj;
+    }
+    return values;
   });
 
-  console.error(`📊 Получено ${rows.length} записей из AE`);
+  console.error(`✅ Смаппировано ${rows.length} записей`);
   return rows;
 }
 
