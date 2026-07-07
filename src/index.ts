@@ -127,6 +127,14 @@ export default {
 
       // API-эндпоинты для дашборда (после db — нужен для codesRemaining + dynamic types)
       const url = new URL(request.url);
+
+      // Health-check endpoint (без зависимостей, всегда отвечает сразу)
+      if (url.pathname === '/health') {
+        return new Response(JSON.stringify({ status: 'ok', timestamp: Date.now() }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
       if (url.pathname.startsWith('/api/')) {
         const api = new MetricsApi(config, dbBinding);
         return api.handle(request);

@@ -818,6 +818,28 @@ async function applyFlatFilters() {
   await showErrorFlat(errorFilters.type, errorFilters.result, errorFilters.detail);
 }
 
+function renderWorkerStatus(health) {
+  const el = document.getElementById('workerStatus');
+  if (!el) return;
+
+  if (!health) {
+    el.className = 'worker-status red';
+    el.textContent = '\uD83D\uDD34 Worker недоступен';
+    return;
+  }
+
+  if (health.status === 'unreachable') {
+    el.className = 'worker-status red';
+    el.textContent = '\uD83D\uDD34 Worker недоступен';
+  } else if (health.hasErrors) {
+    el.className = 'worker-status yellow';
+    el.textContent = `\uD83D\uDFE1 Есть проблемы: ${health.systemErrors} ошиб(ка/ки/ок) в последних запросах`;
+  } else {
+    el.className = 'worker-status green';
+    el.textContent = '\uD83D\uDFE2 Всё хорошо';
+  }
+}
+
 async function loadAll() {
   const errorEl = document.getElementById('error');
   errorEl.textContent = '';
@@ -880,6 +902,8 @@ async function loadAll() {
     const filteredHeading = document.getElementById('filteredLeadersHeading');
     if (filteredHeading)
       filteredHeading.textContent = `🏆 Топ пользователей · ${periodLabelShort(currentPeriod)}`;
+
+    renderWorkerStatus(health);
 
     errorGroupsCache = errorsResp;
     if (!errorUserInteracting) {
