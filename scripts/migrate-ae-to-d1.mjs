@@ -25,8 +25,14 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
 const ACCOUNT_ID = process.env.CF_ACCOUNT_ID;
 const API_TOKEN = process.env.CF_ANALYTICS_TOKEN;
-const DATASET = process.env.AE_DATASET || 'promocode_bot_production_metrics';
+const AE_DATASET = process.env.AE_DATASET; // если не задан — попробуем все варианты
 const OUTPUT_FILE = process.env.OUTPUT_FILE || 'migration.sql';
+
+const KNOWN_DATASETS = [
+  'promocode_bot_production_metrics',
+  'promocode_bot_metrics',
+  'promocode_bot_staging_metrics',
+];
 
 if (!ACCOUNT_ID || !API_TOKEN) {
   console.error('Ошибка: задайте CF_ACCOUNT_ID и CF_ANALYTICS_TOKEN');
@@ -64,12 +70,11 @@ function mapRow(row) {
 VALUES (${userId}, ${escapeSql(eventType)}, ${escapeSql(role)}, ${escapeSql(detail)}, ${escapeSql(result)}, ${escapeSql(username)}, ${escapeSql(ts)});`;
 }
 
-async function queryAE() {
+async function queryAE(dataset) {
   const sql = `SELECT timestamp, index1, blob1, blob2, blob3, blob4, blob5, double1, double2
-FROM ${DATASET};`;
+FROM ${dataset};`;
 
-  console.error(`📡 Запрос к AE dataset "${DATASET}"...`);
-  console.error(`SQL: ${sql}`);
+  console.error(`📡 Запрос к AE dataset "${dataset}"...`);
 
   const url = `${CF_API_BASE}/accounts/${ACCOUNT_ID}/analytics_engine/sql`;
   const res = await fetch(url, {
@@ -86,48 +91,50 @@ FROM ${DATASET};`;
     throw new Error(`AE API error ${res.status}: ${body}`);
   }
 
-  const text = await res.text();
+  const json = await res.json();
 
-  const lines = text.trim().split('\n').filter(Boolean);
-  if (lines.length === 0) {
-    console.error('⚠️  AE dataset пуст. Нет данных для миграции.');
-    return [];
+  if (!json || !Array.isArray(json.data)) {
+    throw new Error(`Неожиданный формат ответа AE: ${JSON.stringify(json).slice(0, 300)}`);
   }
 
-  const first = lines[0];
+  const columnNames = (json.meta || []).map((col) => col.name);
 
-  if (first.startsWith('[')) {
-    const rows = JSON.parse(text);
-    if (!Array.isArray(rows)) {
-      throw new Error(`Неожиданный формат ответа AE (не массив): ${text.slice(0, 200)}`);
-    }
-    return rows;
-  }
+  const rows = json.data.map((values) => {
+    const obj = {};
+    columnNames.forEach((name, i) => {
+      obj[name] = values[i];
+    });
+    return obj;
+  });
 
-  if (first.startsWith('{')) {
-    return lines
-      .map((line) => {
-        try {
-          return JSON.parse(line);
-        } catch {
-          console.error(`⚠️  Не удалось распарсить строку AE: ${line.slice(0, 200)}`);
-          return null;
-        }
-      })
-      .filter(Boolean);
-  }
-
-  throw new Error(`Неизвестный формат ответа AE. Первая строка: ${first.slice(0, 200)}`);
+  console.error(`📊 Получено ${rows.length} записей из AE`);
+  return rows;
 }
 
 async function main() {
-  const rows = await queryAE();
-  console.error(`📊 Получено ${rows.length} записей из AE`);
+  const datasets = AE_DATASET ? [AE_DATASET] : KNOWN_DATASETS;
+  let rows = [];
+  let usedDataset = '';
+
+  for (const ds of datasets) {
+    rows = await queryAE(ds);
+    usedDataset = ds;
+    if (rows.length > 0) break;
+  }
 
   if (rows.length === 0) {
-    console.error('✅ Миграция не требуется — данных нет.');
+    if (AE_DATASET) {
+      console.error(`✅ В "${AE_DATASET}" данных нет.`);
+    } else {
+      console.error(
+        `✅ Ни в одном известном датасете данных нет. Просмотрены: ${KNOWN_DATASETS.join(', ')}`
+      );
+    }
+    console.error('Миграция не требуется.');
     process.exit(0);
   }
+
+  console.error(`📊 Получено ${rows.length} записей из "${usedDataset}"`);
 
   const fs = await import('node:fs');
 
