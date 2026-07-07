@@ -375,7 +375,7 @@ HSODAHOAH,500
 ### Дашборд (Cloudflare Pages)
 
 Бот поставляется с SPA-дашбордом на Chart.js, который показывает бизнес-метрики
-из Analytics Engine.
+из D1 (таблицы `log_code_usage`, `log_event`, `code`).
 
 #### URL дашборда
 
@@ -396,11 +396,12 @@ https://{project-name}.pages.dev
 
 #### Как работает
 
-`dashboard/_worker.js` — Pages Functions прокси:
-- Запросы `/api/metrics/*` перенаправляет на Worker с метриками (URL из `API_BASE`)
+`dashboard/_worker.js` — Pages Functions с прямыми D1-запросами:
+- Запросы `/api/metrics/*` выполняет SQL-запросы к D1 (содержит полную копию логики эндпоинтов)
 - Статику (`index.html`, `app.js`) отдаёт через `env.ASSETS`
+- Для проверки статуса Worker опционально пингует `{API_BASE}/health`
 
-URL Worker задаётся через переменную окружения `API_BASE` в Cloudflare Pages.
+D1 binding (`DB`) настраивается в Cloudflare Pages Dashboard → Settings → Functions → D1 Database Bindings.
 
 #### API эндпоинты дашборда
 
@@ -409,14 +410,14 @@ URL Worker задаётся через переменную окружения `
 | `GET /api/metrics/summary` | `period=7d` | period, totalClaims, uniqueUsers, claimsByType, totalClaimsAllTime, uniqueUsersAllTime, claimsByTypeAllTime, uniqueUsersByRole, uniqueUsersByRoleAllTime, codesRemaining, codesTotal (total + byType), archived, archived_by_type, availableTypes, typeLabels, fixedTypes |
 | `GET /api/metrics/timeseries` | `period=7d` | claims по дням (24h — по часам) с разбивкой по типам |
 | `GET /api/metrics/users` | `limit=5&period=7d&type=` | топ пользователей (userId, username, claims, topType, rank, claimsAllTime) + by_type (userId, username, claims, claimsAllTime) |
-| `GET /api/metrics/health` | — | systemErrors, spamTriggers за 24ч |
+| `GET /api/metrics/health` | — | systemErrors, spamTriggers, workerOk, hasErrors, status за 24ч |
 | `GET /api/metrics/errors` | `grouped=1&period=7d` | Сводка ошибок: группы по (event_type, result, detail) с count и временным окном |
 | `GET /api/metrics/errors` | `type=auth&result=error&detail=agreemod&limit=200&period=7d` | Лог ошибок с фильтром по типу, результату и детали |
 
 #### Просмотр метрик без дашборда
 
 1. **В Telegram:** `/metrics` (админ) — текстовая сводка за 24ч
-2. **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
+2. **Вручную через wrangler:** `npx wrangler d1 execute promocode-bot-db-{env} --remote --command "SELECT * FROM log_event ORDER BY created_dt DESC LIMIT 50"`
 
 ---
 
@@ -494,4 +495,4 @@ npx wrangler d1 execute new-database --file=backup.sql
 - **Agreemod не использует fallback.** Если `useAgreemod: true` и API недоступен, пользователь получает `Что-то пошло не так. Пожалуйста, попробуй позже.` Чтобы переключить бота на hardcoded-списки, установи `useAgreemod: false` в `app.config.ts`.
 - Direction-based HR-детекция работает через `participations[].direction_uuid`. Если API возвращает UUID направлений — HR определяется автоматически.
 - `app.config.ts` коммитится в git. При изменении лимитов или режима аутентификации нужно задеплоить бота.
-- Для работы метрик и дашборда нужны `CF_ACCOUNT_ID` и `CF_ANALYTICS_TOKEN`. Без них метрики не записываются, основной функционал бота работает.
+- Все метрики хранятся в D1 (таблица `log_event`). Для просмотра метрик через дашборд необходим D1 binding в Cloudflare Pages Dashboard.

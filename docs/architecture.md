@@ -20,8 +20,8 @@
 │  │                  │              │                                 │   │
 │  │              texts.ts      config.ts                              │   │
 │  │                  │              │                                 │   │
- │  │      metrics.ts ──► Analytics Engine (write)                      │
- │  │      api.ts ◄── Analytics Engine (read)                           │   │
+  │  │      metrics.ts ──► D1 (log_event, write)                         │
+  │  │      api.ts ◄── D1 (log_event + log_code_usage, read)             │   │
 │  └───────────────────────────────────────────────────────────────────┘   │
 │                              │                                           │
 │                              ▼                                           │
@@ -42,7 +42,6 @@
 - **Telegram API** — получение обновлений через webhook, отправка сообщений
 - **Agreemod API** — поиск пользователя по Telegram username (если useAgreemod: true)
 - **Cloudflare D1** — SQLite-совместимая база данных
-- **Cloudflare Analytics Engine** — хранение временных рядов бизнес-метрик (записывается через `ANALYTICS` binding)
 - **Cloudflare Pages** — хостинг статического дашборда (dashboard/), который запрашивает API метрик через `/api/metrics/*`
 
 **Пользователи:**
@@ -66,8 +65,8 @@ src/
 ├── config.ts         # Загрузка и валидация wrangler vars
 ├── texts.ts          # Каталог всех пользовательских текстов
 ├── types.ts          # Типы и интерфейсы
-├── metrics.ts        # Сервис метрик (fire-and-forget запись в Analytics Engine)
-├── api.ts            # REST API для дашборда (прокси к Analytics Engine SQL API)
+├── metrics.ts        # Сервис метрик (fire-and-forget запись в D1 log_event)
+├── api.ts            # REST API для дашборда (чтение из D1: log_event + log_code_usage + code)
 ├── file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
 └── global.d.ts       # Декларация типов для импорта .txt
 
@@ -76,12 +75,14 @@ app.config.ts         # Публичная конфигурация (лимит�
 dashboard/
 ├── index.html        # Chart.js SPA с тёмной темой
 ├── app.js            # Логика дашборда: графики, топ-5, period switcher
-└── _worker.js        # Pages Functions прокси
+└── _worker.js        # Pages Functions: прямые D1-запросы (не прокси)
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
-├── inject-db-id.mjs  # Подстановка database_id и ANALYTICS_DATASET при деплое
-└── restore-db-id.mjs # Восстановление wrangler.jsonc
+├── inject-db-id.mjs  # Подстановка database_id при деплое
+├── restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
+├── backfill-roles.mjs# Одноразовый backfill ролей в user.role через Agreemod API
+└── migrate-ae-to-d1.mjs # Одноразовая миграция исторических метрик из AE в D1
 
 docs/
 ├── architecture.md           # C4-модель + описание архитектуры
@@ -95,11 +96,12 @@ docs/
 
 Worker обрабатывает три типа запросов:
 
-1. **`/api/*`** — передаются в `MetricsApi.handle()` (5 эндпоинтов для дашборда)
-2. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
-3. **Всё остальное** — webhook от Telegram, обрабатывается grammY
+1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
+2. **`/api/*`** — передаются в `MetricsApi.handle()` (5 эндпоинтов для дашборда)
+3. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
+4. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
-API-эндпоинты проксируют SQL-запросы к Analytics Engine через `api.cloudflare.com/client/v4/accounts/{id}/analytics_engine/sql`.
+Все данные API-эндпоинты читают напрямую из D1 (таблицы `log_code_usage`, `log_event`, `code`, `user`).
 
 ### Поток запроса (пример: /claim)
 
@@ -182,30 +184,32 @@ API-эндпоинты проксируют SQL-запросы к Analytics Engi
  4. Форматирование текста → ответ (MarkdownV2)
 ```
 
-### Метрики (Analytics Engine)
+### Метрики (D1 log_event)
 
-**Dataset:** задаётся через env-переменную `ANALYTICS_DATASET` (из `.vars`). Fallback: `promocode_bot_metrics`. Для staging/production используются отдельные датасеты (`promocode_bot_staging_metrics`, `promocode_bot_production_metrics`).
+Все метрики пишутся в таблицу **`log_event`** базы D1 через `MetricsService.track()` (fire-and-forget, через `ctx.waitUntil()`).
 
-**Схема data point:**
+**Схема таблицы:**
 | Поле | Тип | Описание |
 |---|---|---|
-| `index1` | string | `user_id` (ключ семплирования) |
-| `blob1` | string | `event_type`: `claim`, `auth`, `file_upload`, `command`, `spam`, `timing`, `system_error` |
-| `blob2` | string | `role`: `org`, `hr`, `volunteer`, `admin` |
-| `blob3` | string | `detail`: discount_type / auth_source / command / file_type |
-| `blob4` | string | `result`: `success`, `denied`, `not_found`, `error`, `no_username`, `limit_exceeded`, `no_codes` |
-| `blob5` | string | `username`: Telegram username (для отображения в дашборде) |
-| `double1` | number | `count` (всегда 1) |
-| `double2` | number | `value` (loaded_count, processing_ms) |
+| `id` | INTEGER | PK, автоинкремент |
+| `user_id` | BIGINT | Telegram user_id (NULL если неизвестен) |
+| `event_type` | TEXT | `claim`, `auth`, `file_upload`, `command`, `spam`, `system_error` |
+| `role` | TEXT | `org`, `hr`, `volunteer`, `admin` |
+| `detail` | TEXT | discount_type / auth_source / command / file_type |
+| `result` | TEXT | `success`, `denied`, `not_found`, `error`, `no_username`, `limit_exceeded`, `no_codes` |
+| `username` | TEXT | Telegram username |
+| `created_dt` | TEXT | ISO-дата события |
 
-**API дашборда** (прокси к Analytics Engine SQL API):
-- `GET /api/metrics/summary?period=7d` — сводка (period, totalClaims, uniqueUsers, claimsByType, totalClaimsAllTime, uniqueUsersAllTime, claimsByTypeAllTime, uniqueUsersByRole, uniqueUsersByRoleAllTime, codesRemaining, codesTotal, archived, archived_by_type, availableTypes, typeLabels, fixedTypes)
-- `GET /api/metrics/timeseries?period=7d` — claims по дням (24h — по часам) и типам
+**API дашборда** (читает из D1 напрямую, 6 эндпоинтов):
+- `GET /api/metrics/summary?period=7d` — сводка
+- `GET /api/metrics/timeseries?period=7d` — claims по дням/часам
 - `GET /api/metrics/users?limit=5&period=7d&type=` — топ пользователей
-- `GET /api/metrics/health` — systemErrors, spamTriggers за 24ч
-- `GET /api/metrics/errors?limit=50&period=7d` — лог ошибок (auth, claim, system_error) с username, ролью, типом
+- `GET /api/metrics/health` — ошибки и спам за 24ч + статус Worker
+- `GET /api/metrics/errors?grouped=1&period=7d` — группы ошибок
+- `GET /api/metrics/errors?type=auth&result=error&limit=200&period=7d` — лог ошибок с фильтром
 
 **Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.
+`dashboard/_worker.js` читает D1 напрямую (не прокси к Worker).
 
 ---
 

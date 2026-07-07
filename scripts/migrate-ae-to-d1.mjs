@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+
+/**
+ * Переносит все исторические данные из Analytics Engine в D1 (log_event).
+ *
+ * Analytics Engine — append-only хранилище, которое было удалено из биндингов Worker.
+ * Данные в нём всё ещё существуют и доступны через CF SQL API.
+ * Этот скрипт читает все записи и генерирует SQL-файл для вставки в D1.
+ *
+ * Использование:
+ *   export CF_ACCOUNT_ID=<account_id>
+ *   export CF_ANALYTICS_TOKEN=<api_token>
+ *   export AE_DATASET=promocode_bot_production_metrics  # опционально
+ *   node scripts/migrate-ae-to-d1.mjs
+ *   npx wrangler d1 execute promocode-bot-db-production --remote --file=migration.sql
+ *
+ * Внимание:
+ *   - `timing` events теряют числовое значение (processing_ms),
+ *     оно добавляется в detail: "xlsx_parse | 150ms"
+ *   - `double1` (count, всегда 1) не переносится — log_event не хранит его
+ *   - `double2` для non-timing событий игнорируется (0)
+ */
+
+const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
+
+const ACCOUNT_ID = process.env.CF_ACCOUNT_ID;
+const API_TOKEN = process.env.CF_ANALYTICS_TOKEN;
+const DATASET = process.env.AE_DATASET || 'promocode_bot_production_metrics';
+const OUTPUT_FILE = process.env.OUTPUT_FILE || 'migration.sql';
+
+if (!ACCOUNT_ID || !API_TOKEN) {
+  console.error('Ошибка: задайте CF_ACCOUNT_ID и CF_ANALYTICS_TOKEN');
+  console.error('  export CF_ACCOUNT_ID=<account_id>');
+  console.error('  export CF_ANALYTICS_TOKEN=<api_token>');
+  process.exit(1);
+}
+
+function escapeSql(val) {
+  if (val === null || val === undefined) return 'NULL';
+  const s = String(val).replace(/'/g, "''");
+  return `'${s}'`;
+}
+
+function parseUserId(index1) {
+  if (!index1 || index1 === '') return 'NULL';
+  const n = Number(index1);
+  return Number.isNaN(n) ? `'${index1}'` : String(Math.floor(n));
+}
+
+function mapRow(row) {
+  const userId = parseUserId(row.index1);
+  const eventType = row.blob1 || '';
+  const role = row.blob2 || '';
+  let detail = row.blob3 || '';
+  const result = row.blob4 || '';
+  const username = row.blob5 || '';
+  const ts = row.timestamp || new Date().toISOString();
+
+  if (eventType === 'timing' && row.double2) {
+    detail = detail ? `${detail} | ${row.double2}ms` : `${row.double2}ms`;
+  }
+
+  return `INSERT INTO log_event (user_id, event_type, role, detail, result, username, created_dt)
+VALUES (${userId}, ${escapeSql(eventType)}, ${escapeSql(role)}, ${escapeSql(detail)}, ${escapeSql(result)}, ${escapeSql(username)}, ${escapeSql(ts)});`;
+}
+
+async function queryAE() {
+  const sql = `SELECT timestamp, index1, blob1, blob2, blob3, blob4, blob5, double1, double2
+FROM ${DATASET};`;
+
+  console.error(`📡 Запрос к AE dataset "${DATASET}"...`);
+  console.error(`SQL: ${sql}`);
+
+  const url = `${CF_API_BASE}/accounts/${ACCOUNT_ID}/analytics_engine/sql`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_TOKEN}`,
+      'Content-Type': 'text/plain',
+    },
+    body: sql,
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`AE API error ${res.status}: ${body}`);
+  }
+
+  const text = await res.text();
+
+  const lines = text.trim().split('\n').filter(Boolean);
+  if (lines.length === 0) {
+    console.error('⚠️  AE dataset пуст. Нет данных для миграции.');
+    return [];
+  }
+
+  const first = lines[0];
+
+  if (first.startsWith('[')) {
+    const rows = JSON.parse(text);
+    if (!Array.isArray(rows)) {
+      throw new Error(`Неожиданный формат ответа AE (не массив): ${text.slice(0, 200)}`);
+    }
+    return rows;
+  }
+
+  if (first.startsWith('{')) {
+    return lines
+      .map((line) => {
+        try {
+          return JSON.parse(line);
+        } catch {
+          console.error(`⚠️  Не удалось распарсить строку AE: ${line.slice(0, 200)}`);
+          return null;
+        }
+      })
+      .filter(Boolean);
+  }
+
+  throw new Error(`Неизвестный формат ответа AE. Первая строка: ${first.slice(0, 200)}`);
+}
+
+async function main() {
+  const rows = await queryAE();
+  console.error(`📊 Получено ${rows.length} записей из AE`);
+
+  if (rows.length === 0) {
+    console.error('✅ Миграция не требуется — данных нет.');
+    process.exit(0);
+  }
+
+  const fs = await import('node:fs');
+
+  let count = 0;
+  const stream = fs.createWriteStream(OUTPUT_FILE);
+  stream.write('-- Migration from Analytics Engine to D1 (log_event)\n');
+  stream.write(`-- Generated: ${new Date().toISOString()}\n`);
+  stream.write(`-- Dataset: ${DATASET}\n`);
+  stream.write(`-- Records: ${rows.length}\n\n`);
+
+  for (const row of rows) {
+    const stmt = mapRow(row);
+    stream.write(`${stmt}\n`);
+    count++;
+    if (count % 1000 === 0) {
+      console.error(`⏳ Обработано ${count}/${rows.length} записей...`);
+    }
+  }
+
+  stream.end();
+  console.error(`✅ Сгенерирован ${OUTPUT_FILE} (${count} INSERT-ов)`);
+  console.error('');
+  console.error('🚀 Для импорта в D1 выполните:');
+  console.error(
+    `  npx wrangler d1 execute promocode-bot-db-production --remote --file=${OUTPUT_FILE}`
+  );
+}
+
+main().catch((e) => {
+  console.error('❌', e.message || e);
+  process.exit(1);
+});

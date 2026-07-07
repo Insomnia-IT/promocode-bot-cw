@@ -6,8 +6,8 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 Конфигурация разделена на две части:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, Analytics Engine binding, secrets declaration, observability). `database_id` и имя датасета `ANALYTICS` — плейсхолдеры,
-  подставляются pre-deploy скриптом `scripts/inject-db-id.mjs`.
+  (D1 binding, Durable Object, secrets declaration, observability). `database_id` — плейсхолдер,
+  подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
   Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
   Типы биндингов генерируются автоматически (`npm run gen:types`).
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
@@ -45,11 +45,10 @@ npx wrangler d1 create promocode-bot-db-production
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
-`database_id` и имя датасета Analytics Engine не хранятся напрямую в `wrangler.jsonc` — вместо них используются
-плейсхолдеры (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__` и
-`__ANALYTICS_DATASET_STAGING__` / `__ANALYTICS_DATASET_PRODUCTION__`).
-Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальные значения из `.vars` файла,
-post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдеры обратно.
+`database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используются
+плейсхолдеры (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальное значение из `.vars` файла,
+post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдер обратно.
 
 > Для локальной разработки (`npm run dev`) используется `wrangler dev --env staging`,
 > который берёт конфигурацию D1 из `env.staging`. Локально D1 эмулируется miniflare,
@@ -73,17 +72,10 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
-| `ANALYTICS_DATASET` | Нет | Имя датасета Analytics Engine (по умолчанию `promocode_bot_metrics`). Для staging/production задаётся в `.vars` | — |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
 | `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
-| `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID | Cloudflare Dashboard → Workers → Account ID |
-| `CF_ANALYTICS_TOKEN` | Нет (без метрик) | API-токен с правом Analytics Read | Cloudflare Dashboard → My Profile → API Tokens → Create → Analytics Read |
-
-> **Для работы метрик и дашборда** нужны `CF_ACCOUNT_ID` и `CF_ANALYTICS_TOKEN`.
-> Без них метрики не записываются (ошибок нет — просто игнорируются), и API дашборда
-> возвращает пустые данные. Основная функциональность бота работает без них.
 
 > **Интеграционные тесты с Agreemod:** для запуска нужны креды
 > `AGREEMOD_LOGIN` / `AGREEMOD_PASSWORD` и подготовленная фикстура
@@ -121,36 +113,19 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 
 При изменении настроек — задеплоить бота (`npm run deploy:staging`).
 
-### 6. Analytics Engine
-
-Analytics Engine включается автоматически при деплое через binding в `wrangler.jsonc`:
-
-```json
-"analytics_engine_datasets": [
-  {
-    "binding": "ANALYTICS",
-    "dataset": "__ANALYTICS_DATASET_STAGING__"
-  }
-]
-```
-
-Отдельного создания dataset не требуется — он создаётся при первой записи data point.
-Без токена `CF_ANALYTICS_TOKEN` метрики всё равно пишутся в Analytics Engine
-(через `writeDataPoint()`), но API для дашборда не может их прочитать.
-
-### 7. Деплой (staging)
+### 6. Деплой (staging)
 
 ```bash
 npm run deploy:staging
 ```
 
-### 8. Установить webhook
+### 7. Установить webhook
 
 ```bash
 curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={STAGING_WEBHOOK_SECRET}"
 ```
 
-### 9. Проверить работу
+### 8. Проверить работу
 
 Отправить `/start` боту в Telegram.
 
@@ -162,20 +137,19 @@ curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://pro
 
 ### Как это работает
 
-`dashboard/_worker.js` — Pages Functions прокси, который:
+`dashboard/_worker.js` — Pages Functions, который читает данные напрямую из D1:
 
-- Запросы к `/api/metrics/*` перенаправляет на Worker с метриками (URL берётся из переменной окружения `API_BASE`)
+- Запросы к `/api/metrics/*` выполняет SQL-запросы к D1 (содержит полную копию логики эндпоинтов)
 - Всё остальное (`index.html`, `app.js`) отдаёт как статику через `env.ASSETS`
+- Для проверки статуса Worker опционально пингует `{API_BASE}/health`
 
-**Важно:** URL Worker **не хардкодится** в коде — он задаётся через переменную окружения
-в Cloudflare Pages Dashboard. Это позволяет менять целевой Worker без передеплоя дашборда.
+**Важно:** необходим D1 binding в Cloudflare Pages Dashboard (см. ниже).
 
 ### Через Wrangler CLI
 
 ---
-**Staging и production — разные Pages-проекты.** Оба используют один и тот же код из `dashboard/`, но с разным `API_BASE`:
-- staging-дашборд → `API_BASE: https://promocode-bot-staging.{subdomain}.workers.dev`
-- production-дашборд → `API_BASE: https://promocode-bot-production.{subdomain}.workers.dev`
+**Staging и production — разные Pages-проекты.** Оба используют один и тот же код из `dashboard/`,
+но с разным D1 binding и опциональным `API_BASE` (только для пинга Worker).
 
 Создаётся каждый проект один раз (через CLI или веб-интерфейс), затем деплоится отдельно:
 
@@ -224,30 +198,24 @@ npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard-prod
 > **Примечание:** После первого деплоя SSL-сертификат может разъезжаться по edge несколько минут.
 > Если браузер показывает `SSL_ERROR_NO_CYPHER_OVERLAP` — подождать и обновить страницу.
 
-### Настройка переменных окружения
+### D1 binding в Cloudflare Pages
 
-После деплоя нужно указать URL Worker с метриками:
+`_worker.js` использует привязку к D1 для прямых запросов:
 
 | № | Действие |
 |---|----------|
 | 1 | Cloudflare Dashboard → Workers & Pages → **{PAGES_PROJECT_NAME}** |
-| 2 | Вкладка **Settings** → **Environment variables** (в разделе Production) |
-| 3 | **Add variable** → имя: `API_BASE`, значение: полный URL до Worker (без слеша на конце) |
+| 2 | Вкладка **Settings** → **Functions** → **D1 Database Bindings** |
+| 3 | **Add binding** → Variable name: `DB`, Database: `promocode-bot-db-production` (или `promocode-bot-db-staging`) |
 | 4 | Нажать **Save** |
 
-Пример значения `API_BASE`:
+После сохранения страница будет автоматически передеплоена — повторный деплой через CLI не требуется.
 
-```
-https://promocode-bot-staging.{subdomain}.workers.dev
-```
-
-**Без `/api/metrics`** — `_worker.js` подставляет путь автоматически.
-
-### Переменные окружения
+### Переменные окружения (опционально)
 
 | Переменная | Обязательная? | Описание |
 |---|---|---|
-| `API_BASE` | ✅ Да | Полный URL до Cloudflare Worker, например `https://promocode-bot-staging.{subdomain}.workers.dev` |
+| `API_BASE` | Нет | URL Worker для пинга `/health` (только для индикатора статуса в дашборде). Пример: `https://promocode-bot-production.{subdomain}.workers.dev` |
 
 ---
 

@@ -30,7 +30,7 @@ Telegram-бот для выдачи промокодов (скидочных к�
 | `sql:` | Есть | Убрана |
 | Тексты | Разбросаны по коду | `texts.ts` — единый файл |
 | Ролевая модель | `isOrg` + `isVolunteer` (булевы) | Единое поле `role` (org/hr/volunteer) |
-| Метрики | Нет | Cloudflare Analytics Engine + SPA дашборд |
+| Метрики | Нет | D1 (log_event) + SPA дашборд |
 | Деплой | SSH + docker-compose | `wrangler deploy` |
 
 ## Команды бота
@@ -114,22 +114,20 @@ SKDJFHLKS,0.2
 
 ## Бизнес-метрики
 
-Проект собирает бизнес-метрики в **Cloudflare Analytics Engine** (dataset `promocode_bot_metrics`):
+Проект собирает бизнес-метрики в таблицу **`log_event`** базы D1:
 
 | Тип события | Точки сбора |
 |------------|------------|
 | `claim` | success, limit_exceeded, no_codes |
 | `auth` | success (agreemod/hardcoded/admin), denied, not_found, no_username |
-| `file_upload` | success/fail + loaded count |
+| `file_upload` | успех/ошибка + количество загруженных |
 | `command` | любая команда + роль |
 | `spam` | антиспам сработал |
-| `timing` | время выполнения операции (xlsx_parse, db_batch, …) |
 | `system_error` | необработанная ошибка grammY |
 
 **Просмотр метрик:**
 1. **В Telegram:** `/metrics` (только админы)
 2. **В дашборде:** Cloudflare Pages (`dashboard/`) — [docs/admin.md](docs/admin.md#дашборд-cloudflare-pages)
-3. **В Cloudflare Dashboard:** Analytics → Analytics Engine → `promocode_bot_metrics`
 
 ## Быстрый старт
 
@@ -137,7 +135,7 @@ SKDJFHLKS,0.2
 
 - Node.js 22+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)
-- Аккаунт Cloudflare с включёнными Workers, D1 и Analytics Engine
+- Аккаунт Cloudflare с включёнными Workers и D1
 - Telegram бот, созданный через [@BotFather](https://t.me/BotFather)
 
 ### 1. Клонировать и установить зависимости
@@ -171,13 +169,10 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
-| `ANALYTICS_DATASET` | Нет | Имя датасета Analytics Engine (по умолчанию `promocode_bot_metrics`). Для staging/production задаётся в `.vars` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — runtime-ошибка при useAgreemod: true; не нужен при false) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
-| `CF_ACCOUNT_ID` | Нет (без метрик) | Cloudflare Account ID |
-| `CF_ANALYTICS_TOKEN` | Нет (без метрик) | API-токен с правом Analytics Read |
 
 ### 4. Создать hardcoded-списки
 

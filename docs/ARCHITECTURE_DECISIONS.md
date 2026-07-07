@@ -108,7 +108,7 @@
   - `buildConfigText()` асинхронный, принимает опциональный `agreemod?: AgreemodClient`
     - Удалены тесты, проверявшие fallback поведение; добавлены тесты для new режима и systemError
 
-### AD-008: Временный костыль для AE-записей из broken-периода
+### AD-008: Временный костыль для AE-записей из broken-периода _(superseded by AE→D1 migration)_
 
 - **Дата**: 2026-06-07
 - **Контекст**: При смене схемы AE (commit 36279d3) index1 и blob5 поменялись
@@ -117,10 +117,10 @@
 - **Решение**: В `api.ts` resolve-функция `uid(f1,f2)` и errorsFlat post-process
   читают оба поля, определяют числовое (userId) и строковое (username).
 - **Последствия**:
-  - Все периоды отображаются корректно
+  - Все периоды отображались корректно
   - Оверхед: `isNaN`, map accumulations
-  - **TODO: удалить после вытеснения broken-записей из AE**
-  - При удалении: вернуть SQL к `SELECT index1 AS user_id, blob5 AS username`,
-    убрать resolve-функции и f1/f2 алиасы
+  - **Неактуально после AE→D1 миграции** — Analytics Engine больше не используется,
+    `api.ts` читает данные напрямую из D1. При Phase 2 (удаление api.ts) resolve-функции
+    будут удалены вместе с классом MetricsApi.
 
 

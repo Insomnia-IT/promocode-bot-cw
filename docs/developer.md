@@ -7,7 +7,7 @@
 - Node.js 22+
 - npm 9+
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) (`npm install -g wrangler`)
-- Аккаунт Cloudflare с включёнными Workers, D1 и Analytics Engine
+- Аккаунт Cloudflare с включёнными Workers и D1
 
 ### Установка
 
@@ -21,8 +21,6 @@ npm install
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
    D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
-   **Новые секреты** (для метрик): `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` — опциональны локально,
-   без них метрики не пишутся, остальная функциональность работает.
 
 2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
@@ -68,8 +66,8 @@ src/
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и интерфейсы
-  metrics.ts      # Сервис бизнес-метрик (Analytics Engine, fire-and-forget)
-  api.ts          # REST API для дашборда (5 эндпоинтов, прокси Analytics Engine SQL API)
+  metrics.ts      # Сервис бизнес-метрик (D1 log_event, fire-and-forget)
+  api.ts          # REST API для дашборда (6 эндпоинтов, чтение из D1)
   file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
@@ -78,7 +76,7 @@ app.config.ts     # Публичная конфигурация (лимиты, �
 dashboard/
   index.html      # Chart.js SPA (тёмная тема, period switcher)
   app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
-  _worker.js      # Pages Functions прокси (/api/metrics/* → Worker, статика → env.ASSETS)
+  _worker.js      # Pages Functions: прямые D1-запросы (статика → env.ASSETS, /api/metrics/* → D1)
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
@@ -236,19 +234,19 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 
 ## Бизнес-метрики
 
-Метрики пишутся в Cloudflare Analytics Engine (binding `ANALYTICS`). Имя датасета задаётся через env-переменную `ANALYTICS_DATASET` (из `.vars`). Для staging используется отдельный датасет (`promocode_bot_staging_metrics`), для production — свой (`promocode_bot_production_metrics`). Fallback: `promocode_bot_metrics`.
+Метрики пишутся в таблицу `log_event` базы D1 через `MetricsService.track()`.
+Запись fire-and-forget через `ctx.waitUntil()` — не добавляет latency ответу пользователя.
 
-**7 типов событий:**
+**6 типов событий:**
 - `claim` — выдача промокода (success / limit_exceeded / no_codes)
 - `auth` — аутентификация (success, denied, not_found, no_username, error)
 - `file_upload` — загрузка файла (success, fail)
 - `command` — любая команда (с именем команды)
 - `spam` — антиспам сработал
-- `timing` — время выполнения операции (processing_ms)
 - `system_error` — необработанная ошибка grammY (error)
 
-**Для локальной разработки** метрики не пишутся без binding `ANALYTICS` — сервис корректно
-работает и без них. При деплое binding подставляется автоматически из `wrangler.jsonc`.
+**Для локальной разработки** метрики пишутся в эмулируемый D1 (miniflare) — никаких
+дополнительных секретов не требуется.
 
 **Дашборд** — статический SPA в `dashboard/`, деплоится отдельно в Cloudflare Pages.
-Запрашивает данные через `/api/metrics/*` эндпоинты этого же Worker.
+`dashboard/_worker.js` читает данные напрямую из D1 (не прокси к Worker).
