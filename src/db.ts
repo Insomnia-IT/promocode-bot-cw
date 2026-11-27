@@ -14,16 +14,9 @@ const SCHEMA_STATEMENTS = [
   'CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS idx_log_user_type ON log_code_usage(user_id, code_type)',
   `CREATE TABLE IF NOT EXISTS pending_code (code TEXT PRIMARY KEY, amount INTEGER NOT NULL, raw_value TEXT NOT NULL, is_percentage INTEGER NOT NULL DEFAULT 0, created_dt TEXT NOT NULL DEFAULT (datetime('now')))`,
-  `CREATE TABLE IF NOT EXISTS log_event (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id BIGINT,
-    event_type TEXT NOT NULL,
-    role TEXT DEFAULT '',
-    detail TEXT DEFAULT '',
-    result TEXT DEFAULT '',
-    username TEXT DEFAULT '',
-    created_dt TEXT NOT NULL
-  )`,
+  // ВАЖНО: D1Database.exec() разбивает запрос по переводам строк, поэтому
+  // каждый стейтмент — в одну строку, иначе SQLite падает с "incomplete input".
+  `CREATE TABLE IF NOT EXISTS log_event (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT, event_type TEXT NOT NULL, role TEXT DEFAULT '', detail TEXT DEFAULT '', result TEXT DEFAULT '', username TEXT DEFAULT '', created_dt TEXT NOT NULL)`,
 ];
 
 /** SQL для дополнительных индексов (выполняются после таблиц, безопасны для повторения). */

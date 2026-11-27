@@ -38,6 +38,25 @@ describe('Database', () => {
       // 5 schema + 3 extra indexes + 1 ALTER TABLE user + 1 ALTER retry
       expect(d1.exec).toHaveBeenCalledTimes(10);
     });
+
+    /**
+     * Регрессия: D1Database.exec() разбивает вход по переводам строк и
+     * выполняет каждую строку как отдельный запрос. Многострочный
+     * CREATE TABLE падал с SQLITE_ERROR "incomplete input", db.init()
+     * бросал D1_EXEC_ERROR, и первый же апдейт от Telegram получал 500.
+     */
+    it('не передаёт в exec() многострочные запросы', async () => {
+      const d1 = mockD1Database();
+      // Эмуляция реального D1: строка с переводом строки → ошибка.
+      d1.exec.mockImplementation(async (sql: string) => {
+        if (sql.includes('\n')) {
+          throw new Error(`D1_EXEC_ERROR: Error in line 1: ${sql.slice(0, 40)}: incomplete input`);
+        }
+      });
+
+      const db = createDb(d1);
+      await expect(db.init()).resolves.toBeUndefined();
+    });
   });
 
   describe('upsertUser', () => {
