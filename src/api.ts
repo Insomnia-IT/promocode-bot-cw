@@ -71,10 +71,10 @@ export class MetricsApi {
 
   private async queryD1(sql: string, ...bindings: unknown[]): Promise<Record<string, unknown>[]> {
     try {
-      const stmt = this.db.prepare(sql);
-      if (bindings.length > 0) {
-        stmt.bind(...bindings);
-      }
+      // bind() возвращает НОВЫЙ statement, а не мутирует текущий —
+      // результат обязательно нужно присвоить, иначе параметры не свяжутся.
+      const stmt =
+        bindings.length > 0 ? this.db.prepare(sql).bind(...bindings) : this.db.prepare(sql);
       const result = await stmt.all();
       return (result.results ?? []) as Record<string, unknown>[];
     } catch (e) {

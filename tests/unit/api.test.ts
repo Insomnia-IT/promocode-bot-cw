@@ -426,4 +426,48 @@ describe('MetricsApi', () => {
       expect(qdSpy).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), 50);
     });
   });
+
+  /**
+   * Регрессия: D1PreparedStatement.bind() возвращает НОВЫЙ statement,
+   * а не мутирует текущий. Если результат bind() не присвоить, запрос
+   * выполняется с несвязанными параметрами и падает — а queryD1 глотает
+   * ошибку и возвращает пустой список. Так лог ошибок в дашборде стал
+   * пустым при непустой сводке.
+   */
+  describe('реальный путь bind → all (без мока queryD1)', () => {
+    it('flat-запрос возвращает строки, а не пустой список', async () => {
+      const rows = [
+        {
+          timestamp: '2026-11-26 14:52:25',
+          event_type: 'auth',
+          role: '',
+          detail: 'agreemod',
+          result: 'not_found',
+          user_id: 8411964424,
+          username: 'gutorol',
+        },
+      ];
+
+      // Строгий мок: bind() возвращает новый statement, как в настоящем D1.
+      // all() на несвязанном statement бросает — analogous to D1_ERROR.
+      const makeStmt = (bound: boolean) => ({
+        bind: vi.fn(() => makeStmt(true)),
+        all: vi.fn(async () => {
+          if (!bound) throw new Error('D1_ERROR: unbound parameter');
+          return { results: rows };
+        }),
+      });
+
+      const db = { prepare: vi.fn(() => makeStmt(false)) };
+      api = new MetricsApi(mockConfig(), db as never);
+
+      const res = await api.handle(
+        new Request('http://localhost/api/metrics/errors?period=all&limit=50')
+      );
+      const body = (await res.json()) as { errors: unknown[] };
+
+      expect(body.errors).toHaveLength(1);
+      expect(body.errors[0]).toMatchObject({ username: 'gutorol', result: 'not_found' });
+    });
+  });
 });

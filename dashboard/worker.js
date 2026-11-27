@@ -41,8 +41,9 @@ function timeLowerBound(period) {
 
 async function queryD1(db, sql, ...bindings) {
   try {
-    const stmt = db.prepare(sql);
-    if (bindings.length > 0) stmt.bind(...bindings);
+    // bind() возвращает НОВЫЙ statement, а не мутирует текущий —
+    // результат обязательно нужно присвоить, иначе параметры не свяжутся.
+    const stmt = bindings.length > 0 ? db.prepare(sql).bind(...bindings) : db.prepare(sql);
     const result = await stmt.all();
     return result.results ?? [];
   } catch (e) {
