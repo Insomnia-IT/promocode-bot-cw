@@ -66,44 +66,117 @@ function json(status, body) {
   });
 }
 
+/**
+ * TTL кэша (в секундах) для каждого кэшируемого API-эндпоинта.
+ * summary/timeseries/users обновляются раз в 15 минут, health/errors — раз в 5.
+ * Эндпоинты, отсутствующие в карте, не кэшируются.
+ */
+const CACHE_TTL = {
+  '/api/metrics/summary': 900,
+  '/api/metrics/timeseries': 900,
+  '/api/metrics/users': 900,
+  '/api/metrics/health': 300,
+  '/api/metrics/errors': 300,
+};
+
+/**
+ * Отдаёт закэшированный ответ, если он есть и не истёк; иначе вызывает
+ * handler, кэширует успешный (200) ответ и возвращает его.
+ *
+ * Cache API (caches.default) доступен на free tier. При любой ошибке кэша
+ * (недоступен, put/match упал) происходит прозрачный fallback на прямой
+ * вызов handler — кэш не является обязательным для работы.
+ *
+ * @param {Request} request — исходный запрос (используется его URL как ключ).
+ * @param {number} ttl — время жизни кэша в секундах.
+ * @param {() => Promise<Response>} handler — обработчик, дающий свежий ответ.
+ * @returns {Promise<Response>} ответ из кэша или свежий.
+ */
+async function withCache(request, ttl, handler) {
+  const cache = caches.default;
+  const cacheKey = new Request(request.url, { method: 'GET' });
+
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Кэш недоступен — идём напрямую к handler.
+  }
+
+  const res = await handler();
+  if (res.status === 200) {
+    const headers = new Headers(res.headers);
+    headers.set('Cache-Control', `public, max-age=${ttl}`);
+    const toCache = new Response(res.body, { status: res.status, headers });
+    try {
+      await cache.put(cacheKey, toCache.clone());
+    } catch {
+      // Не удалось закэшировать — не критично, отдаём свежий ответ.
+    }
+    return toCache;
+  }
+  return res;
+}
+
+/**
+ * Маршрутизирует запрос к нужному обработчику метрик или отдаёт статику.
+ * Вынесено из fetch, чтобы оборачивать только кэшируемые API-маршруты.
+ *
+ * @param {Request} request — входящий запрос.
+ * @param {Env} env — биндинги воркера (DB, BOT, ASSETS).
+ * @param {URL} url — разобранный URL запроса.
+ * @returns {Promise<Response>} ответ воркера.
+ */
+async function routeRequest(request, env, url) {
+  try {
+    if (url.pathname === '/api/metrics/summary') return summary(env.DB, url);
+    if (url.pathname === '/api/metrics/timeseries') return timeseries(env.DB, url);
+    if (url.pathname === '/api/metrics/users') return users(env.DB, url);
+    if (url.pathname === '/api/metrics/health') return health(env.DB, env);
+    if (url.pathname === '/api/metrics/errors') {
+      if (url.searchParams.get('grouped') === '1') return errorsGrouped(env.DB, url);
+      return errorsFlat(env.DB, url);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return json(500, { error: msg });
+  }
+
+  return env.ASSETS.fetch(request);
+}
+
 async function summary(db, url) {
   const period = url.searchParams.get('period') ?? '7d';
   const lower = timeLowerBound(period);
 
-  const [
-    periodRows,
-    allTimeRows,
-    periodRoleRows,
-    allTimeRoleRows,
-    codesRows,
-    codesTotalRows,
-    archivedRows,
-    uniquePeriodRows,
-    uniqueAllTimeRows,
-  ] = await Promise.all([
+  // Консолидация: 5 запросов вместо 9 за счёт условной агрегации
+  // (период + всё время в одном запросе через SUM(CASE WHEN ...)).
+  const [typeRows, roleRows, codesRows, archivedRows, uniqueRows] = await Promise.all([
     queryD1(
       db,
-      `SELECT code_type AS type, COUNT(*) AS cnt, COUNT(DISTINCT user_id) AS unique_users FROM log_code_usage WHERE claimed_dt >= ${lower} GROUP BY code_type`
+      `SELECT code_type AS type,
+         COUNT(*) AS cnt_all,
+         SUM(CASE WHEN claimed_dt >= ?1 THEN 1 ELSE 0 END) AS cnt_period,
+         COUNT(DISTINCT user_id) AS users_all,
+         COUNT(DISTINCT CASE WHEN claimed_dt >= ?1 THEN user_id END) AS users_period
+       FROM log_code_usage GROUP BY code_type`,
+      lower
     ),
     queryD1(
       db,
-      'SELECT code_type AS type, COUNT(*) AS cnt, COUNT(DISTINCT user_id) AS unique_users FROM log_code_usage GROUP BY code_type'
+      `SELECT u.role AS role,
+         COUNT(DISTINCT lcu.user_id) AS cnt_all,
+         COUNT(DISTINCT CASE WHEN lcu.claimed_dt >= ?1 THEN lcu.user_id END) AS cnt_period
+       FROM log_code_usage lcu JOIN "user" u ON u.user_id = lcu.user_id
+       WHERE u.role IS NOT NULL AND u.role != '' GROUP BY u.role`,
+      lower
     ),
     queryD1(
       db,
-      `SELECT u.role, COUNT(DISTINCT lcu.user_id) AS cnt FROM log_code_usage lcu JOIN "user" u ON u.user_id = lcu.user_id WHERE lcu.claimed_dt >= ${lower} AND u.role IS NOT NULL AND u.role != '' GROUP BY u.role`
-    ),
-    queryD1(
-      db,
-      `SELECT u.role, COUNT(DISTINCT lcu.user_id) AS cnt FROM log_code_usage lcu JOIN "user" u ON u.user_id = lcu.user_id WHERE u.role IS NOT NULL AND u.role != '' GROUP BY u.role`
-    ),
-    queryD1(
-      db,
-      `SELECT c.type AS key, COUNT(*) AS cnt FROM code c WHERE c.used_dt IS NULL AND c.type != 'archived' GROUP BY c.type`
-    ),
-    queryD1(
-      db,
-      `SELECT c.type AS key, COUNT(*) AS cnt FROM code c WHERE c.type != 'archived' GROUP BY c.type`
+      `SELECT c.type AS key,
+         COUNT(*) AS cnt_total,
+         SUM(CASE WHEN c.used_dt IS NULL THEN 1 ELSE 0 END) AS cnt_remaining
+       FROM code c WHERE c.type != 'archived' GROUP BY c.type`
     ),
     queryD1(
       db,
@@ -111,55 +184,50 @@ async function summary(db, url) {
     ),
     queryD1(
       db,
-      `SELECT COUNT(DISTINCT user_id) AS cnt FROM log_code_usage WHERE claimed_dt >= ${lower}`
+      `SELECT COUNT(DISTINCT user_id) AS cnt_all,
+         COUNT(DISTINCT CASE WHEN claimed_dt >= ?1 THEN user_id END) AS cnt_period
+       FROM log_code_usage`,
+      lower
     ),
-    queryD1(db, 'SELECT COUNT(DISTINCT user_id) AS cnt FROM log_code_usage'),
   ]);
 
   let totalClaims = 0;
-  const claimsByType = {};
-  const typeSet = new Set();
-  for (const r of periodRows) {
-    const t = String(r.type ?? '');
-    const cnt = Number(r.cnt ?? 0);
-    claimsByType[t] = cnt;
-    totalClaims += cnt;
-    typeSet.add(t);
-  }
-
   let totalClaimsAllTime = 0;
+  const claimsByType = {};
   const claimsByTypeAllTime = {};
-  for (const r of allTimeRows) {
+  const typeSet = new Set();
+  for (const r of typeRows) {
     const t = String(r.type ?? '');
-    const cnt = Number(r.cnt ?? 0);
-    claimsByTypeAllTime[t] = cnt;
-    totalClaimsAllTime += cnt;
+    const cntAll = Number(r.cnt_all ?? 0);
+    const cntPeriod = Number(r.cnt_period ?? 0);
+    claimsByTypeAllTime[t] = cntAll;
+    claimsByType[t] = cntPeriod;
+    totalClaims += cntPeriod;
+    totalClaimsAllTime += cntAll;
     typeSet.add(t);
   }
 
   const uniqueUsersByRole = {};
-  for (const r of periodRoleRows) uniqueUsersByRole[String(r.role ?? '')] = Number(r.cnt ?? 0);
   const uniqueUsersByRoleAllTime = {};
-  for (const r of allTimeRoleRows)
-    uniqueUsersByRoleAllTime[String(r.role ?? '')] = Number(r.cnt ?? 0);
+  for (const r of roleRows) {
+    const role = String(r.role ?? '');
+    uniqueUsersByRoleAllTime[role] = Number(r.cnt_all ?? 0);
+    uniqueUsersByRole[role] = Number(r.cnt_period ?? 0);
+  }
 
   let codesRemainingTotal = 0;
   const codesRemainingByType = {};
-  for (const r of codesRows) {
-    const key = String(r.key ?? '');
-    const cnt = Number(r.cnt ?? 0);
-    codesRemainingByType[key] = cnt;
-    codesRemainingTotal += cnt;
-    typeSet.add(key);
-  }
-
   let codesTotalAll = 0;
   const codesTotalByType = {};
-  for (const r of codesTotalRows) {
+  for (const r of codesRows) {
     const key = String(r.key ?? '');
-    const cnt = Number(r.cnt ?? 0);
-    codesTotalByType[key] = cnt;
-    codesTotalAll += cnt;
+    const remaining = Number(r.cnt_remaining ?? 0);
+    const total = Number(r.cnt_total ?? 0);
+    codesRemainingByType[key] = remaining;
+    codesRemainingTotal += remaining;
+    codesTotalByType[key] = total;
+    codesTotalAll += total;
+    typeSet.add(key);
   }
 
   let archived = 0;
@@ -176,8 +244,8 @@ async function summary(db, url) {
   for (const dt of DISCOUNT_TYPES) typeLabels[dt.id] = dt.discountName;
   const fixedTypes = DISCOUNT_TYPES.filter((dt) => dt.category === 'fixed').map((dt) => dt.id);
 
-  const uniqueUsers = Number(uniquePeriodRows[0]?.cnt ?? 0);
-  const uniqueUsersAllTime = Number(uniqueAllTimeRows[0]?.cnt ?? 0);
+  const uniqueUsers = Number(uniqueRows[0]?.cnt_period ?? 0);
+  const uniqueUsersAllTime = Number(uniqueRows[0]?.cnt_all ?? 0);
 
   return json(200, {
     period,
@@ -250,39 +318,43 @@ async function users(db, url) {
   const safeLimit = Math.min(limit, 50);
   const typeNames = DISCOUNT_TYPES.map((dt) => dt.id);
 
-  const allRows = await queryD1(
+  // Один запрос вместо двух: период и всё время считаются вместе
+  // через условную агрегацию (cnt — за период, cnt_all — за всё время).
+  const rows = await queryD1(
     db,
-    `SELECT lcu.user_id, u.username, lcu.code_type, COUNT(*) AS cnt FROM log_code_usage lcu LEFT JOIN "user" u ON u.user_id = lcu.user_id WHERE lcu.claimed_dt >= ${lower} GROUP BY lcu.user_id, lcu.code_type`
-  );
-  const allTimeRows = await queryD1(
-    db,
-    'SELECT lcu.user_id, lcu.code_type, COUNT(*) AS cnt FROM log_code_usage lcu GROUP BY lcu.user_id, lcu.code_type'
+    `SELECT lcu.user_id, u.username, lcu.code_type,
+       COUNT(*) AS cnt_all,
+       SUM(CASE WHEN lcu.claimed_dt >= ?1 THEN 1 ELSE 0 END) AS cnt
+     FROM log_code_usage lcu LEFT JOIN "user" u ON u.user_id = lcu.user_id
+     GROUP BY lcu.user_id, lcu.code_type`,
+    lower
   );
 
   const userTotals = new Map();
   const userByType = new Map();
   const userNames = new Map();
+  const allTimeUserType = new Map();
 
-  for (const r of allRows) {
+  for (const r of rows) {
     const uid = Number(r.user_id ?? 0);
     if (!uid) continue;
     const type = String(r.code_type ?? '');
     const cnt = Number(r.cnt ?? 0);
-    userTotals.set(uid, (userTotals.get(uid) ?? 0) + cnt);
-    if (!userByType.has(uid)) userByType.set(uid, new Map());
-    userByType.get(uid).set(type, cnt);
-    if (!userNames.has(uid)) userNames.set(uid, String(r.username ?? uid));
+    const cntAll = Number(r.cnt_all ?? 0);
+    // all-time фиксируем для всех строк (нужно для claimsAllTime и by_type),
+    // но в period-структуры (userTotals/userByType) попадают только те,
+    // у кого есть выдачи за период — так total_users и лидеры совпадают
+    // с прежним поведением (раньше period-запрос фильтровал по claimed_dt).
+    allTimeUserType.set(`${uid}:${type}`, cntAll);
+    if (cnt > 0) {
+      userTotals.set(uid, (userTotals.get(uid) ?? 0) + cnt);
+      if (!userByType.has(uid)) userByType.set(uid, new Map());
+      userByType.get(uid).set(type, cnt);
+      if (!userNames.has(uid)) userNames.set(uid, String(r.username ?? uid));
+    }
   }
 
   const uniqueUsers = userTotals.size;
-
-  const allTimeUserType = new Map();
-  for (const r of allTimeRows) {
-    const uid = Number(r.user_id ?? 0);
-    if (!uid) continue;
-    const key = `${uid}:${String(r.code_type ?? '')}`;
-    allTimeUserType.set(key, Number(r.cnt ?? 0));
-  }
 
   let topEntries = Array.from(userTotals.entries());
   if (typeFilter) topEntries = topEntries.filter(([uid]) => userByType.get(uid)?.has(typeFilter));
@@ -460,21 +532,11 @@ async function errorsFlat(db, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
-    try {
-      if (url.pathname === '/api/metrics/summary') return summary(env.DB, url);
-      if (url.pathname === '/api/metrics/timeseries') return timeseries(env.DB, url);
-      if (url.pathname === '/api/metrics/users') return users(env.DB, url);
-      if (url.pathname === '/api/metrics/health') return health(env.DB, env);
-      if (url.pathname === '/api/metrics/errors') {
-        if (url.searchParams.get('grouped') === '1') return errorsGrouped(env.DB, url);
-        return errorsFlat(env.DB, url);
-      }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return json(500, { error: msg });
+    const ttl = CACHE_TTL[url.pathname];
+    // Ручное обновление из UI (nocache=1) обходит кэш и идёт прямо в D1.
+    if (ttl === undefined || url.searchParams.get('nocache') === '1') {
+      return routeRequest(request, env, url);
     }
-
-    return env.ASSETS.fetch(request);
+    return withCache(request, ttl, () => routeRequest(request, env, url));
   },
 };

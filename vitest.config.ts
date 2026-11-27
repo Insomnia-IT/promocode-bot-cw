@@ -2,10 +2,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,js}'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.ts', 'dashboard/**/*.js'],
       /**
        * Целевые пороги. Не блокируют CI, используются как ориентир.
        * handlers.ts и index.ts — интеграционные по природе (grammY runtime),

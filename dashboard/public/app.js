@@ -197,9 +197,14 @@ async function fetchJson(url) {
   return res.json();
 }
 
+// Когда true, safeFetch добавляет nocache=1 — воркер обходит кэш и читает D1.
+// Ставится кнопкой «↻ Обновить» на один цикл loadAll.
+let forceNoCache = false;
+
 async function safeFetch(url) {
   try {
-    return await fetchJson(url);
+    const effectiveUrl = forceNoCache ? `${url}${url.includes('?') ? '&' : '?'}nocache=1` : url;
+    return await fetchJson(effectiveUrl);
   } catch (e) {
     console.error(`API error: ${url}`, e);
     return null;
@@ -932,6 +937,7 @@ async function loadAll() {
 
     document.title = 'Бессонница: метрики промокодов';
   } finally {
+    forceNoCache = false;
     document.body.classList.remove('loading');
   }
 }
@@ -994,6 +1000,14 @@ for (const btn of document.querySelectorAll('#periodControls button[data-period]
   });
 }
 
+const refreshBtn = document.getElementById('refreshBtn');
+if (refreshBtn) {
+  refreshBtn.addEventListener('click', () => {
+    forceNoCache = true;
+    loadAll();
+  });
+}
+
 loadAll();
 
 setInterval(() => {
@@ -1002,8 +1016,12 @@ setInterval(() => {
   fresh.textContent = new Date().toLocaleString('ru-RU');
 }, 10_000);
 
+// Автообновление раз в час: ответы кэшируются на стороне воркера (15 мин),
+// а частый опрос жёг лимит D1 free tier (5M rows read/сутки).
+const REFRESH_MS = 3_600_000;
+
 async function scheduleNext() {
   await loadAll();
-  setTimeout(scheduleNext, 30_000);
+  setTimeout(scheduleNext, REFRESH_MS);
 }
-setTimeout(scheduleNext, 30_000);
+setTimeout(scheduleNext, REFRESH_MS);
