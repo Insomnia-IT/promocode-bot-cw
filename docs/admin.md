@@ -372,16 +372,16 @@ HSODAHOAH,500
 
 ---
 
-### Дашборд (Cloudflare Pages)
+### Дашборд (Workers static assets)
 
 Бот поставляется с SPA-дашбордом на Chart.js, который показывает бизнес-метрики
 из D1 (таблицы `log_code_usage`, `log_event`, `code`).
 
 #### URL дашборда
 
-Дашборд доступен по адресу Cloudflare Pages после деплоя:
+Дашборд деплоится отдельным Worker'ом и доступен по адресу:
 ```
-https://{project-name}.pages.dev
+https://insomnia-giver-bot-dashboard.{subdomain}.workers.dev
 ```
 
 #### Что показывает дашборд
@@ -396,12 +396,13 @@ https://{project-name}.pages.dev
 
 #### Как работает
 
-`dashboard/_worker.js` — Pages Functions с прямыми D1-запросами:
+`dashboard/worker.js` — Worker с прямыми D1-запросами:
 - Запросы `/api/metrics/*` выполняет SQL-запросы к D1 (содержит полную копию логики эндпоинтов)
-- Статику (`index.html`, `app.js`) отдаёт через `env.ASSETS`
-- Для проверки статуса Worker опционально пингует `{API_BASE}/health`
+- Статику (`public/index.html`, `public/app.js`) отдаёт биндинг `ASSETS`
+- Для проверки статуса бота пингует `{API_BASE}/health`
 
-D1 binding (`DB`) настраивается в Cloudflare Pages Dashboard → Settings → Functions → D1 Database Bindings.
+D1 binding (`DB`) и `API_BASE` заданы в `dashboard/wrangler.jsonc` для каждого окружения.
+Деплой: `npm run deploy:dashboard:staging` или `npm run deploy:dashboard:production`.
 
 #### API эндпоинты дашборда
 
@@ -495,4 +496,4 @@ npx wrangler d1 execute new-database --file=backup.sql
 - **Agreemod не использует fallback.** Если `useAgreemod: true` и API недоступен, пользователь получает `Что-то пошло не так. Пожалуйста, попробуй позже.` Чтобы переключить бота на hardcoded-списки, установи `useAgreemod: false` в `app.config.ts`.
 - Direction-based HR-детекция работает через `participations[].direction_uuid`. Если API возвращает UUID направлений — HR определяется автоматически.
 - `app.config.ts` коммитится в git. При изменении лимитов или режима аутентификации нужно задеплоить бота.
-- Все метрики хранятся в D1 (таблица `log_event`). Для просмотра метрик через дашборд необходим D1 binding в Cloudflare Pages Dashboard.
+- Все метрики хранятся в D1 (таблица `log_event`). Дашборд читает их напрямую через свой D1 binding (`DB`), заданный в `dashboard/wrangler.jsonc`.

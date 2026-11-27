@@ -10,6 +10,8 @@
     "deploy": "node scripts/ensure-txt.mjs && node scripts/inject-db-id.mjs production && wrangler deploy --env production --secrets-file .prod.vars && node scripts/restore-db-id.mjs",
     "deploy:staging": "node scripts/ensure-txt.mjs && node scripts/inject-db-id.mjs staging && wrangler deploy --env staging --secrets-file .stage.vars && node scripts/restore-db-id.mjs",
     "deploy:production": "node scripts/ensure-txt.mjs && node scripts/inject-db-id.mjs production && wrangler deploy --env production --secrets-file .prod.vars && node scripts/restore-db-id.mjs",
+    "deploy:dashboard:staging": "node scripts/inject-db-id.mjs staging && wrangler deploy -c dashboard/wrangler.jsonc --env staging && node scripts/restore-db-id.mjs",
+    "deploy:dashboard:production": "node scripts/inject-db-id.mjs production && wrangler deploy -c dashboard/wrangler.jsonc --env production && node scripts/restore-db-id.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

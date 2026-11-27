@@ -131,91 +131,58 @@ curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://pro
 
 ---
 
-## Деплой дашборда (Cloudflare Pages)
+## Деплой дашборда (Workers static assets)
 
-Дашборд — статический SPA в папке `dashboard/`. Деплоится отдельно в Cloudflare Pages.
+Дашборд — отдельный Worker: статика в `dashboard/public/`, API в `dashboard/worker.js`.
+Деплоится отдельно от бота, но тем же аккаунтом Cloudflare.
 
 ### Как это работает
 
-`dashboard/_worker.js` — Pages Functions, который читает данные напрямую из D1:
+`dashboard/worker.js` читает данные напрямую из D1:
 
-- Запросы к `/api/metrics/*` выполняет SQL-запросы к D1 (содержит полную копию логики эндпоинтов)
-- Всё остальное (`index.html`, `app.js`) отдаёт как статику через `env.ASSETS`
-- Для проверки статуса Worker опционально пингует `{API_BASE}/health`
+- Запросы к `/api/metrics/*` выполняет SQL-запросы к D1 (полная копия логики эндпоинтов)
+- Всё остальное (`index.html`, `app.js`) отдаёт биндинг `ASSETS` из `dashboard/public/`
+- `run_worker_first: ["/api/*"]` — воркер получает только API-запросы, статику edge отдаёт сам
+- Для индикатора статуса бота пингует `{API_BASE}/health`
 
-**Важно:** необходим D1 binding в Cloudflare Pages Dashboard (см. ниже).
+**Важно:** D1 binding и `API_BASE` заданы в `dashboard/wrangler.jsonc` для каждого окружения.
+`database_id` и адрес бота подставляются из `.vars` скриптом `inject-db-id.mjs` перед деплоем,
+в git хранятся только плейсхолдеры.
 
-### Через Wrangler CLI
-
----
-**Staging и production — разные Pages-проекты.** Оба используют один и тот же код из `dashboard/`,
-но с разным D1 binding и опциональным `API_BASE` (только для пинга Worker).
-
-Создаётся каждый проект один раз (через CLI или веб-интерфейс), затем деплоится отдельно:
+### Деплой
 
 ```bash
 # staging
-npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard-staging --branch main
+npm run deploy:dashboard:staging
 
 # production
-npx wrangler pages deploy dashboard/ --project-name promocode-bot-dashboard-production --branch main
+npm run deploy:dashboard:production
 ```
 
----
+Скрипты делают три шага: подстановка значений из `.vars` → `wrangler deploy -c dashboard/wrangler.jsonc --env <env>`
+→ восстановление конфига из бэкапа.
 
-При первом деплое wrangler спросит:
-- `Create a new project?` → Yes
-- `Enter the production branch name:` → укажи ветку, из которой планируешь развёртывать дашборд (обычно `main`).
+**Не деплоить вручную без `--env`.** Верхнеуровневый `name` в конфиге намеренно отличается от боевых
+имён, поэтому случайный `wrangler deploy -c dashboard/wrangler.jsonc` создаст мусорный воркер
+`insomnia-giver-bot-dashboard-local`, но не перезапишет staging или production.
 
-  Production branch — важная настройка: Cloudflare Pages считает production-окружением только деплои, пришедшие с этой ветки. `wrangler pages deploy` без `--branch` использует текущую git-ветку:
-  - Если ветка совпадает с production branch → обновляется основной URL (`{project}.pages.dev`)
-  - Если не совпадает → деплой уходит в preview (`{hash}.{project}.pages.dev`), основной URL не меняется
+Адреса после деплоя:
 
-  Уже ошиблись? Исправляется в настройках: Cloudflare Dashboard → Workers & Pages → проект → Settings → Build settings → Production branch.
+| Контур | URL |
+|---|---|
+| Staging | `https://insomnia-giver-bot-dashboard-staging.{subdomain}.workers.dev` |
+| Production | `https://insomnia-giver-bot-dashboard.{subdomain}.workers.dev` |
 
-  **Совет:** всегда указывай `--branch main` при деплое, чтобы явно задать ветку независимо от того, в какой ветке git вы находитесь:
-  ```bash
-  npx wrangler pages deploy dashboard/ --project-name {PAGES_PROJECT_NAME} --branch main
-  ```
-
-### Через веб-интерфейс Cloudflare
-
-| № | Действие |
-|---|----------|
-| 1 | Зайти в [Cloudflare Dashboard](https://dash.cloudflare.com) |
-| 2 | Workers & Pages → **Create** → **Pages** |
-| 3 | Выбрать **Connect to Git** (рекомендуется) или **Upload assets** |
-| 4 | **Connect to Git:** выбрать репозиторий → ветка → **Build output directory:** `dashboard` |
-| 5 | **Upload assets:** перетащить папку `dashboard/` в окно браузера |
-| 6 | Project name: `{PAGES_PROJECT_NAME}` (можно любое) |
-| 7 | Production branch: указать ветку для продакшен-деплоя |
-| 8 | Build command: оставить пустым |
-| 9 | Build output directory: `dashboard` |
-| 10 | Нажать **Save and Deploy** |
-
-После деплоя дашборд доступен по URL вида `https://{project-name}.pages.dev`.
-
-> **Примечание:** После первого деплоя SSL-сертификат может разъезжаться по edge несколько минут.
-> Если браузер показывает `SSL_ERROR_NO_CYPHER_OVERLAP` — подождать и обновить страницу.
-
-### D1 binding в Cloudflare Pages
-
-`_worker.js` использует привязку к D1 для прямых запросов:
-
-| № | Действие |
-|---|----------|
-| 1 | Cloudflare Dashboard → Workers & Pages → **{PAGES_PROJECT_NAME}** |
-| 2 | Вкладка **Settings** → **Functions** → **D1 Database Bindings** |
-| 3 | **Add binding** → Variable name: `DB`, Database: `promocode-bot-db-production` (или `promocode-bot-db-staging`) |
-| 4 | Нажать **Save** |
-
-После сохранения страница будет автоматически передеплоена — повторный деплой через CLI не требуется.
-
-### Переменные окружения (опционально)
+### Переменные окружения
 
 | Переменная | Обязательная? | Описание |
 |---|---|---|
-| `API_BASE` | Нет | URL Worker для пинга `/health` (только для индикатора статуса в дашборде). Пример: `https://promocode-bot-production.{subdomain}.workers.dev` |
+| `API_BASE` | Нет | URL бота для пинга `/health` (индикатор статуса). Задаётся в `dashboard/wrangler.jsonc` как плейсхолдер `__BOT_WORKER_URL_<ENV>__` и собирается из `WORKERS_SUBDOMAIN` в `.vars` |
+
+### Первый деплой
+
+Воркер создаётся автоматически при первом `wrangler deploy`. Ничего создавать вручную не нужно.
+Если у аккаунта ещё не выбран `workers.dev`-поддомен, wrangler предложит его задать.
 
 ---
 

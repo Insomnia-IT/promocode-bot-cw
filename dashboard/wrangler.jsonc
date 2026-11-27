@@ -1,0 +1,84 @@
+// ─── Конфигурация Worker'а дашборда (Workers static assets) ───
+// Этот файл коммитится в git.
+//
+// Дашборд — отдельный Worker, а не Pages-проект: статика (public/) отдаётся
+// через биндинг ASSETS, а /api/* обслуживает worker.js. Причина выбора описана
+// в docs/ARCHITECTURE_DECISIONS.md (AD-009).
+//
+// database_id не хранится напрямую — используются плейсхолдеры
+// __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__, которые
+// подставляет scripts/inject-db-id.mjs из .vars файла перед деплоем.
+//
+// ВАЖНО: деплой только через npm-скрипты (deploy:dashboard:staging|production),
+// потому что они передают --env. Верхнеуровневый name намеренно не совпадает
+// ни с одним боевым именем: случайный `wrangler deploy -c dashboard/wrangler.jsonc`
+// без --env создаст мусорный воркер -local, но не перезапишет staging/production.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "insomnia-giver-bot-dashboard-local",
+  "main": "worker.js",
+  "compatibility_date": "2026-05-24",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "env": {
+    // ─── Staging ───
+    "staging": {
+      "name": "insomnia-giver-bot-dashboard-staging",
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-staging",
+          "database_id": "__D1_DATABASE_ID_STAGING__"
+        }
+      ],
+      "vars": {
+        "API_BASE": "__BOT_WORKER_URL_STAGING__"
+      }
+    },
+    // ─── Production ───
+    "production": {
+      "name": "insomnia-giver-bot-dashboard",
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-production",
+          "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+        }
+      ],
+      "vars": {
+        "API_BASE": "__BOT_WORKER_URL_PRODUCTION__"
+      }
+    }
+  }
+}

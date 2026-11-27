@@ -74,14 +74,16 @@ src/
 app.config.ts     # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
-  index.html      # Chart.js SPA (тёмная тема, period switcher)
-  app.js          # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
-  _worker.js      # Pages Functions: прямые D1-запросы (статика → env.ASSETS, /api/metrics/* → D1)
+  wrangler.jsonc  # Конфиг Worker'а дашборда (static assets + D1, env staging/production)
+  worker.js       # Обработчик /api/metrics/*: прямые D1-запросы, статика → env.ASSETS
+  public/
+    index.html    # Chart.js SPA (тёмная тема, period switcher)
+    app.js        # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
-  inject-db-id.mjs # Подстановка database_id и ANALYTICS_DATASET из .vars в wrangler.jsonc
-  restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
+  inject-db-id.mjs # Подстановка database_id и API_BASE из .vars в конфиги бота и дашборда
+  restore-db-id.mjs # Восстановление конфигов после деплоя
 
 tests/
   unit/           # Юнит-тесты (мок agreemod, db, metrics)
@@ -248,5 +250,6 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 **Для локальной разработки** метрики пишутся в эмулируемый D1 (miniflare) — никаких
 дополнительных секретов не требуется.
 
-**Дашборд** — статический SPA в `dashboard/`, деплоится отдельно в Cloudflare Pages.
-`dashboard/_worker.js` читает данные напрямую из D1 (не прокси к Worker).
+**Дашборд** — отдельный Worker (`dashboard/`) со static assets, деплоится отдельно от бота.
+`dashboard/worker.js` читает данные напрямую из D1 (не прокси к боту); статику отдаёт
+биндинг `ASSETS`, а через `run_worker_first: ["/api/*"]` воркер получает только API-запросы.

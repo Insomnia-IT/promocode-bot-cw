@@ -84,7 +84,10 @@ docs/
 ├── admin.md        # Администрирование (команды, дашборд, бэкапы)
 └── ARCHITECTURE_DECISIONS.md # ADR
 
-dashboard/          # Chart.js SPA для дашборда метрик
+dashboard/          # Отдельный Worker со static assets: SPA дашборда метрик
+  wrangler.jsonc    # Конфиг (static assets + D1, env staging/production)
+  worker.js         # API /api/metrics/* (прямые D1-запросы)
+  public/           # index.html + app.js (Chart.js SPA)
 
 tsconfig.json       # Конфигурация TypeScript (strict: true)
 
@@ -95,7 +98,7 @@ README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
 app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
 vitest.config.ts    # Конфигурация Vitest
-wrangler.jsonc      # Инфраструктура Worker (коммитится, placeholder database_id)
+wrangler.jsonc      # Инфраструктура бота (коммитится, placeholder database_id)
 ```
 
 ---

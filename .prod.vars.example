@@ -41,3 +41,9 @@ AGREEMOD_PASSWORD=
 
 # ID базы D1 (создаётся через npx wrangler d1 create)
 D1_DATABASE_ID=
+
+# ─── Адреса Cloudflare ───
+
+# Поддомен workers.dev вашего аккаунта (например, my-account).
+# Из него собирается API_BASE для дашборда: https://promocode-bot-<env>.<subdomain>.workers.dev
+WORKERS_SUBDOMAIN=

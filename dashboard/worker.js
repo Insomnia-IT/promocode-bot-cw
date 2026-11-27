@@ -1,9 +1,14 @@
 /**
- * Pages Functions for Insomnia Promocode Bot dashboard.
+ * Worker дашборда Insomnia Promocode Bot.
  *
- * Читает метрики напрямую из D1 (без прокси на Worker).
- * API_BASE env var используется только для пинга Worker /health.
- * Статические файлы (index.html, app.js) отдаёт через env.ASSETS.
+ * Читает метрики напрямую из D1 (без прокси на бот-Worker).
+ * API_BASE env var используется только для пинга бот-Worker /health.
+ *
+ * Статические файлы (index.html, app.js) лежат в dashboard/public и
+ * отдаются через биндинг ASSETS (Workers static assets). Через
+ * `run_worker_first: ["/api/*"]` воркер получает только API-запросы,
+ * остальное Cloudflare отдаёт напрямую; env.ASSETS.fetch — fallback
+ * для SPA-маршрутов.
  */
 
 const DISCOUNT_TYPES = [

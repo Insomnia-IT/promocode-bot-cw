@@ -124,3 +124,28 @@
     будут удалены вместе с классом MetricsApi.
 
 
+### AD-009: Дашборд — отдельный Worker со static assets вместо Cloudflare Pages
+
+- **Дата**: 2026-11-27
+- **Контекст**: Дашборд жил в Cloudflare Pages (`insomnia-giver-bot-dashboard`), где
+  `_worker.js` проксировал `/api/metrics/*` на бот-Worker. После перехода метрик на D1
+  новый дашборд читает D1 напрямую, поэтому прокси больше не нужен. Pages даёт два
+  окружения (production/preview) с разными правилами, не поддерживает `wrangler rollback`,
+  а Cloudflare Access не закрывает `*.pages.dev`-домен. Workers static assets покрывает
+  ту же задачу одним конфигом с `env.staging` / `env.production`.
+- **Решение**: Дашборд — самостоятельный Worker `insomnia-giver-bot-dashboard`
+  (`dashboard/wrangler.jsonc`): `main: worker.js`, статика в `dashboard/public/`,
+  биндинг `ASSETS`, `run_worker_first: ["/api/*"]`. Деплой через
+  `npm run deploy:dashboard:staging|production`. `database_id` и `API_BASE` в git —
+  плейсхолдеры, реальные значения подставляет `scripts/inject-db-id.mjs` из `.vars`
+  (`WORKERS_SUBDOMAIN`). Старый Pages-проект сохраняется и после cutover отдаёт
+  301 на новый адрес с сохранением path и query, чтобы не ломать закладки.
+- **Последствия**:
+  - Один способ деплоя для бота и дашборда, доступен `wrangler rollback`, в будущем
+    можно закрыть Access'ом без смены платформы
+  - URL дашборда меняется на `insomnia-giver-bot-dashboard.{subdomain}.workers.dev`;
+    старый `*.pages.dev` остаётся только редиректом
+  - Верхнеуровневый `name` в `dashboard/wrangler.jsonc` намеренно не совпадает с боевыми:
+    случайный деплой без `--env` создаёт мусорный воркер `-local`, но не перезаписывает
+    staging/production
+  - Появляется второй Worker, который нужно деплоить отдельно от бота

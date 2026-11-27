@@ -127,7 +127,7 @@ SKDJFHLKS,0.2
 
 **Просмотр метрик:**
 1. **В Telegram:** `/metrics` (только админы)
-2. **В дашборде:** Cloudflare Pages (`dashboard/`) — [docs/admin.md](docs/admin.md#дашборд-cloudflare-pages)
+2. **В дашборде:** Worker со static assets (`dashboard/`) — [docs/admin.md](docs/admin.md#дашборд-workers-static-assets)
 
 ## Быстрый старт
 

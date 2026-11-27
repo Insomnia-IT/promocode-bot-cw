@@ -26,8 +26,8 @@
 │                              │                                           │
 │                              ▼                                           │
 │                    ┌──────────────────┐                                 │
-│                    │ Cloudflare Pages │ ←── dashboard/ (Chart.js SPA)   │
-│                    │ (Dashboard SPA)  │                                 │
+│                    │ Workers static   │ ←── dashboard/ (Chart.js SPA)   │
+│                    │ assets (dash.)   │     Worker + public/            │
 │                    └──────────────────┘                                 │
 │                                                                          │
 │  ┌──────────────────────────────────────────────────────────────────┐   │
@@ -42,7 +42,7 @@
 - **Telegram API** — получение обновлений через webhook, отправка сообщений
 - **Agreemod API** — поиск пользователя по Telegram username (если useAgreemod: true)
 - **Cloudflare D1** — SQLite-совместимая база данных
-- **Cloudflare Pages** — хостинг статического дашборда (dashboard/), который запрашивает API метрик через `/api/metrics/*`
+- **Cloudflare Workers static assets** — хостинг дашборда (dashboard/): отдельный Worker отдаёт статику и API метрик `/api/metrics/*` из D1
 
 **Пользователи:**
 
@@ -73,13 +73,15 @@ src/
 app.config.ts         # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
-├── index.html        # Chart.js SPA с тёмной темой
-├── app.js            # Логика дашборда: графики, топ-5, period switcher
-└── _worker.js        # Pages Functions: прямые D1-запросы (не прокси)
+├── wrangler.jsonc    # Конфиг Worker'а дашборда (static assets + D1, env staging/production)
+├── worker.js         # Обработчик /api/metrics/*: прямые D1-запросы (не прокси)
+└── public/
+    ├── index.html    # Chart.js SPA с тёмной темой
+    └── app.js        # Логика дашборда: графики, топ-5, period switcher
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
-├── inject-db-id.mjs  # Подстановка database_id при деплое
+├── inject-db-id.mjs  # Подстановка database_id и API_BASE при деплое (бот + дашборд)
 ├── restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 ├── backfill-roles.mjs# Одноразовый backfill ролей в user.role через Agreemod API
 └── migrate-ae-to-d1.mjs # Одноразовая миграция исторических метрик из AE в D1
@@ -208,8 +210,9 @@ Worker обрабатывает три типа запросов:
 - `GET /api/metrics/errors?grouped=1&period=7d` — группы ошибок
 - `GET /api/metrics/errors?type=auth&result=error&limit=200&period=7d` — лог ошибок с фильтром
 
-**Dashboard SPA** (Cloudflare Pages): статика в `dashboard/`, запрашивает API через относительные URL.
-`dashboard/_worker.js` читает D1 напрямую (не прокси к Worker).
+**Dashboard SPA** (Workers static assets): статика в `dashboard/public/`, запрашивает API через
+относительные URL. `dashboard/worker.js` читает D1 напрямую (не прокси к боту); статику отдаёт
+биндинг `ASSETS`, а `run_worker_first: ["/api/*"]` направляет в воркер только API-запросы.
 
 ---
 
