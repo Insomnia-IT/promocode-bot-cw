@@ -17,8 +17,15 @@ hardcoded/*.txt
 .prod.vars
 # Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml
-# Бэкап, создаваемый inject-db-id.mjs
-wrangler.jsonc.bak
+# Бэкапы конфигов, создаваемые inject-db-id.mjs
+*.jsonc.bak
+# Сгенерированные конфиги для деплоя (появятся при переходе на render-config)
+wrangler.deploy.jsonc
+dashboard/wrangler.deploy.jsonc
+# SQL-артефакты: дампы D1 и одноразовые миграции. Содержат реальные данные, в git не попадают.
+# Схема публикуется отдельно в schema.sql.
+migration-*.sql
+backup-*.sql
 # Фикстуры с реальными тестовыми данными (шаблоны *.example.* публикуются в git)
 tests/fixtures/test-users.json
 # Генерируется через npm run gen:types из wrangler.jsonc
