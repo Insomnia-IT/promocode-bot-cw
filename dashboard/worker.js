@@ -2,7 +2,8 @@
  * Worker дашборда Insomnia Promocode Bot.
  *
  * Читает метрики напрямую из D1 (без прокси на бот-Worker).
- * API_BASE env var используется только для пинга бот-Worker /health.
+ * Статус бота пингуется через service binding env.BOT (внешний fetch
+ * с workers.dev на workers.dev Cloudflare блокирует ошибкой 1042).
  *
  * Статические файлы (index.html, app.js) лежат в dashboard/public и
  * отдаются через биндинг ASSETS (Workers static assets). Через
@@ -360,16 +361,21 @@ async function health(db, env) {
     status: 'healthy',
   };
 
-  // Ping Worker for status
-  if (env.API_BASE) {
+  // Ping бот-Worker за статусом (service binding, без внешнего HTTP)
+  if (env.BOT) {
     try {
-      const resp = await fetch(`${env.API_BASE}/health`, { signal: AbortSignal.timeout(5000) });
+      const resp = await env.BOT.fetch('https://bot/health', {
+        signal: AbortSignal.timeout(5000),
+      });
+      result.workerStatus = resp.status;
       if (!resp.ok) {
         result.workerOk = false;
         result.status = 'degraded';
       }
-    } catch {
+    } catch (e) {
       result.workerOk = false;
+      result.workerStatus = 0;
+      result.workerError = e instanceof Error ? e.message : String(e);
       result.status = 'unreachable';
     }
   }

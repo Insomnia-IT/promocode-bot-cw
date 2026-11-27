@@ -1,11 +1,8 @@
 /**
  * Подставляет значения из .vars файла в wrangler-конфиги перед деплоем.
  *
- * Заменяет плейсхолдеры:
- *   __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__
- *     → D1_DATABASE_ID из .stage.vars / .prod.vars
- *   __BOT_WORKER_URL_STAGING__ / __BOT_WORKER_URL_PRODUCTION__
- *     → https://promocode-bot-<env>.<WORKERS_SUBDOMAIN>.workers.dev
+ * Заменяет плейсхолдеры __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__
+ * на D1_DATABASE_ID из .stage.vars / .prod.vars.
  *
  * Обрабатывает оба конфига: бот (wrangler.jsonc) и дашборд (dashboard/wrangler.jsonc).
  * Конфиг без плейсхолдеров пропускается.
@@ -58,16 +55,8 @@ if (!dbId) {
   process.exit(1);
 }
 
-const subdomain = readVar(varsContent, 'WORKERS_SUBDOMAIN');
-
 const ENV_UPPER = ENV.toUpperCase();
-const replacements = [
-  [`__D1_DATABASE_ID_${ENV_UPPER}__`, dbId],
-  [
-    `__BOT_WORKER_URL_${ENV_UPPER}__`,
-    subdomain ? `https://promocode-bot-${ENV}.${subdomain}.workers.dev` : '',
-  ],
-];
+const replacements = [[`__D1_DATABASE_ID_${ENV_UPPER}__`, dbId]];
 
 let changed = 0;
 
@@ -102,11 +91,6 @@ for (const relativePath of CONFIGS) {
   }
 
   for (const [placeholder, value] of applicable) {
-    if (!value) {
-      console.error(`Значение для ${placeholder} не найдено в ${VARS_FILE}`);
-      console.error('Добавьте WORKERS_SUBDOMAIN=<subdomain> в .vars файл');
-      process.exit(1);
-    }
     content = content.replaceAll(placeholder, value);
     console.log(`✓ ${relativePath}: ${placeholder} → ${value}`);
   }

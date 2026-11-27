@@ -9,6 +9,11 @@
 // __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__, которые
 // подставляет scripts/inject-db-id.mjs из .vars файла перед деплоем.
 //
+// Статус бота дашборд пингует через service binding BOT, а не внешним
+// fetch: запрос Worker → Worker на workers.dev Cloudflare отклоняет
+// ошибкой 1042. Service binding работает только внутри одного аккаунта,
+// поэтому имя целевого воркера задаётся в каждом env явно.
+//
 // ВАЖНО: деплой только через npm-скрипты (deploy:dashboard:staging|production),
 // потому что они передают --env. Верхнеуровневый name намеренно не совпадает
 // ни с одним боевым именем: случайный `wrangler deploy -c dashboard/wrangler.jsonc`
@@ -56,9 +61,12 @@
           "database_id": "__D1_DATABASE_ID_STAGING__"
         }
       ],
-      "vars": {
-        "API_BASE": "__BOT_WORKER_URL_STAGING__"
-      }
+      "services": [
+        {
+          "binding": "BOT",
+          "service": "promocode-bot-staging"
+        }
+      ]
     },
     // ─── Production ───
     "production": {
@@ -76,9 +84,12 @@
           "database_id": "__D1_DATABASE_ID_PRODUCTION__"
         }
       ],
-      "vars": {
-        "API_BASE": "__BOT_WORKER_URL_PRODUCTION__"
-      }
+      "services": [
+        {
+          "binding": "BOT",
+          "service": "promocode-bot-production"
+        }
+      ]
     }
   }
 }

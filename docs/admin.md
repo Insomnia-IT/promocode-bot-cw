@@ -399,9 +399,9 @@ https://insomnia-giver-bot-dashboard.{subdomain}.workers.dev
 `dashboard/worker.js` — Worker с прямыми D1-запросами:
 - Запросы `/api/metrics/*` выполняет SQL-запросы к D1 (содержит полную копию логики эндпоинтов)
 - Статику (`public/index.html`, `public/app.js`) отдаёт биндинг `ASSETS`
-- Для проверки статуса бота пингует `{API_BASE}/health`
+- Для проверки статуса бота обращается к нему через service binding `BOT`
 
-D1 binding (`DB`) и `API_BASE` заданы в `dashboard/wrangler.jsonc` для каждого окружения.
+D1 binding (`DB`) и service binding `BOT` заданы в `dashboard/wrangler.jsonc` для каждого окружения.
 Деплой: `npm run deploy:dashboard:staging` или `npm run deploy:dashboard:production`.
 
 #### API эндпоинты дашборда

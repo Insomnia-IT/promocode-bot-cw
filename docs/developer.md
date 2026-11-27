@@ -82,7 +82,7 @@ dashboard/
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
-  inject-db-id.mjs # Подстановка database_id и API_BASE из .vars в конфиги бота и дашборда
+  inject-db-id.mjs # Подстановка database_id из .vars в конфиги бота и дашборда
   restore-db-id.mjs # Восстановление конфигов после деплоя
 
 tests/

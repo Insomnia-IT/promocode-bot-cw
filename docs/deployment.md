@@ -143,11 +143,15 @@ curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://pro
 - Запросы к `/api/metrics/*` выполняет SQL-запросы к D1 (полная копия логики эндпоинтов)
 - Всё остальное (`index.html`, `app.js`) отдаёт биндинг `ASSETS` из `dashboard/public/`
 - `run_worker_first: ["/api/*"]` — воркер получает только API-запросы, статику edge отдаёт сам
-- Для индикатора статуса бота пингует `{API_BASE}/health`
+- Для индикатора статуса бота обращается к нему через service binding `BOT` (`/health`)
 
-**Важно:** D1 binding и `API_BASE` заданы в `dashboard/wrangler.jsonc` для каждого окружения.
-`database_id` и адрес бота подставляются из `.vars` скриптом `inject-db-id.mjs` перед деплоем,
-в git хранятся только плейсхолдеры.
+**Важно:** D1 binding `DB` и service binding `BOT` заданы в `dashboard/wrangler.jsonc` для
+каждого окружения. `database_id` подставляется из `.vars` скриптом `inject-db-id.mjs` перед
+деплоем, в git хранится только плейсхолдер.
+
+Service binding, а не внешний HTTP-запрос: Cloudflare блокирует обращения Worker → Worker
+на `workers.dev` (ошибка 1042), поэтому статус бота пингуется только через биндинг.
+Он же означает, что дашборд и бот должны жить в одном аккаунте Cloudflare.
 
 ### Деплой
 
@@ -172,12 +176,6 @@ npm run deploy:dashboard:production
 |---|---|
 | Staging | `https://insomnia-giver-bot-dashboard-staging.{subdomain}.workers.dev` |
 | Production | `https://insomnia-giver-bot-dashboard.{subdomain}.workers.dev` |
-
-### Переменные окружения
-
-| Переменная | Обязательная? | Описание |
-|---|---|---|
-| `API_BASE` | Нет | URL бота для пинга `/health` (индикатор статуса). Задаётся в `dashboard/wrangler.jsonc` как плейсхолдер `__BOT_WORKER_URL_<ENV>__` и собирается из `WORKERS_SUBDOMAIN` в `.vars` |
 
 ### Первый деплой
 

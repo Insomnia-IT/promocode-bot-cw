@@ -136,15 +136,18 @@
 - **Решение**: Дашборд — самостоятельный Worker `insomnia-giver-bot-dashboard`
   (`dashboard/wrangler.jsonc`): `main: worker.js`, статика в `dashboard/public/`,
   биндинг `ASSETS`, `run_worker_first: ["/api/*"]`. Деплой через
-  `npm run deploy:dashboard:staging|production`. `database_id` и `API_BASE` в git —
-  плейсхолдеры, реальные значения подставляет `scripts/inject-db-id.mjs` из `.vars`
-  (`WORKERS_SUBDOMAIN`). Старый Pages-проект сохраняется и после cutover отдаёт
-  301 на новый адрес с сохранением path и query, чтобы не ломать закладки.
+  `npm run deploy:dashboard:staging|production`. `database_id` в git — плейсхолдер,
+  реальное значение подставляет `scripts/inject-db-id.mjs` из `.vars`. Статус бота
+  дашборд пингует через service binding `BOT`: внешний fetch Worker → Worker на
+  `workers.dev` Cloudflare отклоняет ошибкой 1042. Старый Pages-проект сохраняется
+  и после cutover отдаёт 301 на новый адрес с сохранением path и query, чтобы не
+  ломать закладки.
 - **Последствия**:
   - Один способ деплоя для бота и дашборда, доступен `wrangler rollback`, в будущем
     можно закрыть Access'ом без смены платформы
   - URL дашборда меняется на `insomnia-giver-bot-dashboard.{subdomain}.workers.dev`;
     старый `*.pages.dev` остаётся только редиректом
+  - Дашборд и бот должны быть в одном аккаунте Cloudflare (иначе service binding невозможен)
   - Верхнеуровневый `name` в `dashboard/wrangler.jsonc` намеренно не совпадает с боевыми:
     случайный деплой без `--env` создаёт мусорный воркер `-local`, но не перезаписывает
     staging/production

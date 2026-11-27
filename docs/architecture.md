@@ -81,7 +81,7 @@ dashboard/
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
-├── inject-db-id.mjs  # Подстановка database_id и API_BASE при деплое (бот + дашборд)
+├── inject-db-id.mjs  # Подстановка database_id при деплое (бот + дашборд)
 ├── restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 ├── backfill-roles.mjs# Одноразовый backfill ролей в user.role через Agreemod API
 └── migrate-ae-to-d1.mjs # Одноразовая миграция исторических метрик из AE в D1
@@ -212,7 +212,8 @@ Worker обрабатывает три типа запросов:
 
 **Dashboard SPA** (Workers static assets): статика в `dashboard/public/`, запрашивает API через
 относительные URL. `dashboard/worker.js` читает D1 напрямую (не прокси к боту); статику отдаёт
-биндинг `ASSETS`, а `run_worker_first: ["/api/*"]` направляет в воркер только API-запросы.
+биндинг `ASSETS`, а `run_worker_first: ["/api/*"]` направляет в воркер только API-запросы. Статус бота
+пинг-запросом к нему через service binding `BOT` (Worker → Worker на `workers.dev` не работает).
 
 ---
 
