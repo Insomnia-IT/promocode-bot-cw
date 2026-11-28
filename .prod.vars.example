@@ -41,3 +41,7 @@ AGREEMOD_PASSWORD=
 
 # ID базы D1 (создаётся через npx wrangler d1 create)
 D1_DATABASE_ID=
+
+# ─── Публичный URL бота ───
+# Для сверки webhook в /health/telegram (должен совпадать с фактическим webhook).
+BOT_PUBLIC_URL=https://promocode-bot-production.<subdomain>.workers.dev

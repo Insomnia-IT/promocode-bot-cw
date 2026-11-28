@@ -26,14 +26,14 @@ const CONFIGS = ['wrangler.jsonc', 'dashboard/wrangler.jsonc'];
 
 const ENV = process.argv[2];
 
-if (!ENV || !['staging', 'production'].includes(ENV)) {
-  console.error('Использование: node scripts/inject-db-id.mjs <staging|production>');
+if (!ENV || !['staging', 'production', 'dev'].includes(ENV)) {
+  console.error('Использование: node scripts/inject-db-id.mjs <staging|production|dev>');
   process.exit(1);
 }
 
 // Маппинг: название окружения → имя .vars файла
 // (env называется "staging", но .vars файл — .stage.vars)
-const VARS_FILE_MAP = { staging: 'stage', production: 'prod' };
+const VARS_FILE_MAP = { staging: 'stage', production: 'prod', dev: 'dev' };
 const VARS_NAME = VARS_FILE_MAP[ENV];
 const VARS_FILE = resolve(ROOT, `.${VARS_NAME}.vars`);
 

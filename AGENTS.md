@@ -554,7 +554,7 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 `"secrets": { "required": ["BOT_TOKEN", "ADMINS"] }`.
 Wrangler проверяет их наличие при деплое — если секрет не задан, deploy упадёт с ошибкой.
 
-Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET, CF_ACCOUNT_ID, CF_ANALYTICS_TOKEN, ANALYTICS_DATASET) не включаются в required —
+Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET) не включаются в required —
 их отсутствие обрабатывается в рантайме: при useAgreemod: true — ошибка API → systemError, при false — не нужны.
 
 `BOT_PUBLIC_URL` — не секрет, задаётся через `vars` (не `secrets`) в `wrangler.jsonc`
@@ -573,7 +573,7 @@ Wrangler проверяет их наличие при деплое — если
 | `.stage.vars` | Staging-деплой | `.gitignore` (шаблон: `.stage.vars.example`) |
 | `.prod.vars` | Production-деплой | `.gitignore` (шаблон: `.prod.vars.example`) |
 
-Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `BOT_PUBLIC_URL`. `ANALYTICS_DATASET`/`CF_*` — опциональные (легаси Analytics Engine). Шаблоны `.example` описывают все поля.
+Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `BOT_PUBLIC_URL`. Шаблоны `.example` описывают все поля.
 
 ### 14.4 Build artifacts — вне git
 

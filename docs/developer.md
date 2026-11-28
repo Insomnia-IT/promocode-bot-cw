@@ -131,8 +131,8 @@ npm run lint
    Заполнить массив объектов:
    ```json
    [
-     {"username": "dmitriisamsonov", "expectedRole": "org", "hardcodedGroups": []},
-     {"username": "artopiums", "expectedRole": "volunteer", "hardcodedGroups": []}
+     {"username": "user1", "expectedRole": "org", "hardcodedGroups": []},
+     {"username": "user2", "expectedRole": "volunteer", "hardcodedGroups": []}
    ]
    ```
    Каждый объект содержит:
@@ -142,7 +142,7 @@ npm run lint
 
    HR-детекция теперь работает только через `direction_uuid` в participations Agreemod:
    ```json
-   {"username": "artopiums", "expectedRole": "volunteer", "hardcodedGroups": []}
+   {"username": "user2", "expectedRole": "volunteer", "hardcodedGroups": []}
    ```
    HR-роль присваивается, если `participation.direction_uuid === hrDirectionUuid`. Без совпадения — `volunteer`.
    

@@ -1,16 +1,16 @@
-# ─── Локальные секреты для wrangler dev ───
+# ─── Локальные секреты для разработки (dev-контур) ───
 # Скопируйте в .dev.vars и заполните реальными значениями.
 # .dev.vars находится в .gitignore и НЕ коммитится.
 #
 #   cp .dev.vars.example .dev.vars
 #
-# ПРИМЕЧАНИЕ: этот файл нужен только для ЛОКАЛЬНОЙ разработки (wrangler dev).
-# Для деплоя используются .stage.vars или .prod.vars
-# (см. .stage.vars.example и .prod.vars.example).
+# dev — полноценный контур (воркер + бот + D1) для ручного теста в Telegram.
+# Деплой: npm run deploy:dev (бот), npm run deploy:dashboard:dev (дашборд).
+# Заполнение тестовыми данными: npm run db:seed:dev.
 
 # ─── Обязательные секреты ───
 
-# Токен бота из @BotFather
+# Токен dev-бота из @BotFather
 BOT_TOKEN=123456:ABC-DEF...
 
 # Список админов через запятую (никнеймы, с @ или без)
@@ -21,12 +21,18 @@ ADMINS=@admin1,@admin2
 # Защита webhook (рекомендуется: openssl rand -hex 32)
 WEBHOOK_SECRET=
 
-# URL Agreemod API (без него работает через hardcoded-списки)
-# Базовый URL сервера (без /contacts/search — код добавляет его сам)
+# URL Agreemod API — базовый URL сервера (без эндпоинта, /contacts/search добавит код)
 AGREEMOD_URL=https://agreemod-dev.insomniafest.ru/api/v1
 
 # Креды Agreemod API (без них работает через hardcoded-списки)
 AGREEMOD_LOGIN=
 AGREEMOD_PASSWORD=
 
+# ─── D1 база данных ───
 
+# ID dev-базы D1 (создаётся через npx wrangler d1 create promocode-bot-db-dev)
+D1_DATABASE_ID=
+
+# ─── Публичный URL dev-воркера ───
+# Для сверки webhook в /health/telegram (должен совпадать с фактическим webhook).
+BOT_PUBLIC_URL=https://promocode-bot-dev.<subdomain>.workers.dev

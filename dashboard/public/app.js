@@ -837,10 +837,7 @@ function renderPill(el, label, status, value, sub) {
   };
   const m = map[status] || map.unknown;
   el.className = `status-pill ${m.cls}`;
-  el.innerHTML =
-    `<span class="pill-label">${label}</span>` +
-    `<span class="pill-value">${m.icon} ${value}</span>` +
-    (sub ? `<span class="pill-sub">${sub}</span>` : '');
+  el.innerHTML = `<span class="pill-label">${label}</span><span class="pill-value">${m.icon} ${value}</span>${sub ? `<span class="pill-sub">${sub}</span>` : ''}`;
 }
 
 function renderWorkerStatus(health) {
@@ -848,10 +845,10 @@ function renderWorkerStatus(health) {
   if (!el) return;
   if (!health || health.status === 'unreachable' || !health.workerOk) {
     const sub = health?.workerError ? String(health.workerError) : 'нет отклика';
-    renderPill(el, 'Воркер', 'unreachable', 'недоступен', sub);
+    renderPill(el, 'Worker', 'unreachable', 'недоступен', sub);
     return;
   }
-  renderPill(el, 'Воркер', 'ok', 'отвечает', '');
+  renderPill(el, 'Worker', 'ok', 'отвечает', '');
 }
 
 function renderTelegramStatus(health) {
@@ -896,11 +893,15 @@ function renderServerStatus(health) {
 
   const lines = [];
   lines.push(
-    `<div class="srv-row"><b>Воркер:</b> ${health?.workerOk ? 'отвечает' : 'недоступен'}${health?.workerStatus ? ` (HTTP ${health.workerStatus})` : ''}</div>`
+    `<div class="srv-row"><b>Worker:</b> ${health?.workerOk ? 'отвечает' : 'недоступен'}${health?.workerStatus ? ` (HTTP ${health.workerStatus})` : ''}</div>`
   );
   if (cfg) {
+    const agreemodLine =
+      cfg.mode === 'Agreemod' && cfg.agreemodUrl
+        ? `${cfg.agreemodStatus || '—'} (${cfg.agreemodUrl})`
+        : cfg.agreemodStatus || '—';
     lines.push(
-      `<div class="srv-row"><b>Конфигурация:</b> ${cfg.mode}, Agreemod ${cfg.agreemodStatus || '—'}, год ${cfg.currentYear}, списки org ${cfg.lists?.org ?? 0} / hr ${cfg.lists?.hr ?? 0} / vol ${cfg.lists?.volunteer ?? 0}</div>`
+      `<div class="srv-row"><b>Конфигурация:</b> ${cfg.mode}, Agreemod ${agreemodLine}, год ${cfg.currentYear}, списки org ${cfg.lists?.org ?? 0} / hr ${cfg.lists?.hr ?? 0} / vol ${cfg.lists?.volunteer ?? 0}</div>`
     );
   }
   if (tg) {

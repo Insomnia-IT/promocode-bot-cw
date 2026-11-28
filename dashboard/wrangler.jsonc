@@ -68,6 +68,29 @@
         }
       ]
     },
+    // ─── Development ───
+    "dev": {
+      "name": "insomnia-giver-bot-dashboard-dev",
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "promocode-bot-db-dev",
+          "database_id": "__D1_DATABASE_ID_DEV__"
+        }
+      ],
+      "services": [
+        {
+          "binding": "BOT",
+          "service": "promocode-bot-dev"
+        }
+      ]
+    },
     // ─── Production ───
     "production": {
       "name": "insomnia-giver-bot-dashboard",
