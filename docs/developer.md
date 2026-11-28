@@ -67,7 +67,6 @@ src/
   texts.ts        # Единый каталог всех пользовательских текстов
   types.ts        # Типы и интерфейсы
   metrics.ts      # Сервис бизнес-метрик (D1 log_event, fire-and-forget)
-  api.ts          # REST API для дашборда (6 эндпоинтов, чтение из D1)
   file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
   global.d.ts     # Декларация типов для импорта .txt-файлов
 
@@ -77,8 +76,8 @@ dashboard/
   wrangler.jsonc  # Конфиг Worker'а дашборда (static assets + D1, env staging/production)
   worker.js       # Обработчик /api/metrics/*: прямые D1-запросы, статика → env.ASSETS
   public/
-    index.html    # Chart.js SPA (тёмная тема, period switcher)
-    app.js        # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 30s
+    index.html    # Chart.js SPA (тёмная тема, period switcher, плашки статуса)
+    app.js        # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 1h
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем

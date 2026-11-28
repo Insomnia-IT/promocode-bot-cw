@@ -271,8 +271,8 @@ Staging и production — это **разные боты** с разными т�
 > Замените `{env}` на `staging` или `production` в командах ниже.
 
 ```bash
-# Экспорт всей базы в SQL-файл
-npx wrangler d1 export promocode-bot-db-{env} --remote --output backup.sql
+# Экспорт всей базы в SQL-файл (хранить в ~/backup/promocode_bot_cw/, НЕ в /tmp — tmpfs)
+npx wrangler d1 export promocode-bot-db-{env} --remote --output ~/backup/promocode_bot_cw/backup-{env}-$(date +%Y%m%d).sql
 
 # Импорт из бэкапа (в новую базу)
 npx wrangler d1 execute new-database --file=backup.sql
@@ -281,6 +281,9 @@ npx wrangler d1 execute new-database --file=backup.sql
 npx wrangler d1 execute promocode-bot-db-{env} --remote \
   --command "SELECT * FROM code" --json > codes.json
 ```
+
+> Бэкапы и ценные артефакты хранить в `~/backup/<проект>/` (диск), а не в `/tmp`
+> (tmpfs, RAM, очищается при перезагрузке).
 
 Рекомендуется делать бэкап:
 - Перед каждой загрузкой нового файла с промокодами

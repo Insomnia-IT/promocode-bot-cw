@@ -61,8 +61,7 @@ src/
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
 ├── handlers.ts     # grammY-обработчики команд и сообщений
-├── metrics.ts      # Сервис метрик (Analytics Engine)
-├── api.ts          # REST API для дашборда
+├── metrics.ts      # Сервис метрик (D1 log_event)
 ├── file-processor.ts # Durable Object для загрузки файлов (30s CPU)
 └── global.d.ts     # Декларация типов для импорта .txt-файлов
 
@@ -74,7 +73,7 @@ scripts/
 └── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
 
 tests/
-├── unit/           # Юнит-тесты (мок agreemod.ts, db.ts, api.ts)
+├── unit/           # Юнит-тесты (мок agreemod.ts, db.ts, dashboard/worker.js)
 └── integration/    # Интеграционные тесты с agreemod-dev.insomniafest.ru
 
 docs/
@@ -142,7 +141,7 @@ export async function canClaim(person: Person, typeId: string, ...): Promise<boo
 
 Код должен быть простым для чтения человеком. Никаких DI-контейнеров,
 абстрактных фабрик, избыточных слоёв. Прямой импорт, плоская структура.
-Проект небольшой — 12 файлов в `src/` (включая `global.d.ts`, `metrics.ts`, `api.ts`, `file-processor.ts`), каждый с одной чёткой ответственностью.
+Проект небольшой — 11 файлов в `src/` (включая `global.d.ts`, `metrics.ts`, `file-processor.ts`), каждый с одной чёткой ответственностью.
 
 ### 4.4 Типы явные
 
@@ -558,6 +557,10 @@ Wrangler проверяет их наличие при деплое — если
 Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET, CF_ACCOUNT_ID, CF_ANALYTICS_TOKEN, ANALYTICS_DATASET) не включаются в required —
 их отсутствие обрабатывается в рантайме: при useAgreemod: true — ошибка API → systemError, при false — не нужны.
 
+`BOT_PUBLIC_URL` — не секрет, задаётся через `vars` (не `secrets`) в `wrangler.jsonc`
+плейсхолдером `__BOT_PUBLIC_URL_<ENV>__`, подставляется `inject-db-id.mjs` из `.vars`.
+Используется в `/health/telegram` для сверки фактического webhook с ожидаемым URL.
+
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
 При наличии environment-конфигов нужно дублировать `secrets` в каждый
 `env.*` блок, иначе валидация не сработает для деплоя с `--env`.
@@ -570,7 +573,7 @@ Wrangler проверяет их наличие при деплое — если
 | `.stage.vars` | Staging-деплой | `.gitignore` (шаблон: `.stage.vars.example`) |
 | `.prod.vars` | Production-деплой | `.gitignore` (шаблон: `.prod.vars.example`) |
 
-Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `ANALYTICS_DATASET`. Шаблоны `.example` описывают все поля.
+Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `BOT_PUBLIC_URL`. `ANALYTICS_DATASET`/`CF_*` — опциональные (легаси Analytics Engine). Шаблоны `.example` описывают все поля.
 
 ### 14.4 Build artifacts — вне git
 

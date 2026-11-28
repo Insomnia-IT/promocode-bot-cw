@@ -21,7 +21,7 @@
 │  │              texts.ts      config.ts                              │   │
 │  │                  │              │                                 │   │
   │  │      metrics.ts ──► D1 (log_event, write)                         │
-  │  │      api.ts ◄── D1 (log_event + log_code_usage, read)             │   │
+  │  │      health ◄── Telegram getWebhookInfo + config (read-only)      │   │
 │  └───────────────────────────────────────────────────────────────────┘   │
 │                              │                                           │
 │                              ▼                                           │
@@ -66,7 +66,6 @@ src/
 ├── texts.ts          # Каталог всех пользовательских текстов
 ├── types.ts          # Типы и интерфейсы
 ├── metrics.ts        # Сервис метрик (fire-and-forget запись в D1 log_event)
-├── api.ts            # REST API для дашборда (чтение из D1: log_event + log_code_usage + code)
 ├── file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
 └── global.d.ts       # Декларация типов для импорта .txt
 
@@ -96,14 +95,15 @@ docs/
 
 ### Маршрутизация (index.ts)
 
-Worker обрабатывает три типа запросов:
+Worker обрабатывает четыре типа запросов:
 
 1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
-2. **`/api/*`** — передаются в `MetricsApi.handle()` (5 эндпоинтов для дашборда)
-3. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
-4. **Всё остальное** — webhook от Telegram, обрабатывается grammY
+2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo, сверка с `BOT_PUBLIC_URL`, pending, lastError, secretConfigured); кэш 5 мин на изоляте
+3. **`/health/config`** — публичная конфигурация (режим, Agreemod URL/статус, год, размеры списков); кэш 5 мин, без секретов
+4. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
+5. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
-Все данные API-эндпоинты читают напрямую из D1 (таблицы `log_code_usage`, `log_event`, `code`, `user`).
+Метрики дашборда читает отдельный Worker (`dashboard/worker.js`) напрямую из D1 — бот больше не обслуживает `/api/*`.
 
 ### Поток запроса (пример: /claim)
 
@@ -270,7 +270,7 @@ pending_code
 - Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (сравнение через `===` в index.ts — токен длинный случайный, plain comparison безопасен)
 - Agreemod API — HTTP Basic Auth
 - Админские команды (/stat, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
-- API метрик (`/api/metrics/*`) защищён токеном `CF_ANALYTICS_TOKEN` (сервер-сервер, не публичный)
+- Health-эндпоинты (`/health`, `/health/telegram`, `/health/config`) публичны и не раскрывают секреты: `/health/config` отдаёт только режим, Agreemod URL/статус, год и размеры списков; `/health/telegram` — состояние webhook без токена
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
 - **FileProcessor DO** имеет доступ к D1 через `env.DB`, но не имеет прямого доступа в интернет — общается только через D1 и `ctx.waitUntil()` к внутренним сервисам
 - Типы биндингов генерируются автоматически через `npm run gen:types` перед typecheck
