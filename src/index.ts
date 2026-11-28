@@ -158,7 +158,10 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   let lastSuccessUnix: number | null = null;
   lastSuccess = await db.getLastEventDate();
   if (lastSuccess) {
-    const parsed = Date.parse(`${lastSuccess.replace(' ', 'T')}Z`);
+    // created_dt теперь в ISO (с 'Z'); старые записи могли быть "YYYY-MM-DD HH:MM:SS".
+    // Парсим оба формата, не добавляя 'Z' к уже ISO-строке (иначе "...ZZ" → NaN).
+    const iso = lastSuccess.includes('T') ? lastSuccess : `${lastSuccess.replace(' ', 'T')}Z`;
+    const parsed = Date.parse(iso);
     lastSuccessUnix = Number.isNaN(parsed) ? null : Math.floor(parsed / 1000);
   }
   result.lastSuccess = lastSuccess;
