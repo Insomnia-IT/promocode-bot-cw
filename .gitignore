@@ -23,7 +23,7 @@ wrangler.toml
 wrangler.deploy.jsonc
 dashboard/wrangler.deploy.jsonc
 # SQL-артефакты: дампы D1 и одноразовые миграции. Содержат реальные данные, в git не попадают.
-# Схема публикуется отдельно в schema.sql.
+# Схема БД версионируется в migrations/*.sql (применяется wrangler d1 migrations apply).
 migration-*.sql
 backup-*.sql
 # Фикстуры с реальными тестовыми данными (шаблоны *.example.* публикуются в git)

@@ -60,7 +60,7 @@ src/
 ├── index.ts          # Точка входа: webhook, инициализация, сборка
 ├── handlers.ts       # grammY-обработчики (команды, callback)
 ├── logic.ts          # Бизнес-логика
-├── db.ts             # D1-запросы (CRUD + инициализация схемы)
+├── db.ts             # D1-запросы (CRUD; схема — в миграциях migrations/*.sql)
 ├── agreemod.ts       # HTTP-клиент Agreemod API
 ├── config.ts         # Загрузка и валидация wrangler vars
 ├── texts.ts          # Каталог всех пользовательских текстов
@@ -71,6 +71,8 @@ src/
 └── global.d.ts       # Декларация типов для импорта .txt
 
 app.config.ts         # Публичная конфигурация (лимиты, названия скидок)
+
+migrations/           # SQL-миграции схемы D1 (0001_init.sql — baseline, идемпотентный)
 
 dashboard/
 ├── wrangler.jsonc    # Конфиг Worker'а дашборда (static assets + D1, env dev/staging/production)

@@ -43,11 +43,29 @@ npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
 ```
 
-Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` / `.dev.vars` → `D1_DATABASE_ID`.
 
 > **Важно:** `wrangler d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
 > **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
+
+#### Схема БД (миграции)
+
+Схема описана в version-controlled миграциях (`migrations/*.sql`) и **не создаётся в рантайме**.
+Применяется при деплое командой `wrangler d1 migrations apply` (учёт — в таблице `d1_migrations`).
+
+```bash
+# Применить миграции вручную (например, для production — отдельно, под контролем):
+npm run db:migrate:dev        # dev
+npm run db:migrate:staging    # staging
+npm run db:migrate:production # production (осознанно)
+
+# deploy:dev и deploy:staging применяют миграции автоматически перед деплоем кода.
+# deploy:production НЕ применяет миграции автоматически — запускайте db:migrate:production отдельно.
+```
+
+Новая схема = новый файл `migrations/0002_*.sql` (не редактировать `0001_init.sql`).
+Baseline `0001_init.sql` идемпотентен (`IF NOT EXISTS`) — безопасен на уже существующих БД.
 
 `database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используются
 плейсхолдеры (`__D1_DATABASE_ID_DEV__` / `__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).

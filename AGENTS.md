@@ -57,7 +57,7 @@ src/
 ├── config.ts       # Загрузка и валидация конфигурации из wrangler env vars
 ├── texts.ts        # ВСЕ пользовательские тексты — строго в одном файле
 ├── types.ts        # Типы (Person, TimeseriesPoint, PendingRow, …)
-├── db.ts           # Все D1-запросы (CRUD + инициализация схемы + логирование)
+├── db.ts           # Все D1-запросы (CRUD + логирование; схема — в миграциях, не в рантайме)
 ├── logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг CSV/XLSX, /stat)
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
 ├── handlers.ts     # grammY-обработчики команд и сообщений
@@ -67,6 +67,9 @@ src/
 └── global.d.ts     # Декларация типов для импорта .txt-файлов
 
 app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
+
+migrations/         # Version-controlled SQL-миграции схемы D1 (wrangler d1 migrations apply)
+                    # 0001_init.sql — baseline (идемпотентный, IF NOT EXISTS)
 
 scripts/
 ├── ensure-txt.mjs   # Проверка hardcoded-списков перед деплоем
@@ -451,7 +454,10 @@ pending_code (code TEXT PK, amount INT, raw_value TEXT,
 Нет отдельной таблицы `code_type` и внешних ключей по type.
 `type` задаётся из `config.discountTypes[i].id`.
 
-Схема создаётся в `db.init()` с `IF NOT EXISTS`. Безопасна для многократного вызова.
+Схема описана в version-controlled миграциях (`migrations/*.sql`) и применяется
+при деплое командой `wrangler d1 migrations apply` (учёт в `d1_migrations`), а не в рантайме.
+Baseline `0001_init.sql` идемпотентен (`IF NOT EXISTS`). Новые изменения схемы — новыми
+файлами `0002_*.sql`. См. ADR AD-013.
 
 ---
 

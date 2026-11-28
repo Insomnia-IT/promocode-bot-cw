@@ -3,28 +3,10 @@ import type { PendingRow, SummaryStatRow, TopClaimer, UserStatRow } from './type
 /**
  * Все запросы к базе данных D1.
  *
- * Инициализация схемы происходит при первом запросе к Worker
- * (создание таблиц, если ещё не созданы).
+ * Схема БД описана в version-controlled миграциях (migrations/*.sql) и
+ * применяется командой `wrangler d1 migrations apply` при деплое — НЕ в рантайме.
+ * См. docs/deployment.md и ADR AD-013.
  */
-
-/** SQL для создания схемы. code имеет type TEXT, log_code_usage.code_type TEXT. */
-const SCHEMA_STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS "user" (user_id BIGINT PRIMARY KEY, username TEXT, name TEXT, created_dt TEXT NOT NULL, updated_dt TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS code (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, type TEXT NOT NULL, original_type TEXT DEFAULT '', created_by BIGINT REFERENCES "user"(user_id), create_dt TEXT NOT NULL, used_by BIGINT REFERENCES "user"(user_id), used_dt TEXT)`,
-  'CREATE TABLE IF NOT EXISTS log_code_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, code_id INTEGER NOT NULL REFERENCES code(id), code_type TEXT NOT NULL, claimed_dt TEXT NOT NULL)',
-  'CREATE INDEX IF NOT EXISTS idx_log_user_type ON log_code_usage(user_id, code_type)',
-  `CREATE TABLE IF NOT EXISTS pending_code (code TEXT PRIMARY KEY, amount INTEGER NOT NULL, raw_value TEXT NOT NULL, is_percentage INTEGER NOT NULL DEFAULT 0, created_dt TEXT NOT NULL DEFAULT (datetime('now')))`,
-  // ВАЖНО: D1Database.exec() разбивает запрос по переводам строк, поэтому
-  // каждый стейтмент — в одну строку, иначе SQLite падает с "incomplete input".
-  `CREATE TABLE IF NOT EXISTS log_event (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT, event_type TEXT NOT NULL, role TEXT DEFAULT '', detail TEXT DEFAULT '', result TEXT DEFAULT '', username TEXT DEFAULT '', created_dt TEXT NOT NULL)`,
-];
-
-/** SQL для дополнительных индексов (выполняются после таблиц, безопасны для повторения). */
-const EXTRA_INDEX_STATEMENTS = [
-  'CREATE INDEX IF NOT EXISTS idx_log_claimed_dt ON log_code_usage(claimed_dt)',
-  'CREATE INDEX IF NOT EXISTS idx_log_event_created_dt ON log_event(created_dt)',
-  'CREATE INDEX IF NOT EXISTS idx_log_event_type_result ON log_event(event_type, result)',
-];
 
 /** Оборачивает все операции с D1. */
 export class Database {
@@ -32,25 +14,6 @@ export class Database {
 
   constructor(binding: D1Database) {
     this.db = binding;
-  }
-
-  /**
-   * Инициализация схемы и начальных данных.
-   * Безопасна для многократного вызова (IF NOT EXISTS).
-   * Каждый стейтмент выполняется отдельно для совместимости с D1.
-   */
-  async init(): Promise<void> {
-    for (const sql of SCHEMA_STATEMENTS) {
-      await this.db.exec(sql);
-    }
-    for (const sql of EXTRA_INDEX_STATEMENTS) {
-      await this.db.exec(sql);
-    }
-    try {
-      await this.db.exec(`ALTER TABLE "user" ADD COLUMN role TEXT DEFAULT ''`);
-    } catch {
-      // колонка уже существует — игнорируем
-    }
   }
 
   /**

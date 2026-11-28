@@ -46,9 +46,6 @@ function parseHardcodedList(raw: string): string[] {
     .map((line) => line.toLowerCase());
 }
 
-/** Флаг: схема БД уже инициализирована для текущего изолята */
-let dbInitialized = false;
-
 /**
  * Module-level кэш MetricsService.
  *
@@ -262,9 +259,11 @@ export default {
    * Порядок:
    * 1. Загрузка конфига + инициализация зависимостей
    * 2. API-запросы (/api/) — без grammY
-   * 3. Инициализация схемы БД (однократно)
-   * 4. Загрузка файлов — quick-ack (200 OK) + waitUntil + DO
-   * 5. Telegram-команды — grammY (ленивая инициализация, кэш)
+   * 3. Загрузка файлов — quick-ack (200 OK) + waitUntil + DO
+   * 4. Telegram-команды — grammY (ленивая инициализация, кэш)
+   *
+   * Схема БД не инициализируется в рантайме — она описана в миграциях
+   * (migrations/*.sql) и применяется при деплое (ADR AD-013).
    */
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     try {
@@ -291,7 +290,7 @@ export default {
       }
       const metrics = cachedMetrics as MetricsService;
 
-      // Health-эндпоинты (без зависимостей, отвечают сразу; не требуют db.init)
+      // Health-эндпоинты (без зависимостей, отвечают сразу)
       const url = new URL(request.url);
 
       if (url.pathname === '/health') {
@@ -306,11 +305,6 @@ export default {
 
       if (url.pathname === '/health/config') {
         return jsonResponse(await getConfigHealth(config));
-      }
-
-      if (!dbInitialized) {
-        await db.init();
-        dbInitialized = true;
       }
 
       const agreemod = new AgreemodClient(
@@ -517,7 +511,7 @@ export default {
    * превышает этот лимит).
    *
    * Ping БД предотвращает закрытие D1-соединения и удерживает
-   * module-level кэш (cachedBotHandler, dbInitialized) активным.
+   * module-level кэш (cachedBotHandler) активным.
    */
   async scheduled(
     _controller: ScheduledController,
