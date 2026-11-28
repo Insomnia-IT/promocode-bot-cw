@@ -164,7 +164,13 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   result.lastSuccess = lastSuccess;
 
   const secretConfigured = !!config.webhookSecret;
-  const urlMatch = result.actualUrl === config.workerPublicUrl;
+  // Сравниваем без завершающего слэша: Telegram может вернуть URL и с "/",
+  // и без — это не должно ломать сверку (иначе ложное "URL не совпадает").
+  const normalizeUrl = (u: string): string => u.replace(/\/+$/, '');
+  const urlMatch =
+    !!result.actualUrl &&
+    !!config.workerPublicUrl &&
+    normalizeUrl(String(result.actualUrl)) === normalizeUrl(config.workerPublicUrl);
   const pending = Number(result.pending ?? 0);
   const lastError = String(result.lastError ?? '');
   const ageMin = result.lastErrorAgeMin;

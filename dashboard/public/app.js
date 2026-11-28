@@ -613,10 +613,8 @@ function renderErrorGroups(groups, total) {
         : g.result === 'denied' || g.result === 'not_found'
           ? '#d29922'
           : '#8b949e';
-    const firstTime = g.first_seen
-      ? new Date(`${g.first_seen}Z`).toLocaleString('ru-RU')
-      : '\u2014';
-    const lastTime = g.last_seen ? new Date(`${g.last_seen}Z`).toLocaleString('ru-RU') : '\u2014';
+    const firstTime = g.first_seen ? new Date(g.first_seen).toLocaleString('ru-RU') : '\u2014';
+    const lastTime = g.last_seen ? new Date(g.last_seen).toLocaleString('ru-RU') : '\u2014';
     html += `<tr class="error-group-row" data-type="${g.event_type}" data-result="${g.result}" data-detail="${g.detail}" tabindex="0" role="button" style="cursor:pointer">
       <td style="color:${rowColor}">${errorDescription(g)}</td>
       <td>${g.count}</td>
@@ -740,7 +738,7 @@ function renderErrorFlatList(errors, filters) {
   }
   html += `<table><thead><tr><th>Время (${userTz})</th><th>Тип</th><th>Описание</th><th>Пользователь</th></tr></thead><tbody>`;
   for (const e of errors) {
-    const time = new Date(`${e.timestamp}Z`).toLocaleString('ru-RU');
+    const time = new Date(e.timestamp).toLocaleString('ru-RU');
     const type = e.event_type || '';
     const result = e.result || '';
     const userId = e.user_id || '';

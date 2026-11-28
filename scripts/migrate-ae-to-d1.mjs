@@ -60,7 +60,12 @@ function mapRow(row) {
   let detail = row.blob3 || '';
   const result = row.blob4 || '';
   const username = row.blob5 || '';
-  const ts = row.timestamp || new Date().toISOString();
+  // AE отдаёт timestamp в формате "YYYY-MM-DD HH:MM:SS" (через пробел, без зоны).
+  // Приводим к каноническому ISO-формату (как new Date().toISOString() в рантайме),
+  // чтобы log_event.created_dt был единообразен с остальными таблицами.
+  const ts = row.timestamp
+    ? new Date(`${row.timestamp.replace(' ', 'T')}Z`).toISOString()
+    : new Date().toISOString();
 
   if (eventType === 'timing' && row.double2) {
     detail = detail ? `${detail} | ${row.double2}ms` : `${row.double2}ms`;
