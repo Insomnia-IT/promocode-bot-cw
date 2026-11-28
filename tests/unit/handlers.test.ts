@@ -712,49 +712,9 @@ describe('callback query claim — edge cases', () => {
 });
 
 // ------------------------------------------------------------------
-// /stat
+// /stat (CSV-выгрузка)
 // ------------------------------------------------------------------
 describe('/stat', () => {
-  it('админ получает статистику', async () => {
-    const db = makeDb();
-    db.getClaimStats.mockResolvedValue([
-      { username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20' },
-    ]);
-    db.getSummaryStats.mockResolvedValue([]);
-    db.getTopUsers.mockResolvedValue([]);
-    setupWithDb(db, { admins: ['admin'] });
-
-    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
-    (ctx as unknown as { person: unknown }).person = {
-      userId: 1,
-      username: 'admin',
-      name: 'Admin',
-      role: 'org',
-    };
-
-    await findMw('command', 'stat')?.fn(ctx);
-    expect(ctx.reply).toHaveBeenCalled();
-  });
-
-  it('не-админ получает отказ', async () => {
-    setup();
-    const ctx = makeCtx();
-    (ctx as unknown as { person: unknown }).person = {
-      userId: 1,
-      username: 'test',
-      name: 'Test',
-      role: 'volunteer',
-    };
-
-    await findMw('command', 'stat')?.fn(ctx);
-    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
-  });
-});
-
-// ------------------------------------------------------------------
-// /stat_csv
-// ------------------------------------------------------------------
-describe('/stat_csv', () => {
   it('админ получает CSV-файл', async () => {
     const db = makeDb();
     db.getClaimStats.mockResolvedValue([
@@ -770,7 +730,7 @@ describe('/stat_csv', () => {
       role: 'org',
     };
 
-    await findMw('command', 'stat_csv')?.fn(ctx);
+    await findMw('command', 'stat')?.fn(ctx);
     expect(ctx.replyWithDocument).toHaveBeenCalledTimes(1);
   });
 
@@ -787,7 +747,7 @@ describe('/stat_csv', () => {
       role: 'org',
     };
 
-    await findMw('command', 'stat_csv')?.fn(ctx);
+    await findMw('command', 'stat')?.fn(ctx);
     expect(ctx.replyWithDocument).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.statCsvEmpty);
   });
@@ -802,9 +762,50 @@ describe('/stat_csv', () => {
       role: 'volunteer',
     };
 
-    await findMw('command', 'stat_csv')?.fn(ctx);
+    await findMw('command', 'stat')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
     expect(ctx.replyWithDocument).not.toHaveBeenCalled();
+  });
+});
+
+// ------------------------------------------------------------------
+// /stat_text (текстовая статистика)
+// ------------------------------------------------------------------
+describe('/stat_text', () => {
+  it('админ получает текстовую статистику', async () => {
+    const db = makeDb();
+    db.getClaimStats.mockResolvedValue([
+      { username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20', role: 'volunteer' },
+    ]);
+    db.getSummaryStats.mockResolvedValue([]);
+    db.getTopUsers.mockResolvedValue([]);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'stat_text')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalled();
+    expect(ctx.replyWithDocument).not.toHaveBeenCalled();
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findMw('command', 'stat_text')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
   });
 });
 

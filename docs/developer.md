@@ -67,8 +67,8 @@ npm run dev
 src/
   index.ts        # Точка входа Worker (webhook + API routing)
   handlers.ts     # grammY-обработчики команд и сообщений
-  logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг, /stat, /metrics)
-  db.ts           # D1-запросы и инициализация схемы
+  logic.ts        # Бизнес-логика (auth, лимиты, выдача, парсинг, /stat, /stat_text, /metrics)
+  db.ts           # D1-запросы (CRUD; схема — в миграциях migrations/*.sql)
   agreemod.ts     # HTTP-клиент Agreemod API
   config.ts       # Загрузка и валидация конфигурации
   texts.ts        # Единый каталог всех пользовательских текстов

@@ -161,17 +161,24 @@ Worker обрабатывает четыре типа запросов:
 При отмене (`cancel_pending`) — `pending_code` очищается без сохранения.
 На время pending-загрузки все команды администратора блокируются через pending guard middleware.
 
-### Поток /stat
+### Поток /stat (CSV) и /stat_text (текст)
 
 ```
- 1. Админ → /stat
- 2. handlers.ts: проверка роли админа
- 3. logic.buildStatText() →
-    ├── db.getClaimStats()
-    ├── db.getSummaryStats()
-    ├── db.getArchivedCount()
-    └── db.getTopUsers() per type (из getUsedTypeIds)
- 4. Форматирование текста → ответ (MarkdownV2)
+ /stat (CSV-файл):
+  1. Админ → /stat
+  2. handlers.ts: проверка роли админа
+  3. db.getClaimStats() → logic.buildStatCsv() → replyWithDocument
+     (promocode_usage-YYYY-MM-DD.csv, UTF-8 BOM + ';')
+
+ /stat_text (текст):
+  1. Админ → /stat_text
+  2. handlers.ts: проверка роли админа
+  3. logic.buildStatText() →
+     ├── db.getClaimStats()   (username | claim_count | code_type, без user_id)
+     ├── db.getSummaryStats()
+     ├── db.getArchivedCount()
+     └── db.getTopUsers() per type (из getUsedTypeIds)
+  4. Форматирование текста → ответ (MarkdownV2)
 ```
 
 ### Поток /metrics
@@ -272,7 +279,7 @@ pending_code
 
 - Webhook защищён `X-Telegram-Bot-Api-Secret-Token` (сравнение через `===` в index.ts — токен длинный случайный, plain comparison безопасен)
 - Agreemod API — HTTP Basic Auth
-- Админские команды (/stat, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
+- Админские команды (/stat, /stat_text, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - Health-эндпоинты (`/health`, `/health/telegram`, `/health/config`) публичны и не раскрывают секреты: `/health/config` отдаёт только режим, Agreemod URL/статус, год и размеры списков; `/health/telegram` — состояние webhook без токена
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
 - **FileProcessor DO** имеет доступ к D1 через `env.DB`, но не имеет прямого доступа в интернет — общается только через D1 и `ctx.waitUntil()` к внутренним сервисам

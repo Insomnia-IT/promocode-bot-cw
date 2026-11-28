@@ -333,23 +333,8 @@ export function registerHandlers(
     await ctx.reply(TEXTS.codeIssued(code));
   });
 
-  // --- /stat — только админы ---
+  // --- /stat — только админы: выгрузка статистики выдачи в CSV ---
   bot.command('stat', async (ctx) => {
-    const person = getPerson(ctx);
-    if (!person) return;
-    if (!config.admins.includes(person.username.toLowerCase())) {
-      await ctx.reply(TEXTS.notAllowed);
-      return;
-    }
-
-    const messages = await buildStatText(db, config);
-    for (const text of messages) {
-      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
-    }
-  });
-
-  // --- /stat_csv — только админы: выгрузка статистики выдачи в CSV ---
-  bot.command('stat_csv', async (ctx) => {
     const person = getPerson(ctx);
     if (!person) return;
     if (!config.admins.includes(person.username.toLowerCase())) {
@@ -367,6 +352,21 @@ export function registerHandlers(
     const date = new Date().toISOString().slice(0, 10);
     const file = new InputFile(Buffer.from(csv, 'utf8'), `promocode_usage-${date}.csv`);
     await ctx.replyWithDocument(file);
+  });
+
+  // --- /stat_text — только админы: текстовая статистика ---
+  bot.command('stat_text', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    const messages = await buildStatText(db, config);
+    for (const text of messages) {
+      await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
+    }
   });
 
   // --- /metrics — только админы ---

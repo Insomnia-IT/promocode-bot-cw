@@ -635,9 +635,9 @@ describe('buildStatText pagination', () => {
     const messages = await buildStatText(db, mockConfig());
     // 100 строк / 20 = 5 сообщений
     expect(messages.length).toBe(5);
-    // Первые 4 сообщения — строки статистики (содержат |)
+    // Первые 4 сообщения — строки статистики (username | claim_count | code_type)
     for (let i = 0; i < 4; i++) {
-      expect(messages[i]).toMatch(/user\d.*\|.*\|.*\|.*20%/);
+      expect(messages[i]).toMatch(/user\d.*\|.*\|.*20%/);
     }
     // Последнее сообщение — сводка (содержит free_left)
     expect(messages[4]).toContain('free_left');

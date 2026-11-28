@@ -667,8 +667,8 @@ export async function buildStatText(db: Database, config: AppConfig): Promise<st
   const typeName = (id: string) => typeNameMap.get(id) ?? id;
 
   const columnWidth = 20;
-  const header = `${'username'.padEnd(17)} | ${'user_id'.padEnd(14)} | ${'claim_count'.padEnd(11)} | ${'code_type'.padEnd(columnWidth)}`;
-  const separator = `${'-'.repeat(17)} | ${'-'.repeat(14)} | ${'-'.repeat(11)} | ${'-'.repeat(columnWidth)}`;
+  const header = `${'username'.padEnd(17)} | ${'claim_count'.padEnd(11)} | ${'code_type'.padEnd(columnWidth)}`;
+  const separator = `${'-'.repeat(17)} | ${'-'.repeat(11)} | ${'-'.repeat(columnWidth)}`;
 
   const messages: string[] = [];
 
@@ -686,10 +686,9 @@ export async function buildStatText(db: Database, config: AppConfig): Promise<st
   for (let i = 0; i < stats.length; i++) {
     const row = stats[i] as NonNullable<(typeof stats)[number]>;
     const username = (row.username ?? '?').padEnd(17).substring(0, 17);
-    const userId = String(row.user_id).padEnd(14).substring(0, 14);
     const count = String(row.claim_count).padEnd(11);
     const type = typeName(row.code_type ?? '?').padEnd(columnWidth);
-    chunk.push(`${username} | ${userId} | ${count} | ${type}`);
+    chunk.push(`${username} | ${count} | ${type}`);
 
     if (chunk.length >= linesPerChunk || i === stats.length - 1) {
       messages.push(`Статистика\n\n${header}\n${separator}\n${chunk.join('\n')}`);
@@ -743,7 +742,7 @@ export async function buildStatText(db: Database, config: AppConfig): Promise<st
 }
 
 /**
- * Формирует CSV-отчёт по фактической выдаче промокодов (команда /stat_csv).
+ * Формирует CSV-отчёт по фактической выдаче промокодов (команда /stat).
  *
  * Колонки: username; user_id; claim_count; code_type; role.
  * `code_type` отображается русским названием из config.discountTypes.

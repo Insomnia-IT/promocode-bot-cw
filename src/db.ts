@@ -350,7 +350,7 @@ export class Database {
 
   /**
    * Статистика по пользователям: кто сколько промокодов каждого типа получил.
-   * Используется в /stat и /stat_csv.
+   * Используется в /stat и /stat_text.
    *
    * @returns массив строк с username, user_id, claim_count, code_type, role
    */
