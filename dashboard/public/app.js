@@ -942,7 +942,7 @@ async function loadAll() {
       badge.innerHTML =
         n != null
           ? `<a href="#error-log" style="color:inherit;text-decoration:none;display:block">
-       <div class="badge-label">\u041E\u0448\u0438\u0431\u043A\u0438 \u0437\u0430 24\u0447</div>
+       <div class="badge-label">Критические ошибки за 24h</div>
        <div class="badge-value">${fmtNumber(n)}</div>
      </a>`
           : '';
