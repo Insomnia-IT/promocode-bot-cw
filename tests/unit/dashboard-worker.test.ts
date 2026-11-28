@@ -157,3 +157,54 @@ describe('dashboard worker: bind() не теряется', () => {
     expect(state.prepareCount).toBe(1);
   });
 });
+
+describe('dashboard worker: health с Telegram и конфигурацией', () => {
+  it('health обогащается telegram и config через service binding BOT', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    const telegram = {
+      ok: true,
+      actualUrl: 'https://bot',
+      expectedUrl: 'https://bot',
+      pending: 0,
+      secretConfigured: true,
+    };
+    const config = { mode: 'Agreemod', currentYear: 2026, lists: { org: 1, hr: 2, volunteer: 3 } };
+    env.BOT = {
+      fetch: async (url) => {
+        if (url.includes('/health/telegram'))
+          return new Response(JSON.stringify(telegram), { status: 200 });
+        if (url.includes('/health/config'))
+          return new Response(JSON.stringify(config), { status: 200 });
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      },
+    };
+
+    const res = await worker.fetch(req('/api/metrics/health'), env);
+    const body = await res.json();
+    expect(body.workerOk).toBe(true);
+    expect(body.telegram.ok).toBe(true);
+    expect(body.config.mode).toBe('Agreemod');
+    expect(body.config.lists.volunteer).toBe(3);
+  });
+
+  it('если BOT недоступен для telegram — поле telegram отсутствует, но health 200', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = {
+      fetch: async (url) => {
+        if (url.includes('/health/telegram')) throw new Error('timeout');
+        if (url.includes('/health/config')) throw new Error('timeout');
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      },
+    };
+
+    const res = await worker.fetch(req('/api/metrics/health'), env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.telegram).toBeUndefined();
+    expect(body.config).toBeUndefined();
+  });
+});

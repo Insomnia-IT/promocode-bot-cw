@@ -67,6 +67,9 @@
   "env": {
     "staging": {
       "name": "promocode-bot-staging",
+      "vars": {
+        "BOT_PUBLIC_URL": "__BOT_PUBLIC_URL_STAGING__"
+      },
       "secrets": {
         "required": ["BOT_TOKEN", "ADMINS"]
       },
@@ -98,6 +101,9 @@
     // ─── Production ───
     "production": {
       "name": "promocode-bot-production",
+      "vars": {
+        "BOT_PUBLIC_URL": "__BOT_PUBLIC_URL_PRODUCTION__"
+      },
       "secrets": {
         "required": ["BOT_TOKEN", "ADMINS"]
       },

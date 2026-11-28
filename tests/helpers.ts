@@ -17,6 +17,7 @@ export function mockConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     agreemodUrl: 'http://test',
     agreemodLogin: '',
     agreemodPassword: '',
+    botPublicUrl: '',
     cfAccountId: '',
     cfAnalyticsToken: '',
     hrDirectionUuid: '',

@@ -45,6 +45,8 @@ export interface AppConfig extends AppPublicConfig {
   agreemodUrl: string;
   agreemodLogin: string;
   agreemodPassword: string;
+  /** Публичный URL бота (для сверки webhook в /health/telegram) */
+  botPublicUrl: string;
   /** Hardcoded-списки никнеймов (уже распарсенные) */
   orgList: string[];
   hrList: string[];
@@ -153,6 +155,7 @@ export function loadConfig(
     agreemodUrl: env.AGREEMOD_URL ?? '',
     agreemodLogin: env.AGREEMOD_LOGIN ?? '',
     agreemodPassword: env.AGREEMOD_PASSWORD ?? '',
+    botPublicUrl: env.BOT_PUBLIC_URL ?? '',
     orgList: hardcodedLists.orgList,
     hrList: hardcodedLists.hrList,
     volunteerList: hardcodedLists.volunteerList,

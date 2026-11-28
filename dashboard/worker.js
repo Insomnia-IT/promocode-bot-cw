@@ -453,6 +453,20 @@ async function health(db, env) {
       result.workerError = e instanceof Error ? e.message : String(e);
       result.status = 'unreachable';
     }
+
+    // Состояние webhook Telegram и конфигурация — через тот же service binding.
+    // Бот кэширует оба ответа по 5 минут, поэтому частые опросы дашборда
+    // не бьют в Telegram/Agreemod.
+    const [telegram, config] = await Promise.all([
+      env.BOT.fetch('https://bot/health/telegram', { signal: AbortSignal.timeout(5000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      env.BOT.fetch('https://bot/health/config', { signal: AbortSignal.timeout(5000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]);
+    if (telegram) result.telegram = telegram;
+    if (config) result.config = config;
   }
 
   // Check last 10 significant events

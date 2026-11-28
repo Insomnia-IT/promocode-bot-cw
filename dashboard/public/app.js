@@ -827,22 +827,69 @@ function renderWorkerStatus(health) {
   const el = document.getElementById('workerStatus');
   if (!el) return;
 
-  if (!health) {
-    el.className = 'worker-status red';
-    el.textContent = '\uD83D\uDD34 Worker недоступен';
+  // Плашка «Воркер»: green — отвечает, red — недоступен.
+  if (!health || health.status === 'unreachable' || !health.workerOk) {
+    el.className = 'status-pill red';
+    el.innerHTML =
+      '<span class="pill-label">Воркер</span><span class="pill-value">🔴 недоступен</span>';
+    return;
+  }
+  el.className = 'status-pill green';
+  el.innerHTML =
+    '<span class="pill-label">Воркер</span><span class="pill-value">🟢 отвечает</span>';
+}
+
+function renderTelegramStatus(health) {
+  const el = document.getElementById('telegramStatus');
+  if (!el) return;
+
+  const tg = health?.telegram;
+  if (!tg) {
+    el.className = 'status-pill yellow';
+    el.innerHTML =
+      '<span class="pill-label">Telegram</span><span class="pill-value">⚠️ нет данных</span>';
     return;
   }
 
-  if (health.status === 'unreachable') {
-    el.className = 'worker-status red';
-    el.textContent = '\uD83D\uDD34 Worker недоступен';
-  } else if (health.hasErrors) {
-    el.className = 'worker-status yellow';
-    el.textContent = `\uD83D\uDFE1 Есть проблемы: ${health.systemErrors} ошиб(ка/ки/ок) в последних запросах`;
-  } else {
-    el.className = 'worker-status green';
-    el.textContent = '\uD83D\uDFE2 Всё хорошо';
+  const problems = [];
+  if (!tg.secretConfigured) problems.push('секрет не задан');
+  if (tg.actualUrl !== tg.expectedUrl) problems.push('URL не совпадает');
+  if (tg.pending > 0) problems.push(`в очереди: ${tg.pending}`);
+  if (tg.lastError) problems.push(`ошибка: ${tg.lastError}`);
+
+  const ok = tg.ok && problems.length === 0;
+  const cls = ok ? 'green' : problems.length ? 'red' : 'yellow';
+  const icon = ok ? '🟢' : problems.length ? '🔴' : '⚠️';
+
+  let sub = '';
+  if (tg.pending != null) sub += `pending ${tg.pending}`;
+  if (tg.lastError && tg.lastErrorAgeMin != null) {
+    sub += sub
+      ? ` · ошибка ${tg.lastErrorAgeMin} мин назад`
+      : `ошибка ${tg.lastErrorAgeMin} мин назад`;
   }
+  if (!tg.secretConfigured) sub = 'секрет не задан';
+
+  el.className = `status-pill ${cls}`;
+  el.innerHTML = `<span class="pill-label">Telegram</span><span class="pill-value">${icon} ${ok ? 'OK' : 'проблема'}</span>${sub ? `<span class="pill-sub">${sub}</span>` : ''}`;
+}
+
+function renderConfigStatus(health) {
+  const el = document.getElementById('configStatus');
+  if (!el) return;
+
+  const cfg = health?.config;
+  if (!cfg) {
+    el.className = 'status-pill yellow';
+    el.innerHTML =
+      '<span class="pill-label">Конфигурация</span><span class="pill-value">⚠️ нет данных</span>';
+    return;
+  }
+
+  const lists = cfg.lists || {};
+  const sub = `org ${lists.org ?? 0} · hr ${lists.hr ?? 0} · vol ${lists.volunteer ?? 0}`;
+  el.className = 'status-pill green';
+  el.innerHTML = `<span class="pill-label">Конфигурация</span><span class="pill-value">${cfg.mode} · ${cfg.currentYear}</span><span class="pill-sub">${sub}</span>`;
 }
 
 async function loadAll() {
@@ -909,6 +956,8 @@ async function loadAll() {
       filteredHeading.textContent = `🏆 Топ пользователей · ${periodLabelShort(currentPeriod)}`;
 
     renderWorkerStatus(health);
+    renderTelegramStatus(health);
+    renderConfigStatus(health);
 
     errorGroupsCache = errorsResp;
     if (!errorUserInteracting) {

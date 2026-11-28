@@ -1,7 +1,7 @@
 import { Bot, webhookCallback } from 'grammy';
 import { AgreemodClient } from './agreemod';
-import { MetricsApi } from './api';
 import { loadConfig } from './config';
+import type { AppConfig } from './config';
 import { Database } from './db';
 import { FileProcessor } from './file-processor';
 import { registerHandlers } from './handlers';
@@ -20,11 +20,10 @@ export { FileProcessor };
  * загружает hardcoded-списки из .txt файлов (вшиваются в бандл при сборке)
  * и настраивает webhook.
  *
- * API-эндпоинты для дашборда:
- *   GET /api/metrics/summary    — сводка
- *   GET /api/metrics/timeseries — claims по дням
- *   GET /api/metrics/users      — топ пользователей
- *   GET /api/metrics/health     — здоровье бота
+ * Health-эндпоинты (без зависимостей, отвечают сразу):
+ *   GET /health          — статус воркера
+ *   GET /health/telegram — состояние webhook Telegram (кэш 5 мин)
+ *   GET /health/config   — публичная конфигурация бота (кэш 5 мин)
  */
 
 import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
@@ -69,6 +68,132 @@ let cachedMetrics: MetricsService | null = null;
  * API-запросы и загрузки файлов не инициируют grammY вообще.
  */
 let cachedBotHandler: ((request: Request) => Response | Promise<Response>) | null = null;
+
+/**
+ * Кэш health-эндпоинтов на уровне изолята (TTL 5 мин).
+ *
+ * /health/telegram и /health/config дёргаются дашбордом, а крон раз в минуту
+ * греет изолят. Кэш не даёт бить в Telegram getWebhookInfo и Agreemod
+ * чаще раза в 5 минут. Хранит значение + время следующего обновления.
+ */
+const HEALTH_TTL_MS = 5 * 60 * 1000;
+let telegramHealthCache: { at: number; data: unknown } | null = null;
+let configHealthCache: { at: number; data: unknown } | null = null;
+
+/** Возвращает JSON-ответ с заголовком Content-Type. */
+function jsonResponse(data: unknown): Response {
+  return new Response(JSON.stringify(data), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/**
+ * Состояние webhook Telegram (кэш 5 мин на изоляте).
+ *
+ * Сверяет фактический webhook (getWebhookInfo) с ожидаемым BOT_PUBLIC_URL,
+ * отслеживает pending и последнюю ошибку. secretConfigured закрывает слепое
+ * пятно: пустой WEBHOOK_SECRET отключает проверку секрета в fetch, и такой
+ * бот уязвим — это должно быть видно явно.
+ */
+async function getTelegramHealth(config: AppConfig): Promise<unknown> {
+  const now = Date.now();
+  if (telegramHealthCache && now - telegramHealthCache.at < HEALTH_TTL_MS) {
+    return telegramHealthCache.data;
+  }
+
+  const result: Record<string, unknown> = {
+    ok: false,
+    expectedUrl: config.botPublicUrl,
+    actualUrl: '',
+    pending: null,
+    lastError: '',
+    lastErrorAgeMin: null,
+    secretConfigured: !!config.webhookSecret,
+  };
+
+  if (!config.botToken) {
+    result.error = 'BOT_TOKEN not configured';
+    telegramHealthCache = { at: now, data: result };
+    return result;
+  }
+
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${config.botToken}/getWebhookInfo`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await resp.json()) as {
+      ok: boolean;
+      result?: {
+        url?: string;
+        pending_update_count?: number;
+        last_error_message?: string;
+        last_error_date?: number;
+      };
+    };
+    const info = body.result ?? {};
+    const actualUrl = info.url ?? '';
+    const pending = info.pending_update_count ?? 0;
+    const lastError = info.last_error_message ?? '';
+    const lastErrorDate = info.last_error_date;
+    const lastErrorAgeMin =
+      lastErrorDate && lastError ? Math.round((now / 1000 - lastErrorDate) / 60) : null;
+
+    result.actualUrl = actualUrl;
+    result.pending = pending;
+    result.lastError = lastError;
+    result.lastErrorAgeMin = lastErrorAgeMin;
+    result.ok =
+      !!config.webhookSecret && actualUrl === config.botPublicUrl && pending === 0 && !lastError;
+  } catch (e) {
+    result.error = e instanceof Error ? e.message : String(e);
+  }
+
+  telegramHealthCache = { at: now, data: result };
+  return result;
+}
+
+/**
+ * Публичная конфигурация бота для дашборда (кэш 5 мин).
+ *
+ * Безопасное подмножество /showconfig: режим, Agreemod URL и статус,
+ * текущий год, размеры hardcoded-списков (числами). Без секретов и метрик.
+ */
+async function getConfigHealth(config: AppConfig): Promise<unknown> {
+  const now = Date.now();
+  if (configHealthCache && now - configHealthCache.at < HEALTH_TTL_MS) {
+    return configHealthCache.data;
+  }
+
+  let agreemodStatus = '—';
+  if (config.agreemodUrl) {
+    const agreemod = new AgreemodClient(
+      config.agreemodUrl,
+      config.agreemodLogin,
+      config.agreemodPassword
+    );
+    try {
+      const health = await agreemod.checkConnection();
+      agreemodStatus = health.status;
+    } catch (e) {
+      agreemodStatus = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  const result = {
+    mode: config.useAgreemod ? 'Agreemod' : 'Hardcoded',
+    agreemodUrl: config.agreemodUrl || '',
+    agreemodStatus,
+    currentYear: config.currentYear,
+    lists: {
+      org: config.orgList.length,
+      hr: config.hrList.length,
+      volunteer: config.volunteerList.length,
+    },
+  };
+
+  configHealthCache = { at: now, data: result };
+  return result;
+}
 
 /**
  * Отправляет сообщение в Telegram через raw API (без grammY).
@@ -125,20 +250,23 @@ export default {
       }
       const metrics = cachedMetrics as MetricsService;
 
-      // API-эндпоинты для дашборда (после db — нужен для codesRemaining + dynamic types)
+      // Health-эндпоинты (без зависимостей, отвечают сразу; не требуют db.init)
       const url = new URL(request.url);
 
-      // Health-check endpoint (без зависимостей, всегда отвечает сразу)
       if (url.pathname === '/health') {
         return new Response(JSON.stringify({ status: 'ok', timestamp: Date.now() }), {
           headers: { 'Content-Type': 'application/json' },
         });
       }
 
-      if (url.pathname.startsWith('/api/')) {
-        const api = new MetricsApi(config, dbBinding);
-        return api.handle(request);
+      if (url.pathname === '/health/telegram') {
+        return jsonResponse(await getTelegramHealth(config));
       }
+
+      if (url.pathname === '/health/config') {
+        return jsonResponse(await getConfigHealth(config));
+      }
+
       if (!dbInitialized) {
         await db.init();
         dbInitialized = true;

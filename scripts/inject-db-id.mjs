@@ -1,8 +1,10 @@
 /**
  * Подставляет значения из .vars файла в wrangler-конфиги перед деплоем.
  *
- * Заменяет плейсхолдеры __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__
- * на D1_DATABASE_ID из .stage.vars / .prod.vars.
+ * Заменяет плейсхолдеры:
+ *   __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__  ← D1_DATABASE_ID
+ *   __BOT_PUBLIC_URL_STAGING__ / __BOT_PUBLIC_URL_PRODUCTION__  ← BOT_PUBLIC_URL
+ * из .stage.vars / .prod.vars.
  *
  * Обрабатывает оба конфига: бот (wrangler.jsonc) и дашборд (dashboard/wrangler.jsonc).
  * Конфиг без плейсхолдеров пропускается.
@@ -57,6 +59,12 @@ if (!dbId) {
 
 const ENV_UPPER = ENV.toUpperCase();
 const replacements = [[`__D1_DATABASE_ID_${ENV_UPPER}__`, dbId]];
+
+// BOT_PUBLIC_URL — опциональный (нужен только бот-воркеру для /health/telegram).
+const botPublicUrl = readVar(varsContent, 'BOT_PUBLIC_URL');
+if (botPublicUrl) {
+  replacements.push([`__BOT_PUBLIC_URL_${ENV_UPPER}__`, botPublicUrl]);
+}
 
 let changed = 0;
 
