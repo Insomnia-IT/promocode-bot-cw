@@ -238,6 +238,12 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 Это делает логи searchable и filterable в Cloudflare Dashboard → Workers → Logs.
 Неструктурированные строки (`console.log('text')`) не допускаются.
 
+С 2026-12-01 логи и трейсы Cloudflare делят лимит 0,5 ГБ/сутки на аккаунт (Free).
+Трейсы и invocation-логи выключены (AD-014), custom-логи сохраняются на 100%.
+Поэтому `console.*` в коде — это только ошибки и значимые edge-case, а не
+трассировка каждого запроса. Для отладки бизнес-потока используйте D1
+(`log_event`), а не Cloudflare-логи.
+
 ---
 
 ## Бизнес-метрики

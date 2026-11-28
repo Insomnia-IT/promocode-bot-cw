@@ -438,6 +438,15 @@ D1 binding (`DB`) и service binding `BOT` заданы в `dashboard/wrangler.j
 1. **В Telegram:** `/metrics` (админ) — текстовая сводка за 24ч
 2. **Вручную через wrangler:** `npx wrangler d1 execute promocode-bot-db-{env} --remote --command "SELECT * FROM log_event ORDER BY created_dt DESC LIMIT 50"`
 
+#### Ограничения Cloudflare-логов
+
+С 1 декабря 2026 логи и трейсы Cloudflare делят лимит 0,5 ГБ/сутки на аккаунт
+(Free). В проекте трейсы и invocation-логи выключены, остаются только
+custom-логи ошибок. Если лимит исчерпан, Cloudflare перестаёт принимать новые
+логи до 00:00 UTC — это не влияет на бизнес-метрики: они пишутся в D1
+(`log_event`) и доступны в дашборде и командах `/metrics`, `/stat_text`.
+Подробности — в [docs/deployment.md](deployment.md#наблюдаемость-и-free-tier-с-2026-12-01).
+
 ---
 
 ### Мониторинг вручную (через wrangler D1)

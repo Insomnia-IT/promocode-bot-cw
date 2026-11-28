@@ -223,6 +223,68 @@ npm run deploy:dashboard:production
 
 ---
 
+## Наблюдаемость и free tier (с 2026-12-01)
+
+С 1 декабря 2026 Cloudflare переводит Workers Logs и Workers Traces на
+[Observability pricing](https://developers.cloudflare.com/observability/pricing/).
+Логи, трейсы и Issues делят **один лимит на аккаунт**: на Free это **0,5 ГБ
+ingested в сутки** и 7 дней хранения. При исчерпании лимита приём данных
+**останавливается до 00:00 UTC** — докупить объём на Free нельзя.
+
+### Текущие настройки
+
+В `wrangler.jsonc` и `dashboard/wrangler.jsonc` (top-level, наследуется всеми env):
+
+```jsonc
+"observability": {
+  "enabled": true,
+  "logs": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "persist": true,
+    "invocation_logs": false
+  },
+  "traces": {
+    "enabled": false
+  }
+}
+```
+
+- **Трейсы выключены.** Они давали основной объём: 2–10 спанов на каждый вызов
+  (D1-запросы, service binding, fetch), то есть в разы больше самих логов.
+- **Invocation-логи выключены.** Одно событие на каждый запрос/крон — второй по
+  объёму источник. Request-level картина остаётся в Workers Analytics.
+- **Custom-логи включены на 100%.** В коде это только ошибки и edge-case
+  (`grammy_error`, `agreemod_error`, `d1_query_error`, parse-skipped и т.п.),
+  их единицы в сутки — терять их нельзя.
+- **Cron только в production.** Keep-warm (`*/1`) нужен из-за CPU-лимита на
+  холодном старте grammY. В dev/staging `crons: []` — это 2 880 лишних вызовов
+  в сутки меньше.
+
+`observability` — inheritable-ключ Wrangler, поэтому дублировать блок в
+`env.dev/staging/production` не нужно.
+
+### Что смотреть после деплоя
+
+1. Cloudflare Dashboard → **Observability → Billable Usage** — ingestion ГБ/день
+   по аккаунту. Целевой ориентир — **< 250 МБ/день** (половина лимита).
+2. Worker → Observability: новые трейсы не появляются, invocation-записей нет.
+3. Если ingestion приближается к 0,5 ГБ:
+   - проверить, не включились ли трейсы/Issues снова;
+   - найти Worker-потребитель;
+   - при необходимости временно снизить `logs.head_sampling_rate` (помнить, что
+     вместе с шумом пропадёт часть ошибок);
+   - разобрать error-storm: повторяющиеся ошибки лучше троттлить в коде.
+
+**Не включать Issues** (`observability.issues`) и не подключать Containers logs,
+R2 Data Access Logs, AI Gateway logs к этому аккаунту без пересчёта бюджета —
+они входят в тот же лимит.
+
+Бизнес-события и ошибки бота пишутся в D1 (`log_event`) и от Cloudflare-логов
+не зависят: даже при исчерпании лимита `/stat`, `/metrics` и дашборд работают.
+
+---
+
 ## Администрирование
 
 Все инструкции по администрированию (загрузка промокодов, команды /stat и /metrics,

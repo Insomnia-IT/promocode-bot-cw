@@ -42,19 +42,21 @@
       "new_sqlite_classes": ["FileProcessor"]
     }
   ],
+  // Наблюдаемость под лимит Cloudflare Observability (Free): с 2026-12-01
+  // логи и трейсы делят 0,5 ГБ/сутки на аккаунт, при исчерпании приём
+  // останавливается до 00:00 UTC. Трейсы и invocation-логи давали основной
+  // объём, поэтому выключены. Custom-логи (ошибки) сохраняются на 100%.
+  // См. AD-014 и docs/deployment.md.
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,
       "persist": true,
-      "invocation_logs": true
+      "invocation_logs": false
     },
     "traces": {
-      "enabled": true,
-      "persist": true,
-      "head_sampling_rate": 1
+      "enabled": false
     }
   },
   // ─── Staging (используется также для локальной разработки: wrangler dev --env staging) ───
@@ -83,7 +85,9 @@
         ]
       },
       "triggers": {
-        "crons": ["*/1 * * * *"]
+        // Keep-warm нужен только production: cold start grammY упирается
+        // в CPU-лимит free tier. В dev/staging cron выключен (AD-014).
+        "crons": []
       }
     },
     // ─── Development (полноценный контур для ручного теста в Telegram) ───
@@ -111,7 +115,9 @@
         ]
       },
       "triggers": {
-        "crons": ["*/1 * * * *"]
+        // Keep-warm нужен только production: cold start grammY упирается
+        // в CPU-лимит free tier. В dev/staging cron выключен (AD-014).
+        "crons": []
       }
     },
     // ─── Production ───
