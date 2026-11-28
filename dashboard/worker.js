@@ -151,25 +151,27 @@ async function summary(db, url) {
 
   // Консолидация: 5 запросов вместо 9 за счёт условной агрегации
   // (период + всё время в одном запросе через SUM(CASE WHEN ...)).
+  // lower — фиксированное SQL-выражение из timeLowerBound (не ввод
+  // пользователя), поэтому интерполируется в текст запроса, а не биндится:
+  // как связанный параметр datetime('now',...) не вычислялось бы, и
+  // сравнение claimed_dt >= 'datetime(...)' всегда давало ложь.
   const [typeRows, roleRows, codesRows, archivedRows, uniqueRows] = await Promise.all([
     queryD1(
       db,
       `SELECT code_type AS type,
          COUNT(*) AS cnt_all,
-         SUM(CASE WHEN claimed_dt >= ?1 THEN 1 ELSE 0 END) AS cnt_period,
+         SUM(CASE WHEN claimed_dt >= ${lower} THEN 1 ELSE 0 END) AS cnt_period,
          COUNT(DISTINCT user_id) AS users_all,
-         COUNT(DISTINCT CASE WHEN claimed_dt >= ?1 THEN user_id END) AS users_period
-       FROM log_code_usage GROUP BY code_type`,
-      lower
+         COUNT(DISTINCT CASE WHEN claimed_dt >= ${lower} THEN user_id END) AS users_period
+       FROM log_code_usage GROUP BY code_type`
     ),
     queryD1(
       db,
       `SELECT u.role AS role,
          COUNT(DISTINCT lcu.user_id) AS cnt_all,
-         COUNT(DISTINCT CASE WHEN lcu.claimed_dt >= ?1 THEN lcu.user_id END) AS cnt_period
+         COUNT(DISTINCT CASE WHEN lcu.claimed_dt >= ${lower} THEN lcu.user_id END) AS cnt_period
        FROM log_code_usage lcu JOIN "user" u ON u.user_id = lcu.user_id
-       WHERE u.role IS NOT NULL AND u.role != '' GROUP BY u.role`,
-      lower
+       WHERE u.role IS NOT NULL AND u.role != '' GROUP BY u.role`
     ),
     queryD1(
       db,
@@ -185,9 +187,8 @@ async function summary(db, url) {
     queryD1(
       db,
       `SELECT COUNT(DISTINCT user_id) AS cnt_all,
-         COUNT(DISTINCT CASE WHEN claimed_dt >= ?1 THEN user_id END) AS cnt_period
-       FROM log_code_usage`,
-      lower
+         COUNT(DISTINCT CASE WHEN claimed_dt >= ${lower} THEN user_id END) AS cnt_period
+       FROM log_code_usage`
     ),
   ]);
 
@@ -320,14 +321,15 @@ async function users(db, url) {
 
   // Один запрос вместо двух: период и всё время считаются вместе
   // через условную агрегацию (cnt — за период, cnt_all — за всё время).
+  // lower интерполируется в SQL (фиксированное выражение, не ввод
+  // пользователя) — как параметр datetime('now',...) не вычислялся бы.
   const rows = await queryD1(
     db,
     `SELECT lcu.user_id, u.username, lcu.code_type,
        COUNT(*) AS cnt_all,
-       SUM(CASE WHEN lcu.claimed_dt >= ?1 THEN 1 ELSE 0 END) AS cnt
+       SUM(CASE WHEN lcu.claimed_dt >= ${lower} THEN 1 ELSE 0 END) AS cnt
      FROM log_code_usage lcu LEFT JOIN "user" u ON u.user_id = lcu.user_id
-     GROUP BY lcu.user_id, lcu.code_type`,
-    lower
+     GROUP BY lcu.user_id, lcu.code_type`
   );
 
   const userTotals = new Map();

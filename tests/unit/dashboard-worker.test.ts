@@ -145,16 +145,15 @@ describe('dashboard worker: консолидация запросов', () => {
 });
 
 describe('dashboard worker: bind() не теряется', () => {
-  it('запрос с параметром (period) успешно связывает bind и не бросает', async () => {
-    // Строгий мок: если бы queryD1 не присваивал результат bind(),
-    // all() на несвязанном statement бросил бы и summary вернул 500.
+  it('запрос с параметром (errors, LIMIT ?) связывает bind и не бросает', async () => {
+    // Строгий мок: statement с `?` требует bind. Если бы queryD1 не
+    // присваивал результат bind(), all() бросил бы и ответ стал 500.
     const { db, state } = makeDb();
     const cache = makeCache();
     const env = makeEnv(db, cache);
 
-    const res = await worker.fetch(req('/api/metrics/summary?period=30d'), env);
+    const res = await worker.fetch(req('/api/metrics/errors?period=7d&grouped=0'), env);
     expect(res.status).toBe(200);
-    // period != all → lower передаётся как параметр → bind задействован.
-    expect(state.prepareCount).toBe(5);
+    expect(state.prepareCount).toBe(1);
   });
 });
