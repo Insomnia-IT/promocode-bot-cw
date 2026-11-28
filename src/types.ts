@@ -49,6 +49,7 @@ export interface UserStatRow {
   user_id: number;
   claim_count: number;
   code_type: string;
+  role: string;
 }
 
 /**

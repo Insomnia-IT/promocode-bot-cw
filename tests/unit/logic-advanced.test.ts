@@ -9,6 +9,7 @@ import { AgreemodError } from '../../src/agreemod';
 import {
   authenticateUser,
   buildConfigText,
+  buildStatCsv,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
@@ -782,6 +783,59 @@ describe('buildStatText', () => {
     expect(messages[1]).toContain('Лидеры Цена первой волны:');
     expect(messages[1]).toContain('Лидеры Минимальная цена:');
     expect(messages[1]).toContain(`@${longName}`);
+  });
+});
+
+// ============================================================================
+// buildStatCsv
+// ============================================================================
+
+describe('buildStatCsv', () => {
+  it('начинается с BOM и содержит заголовок с 5 колонками', () => {
+    const csv = buildStatCsv([], mockConfig());
+    expect(csv.charCodeAt(0)).toBe(0xfeff); // BOM
+    const header = csv.slice(1).split('\r\n')[0];
+    expect(header).toBe('username;user_id;claim_count;code_type;role');
+  });
+
+  it('маппит code_type в русское название и разделяет поля ;', () => {
+    const csv = buildStatCsv(
+      [
+        {
+          username: 'alice',
+          user_id: 1,
+          claim_count: 3,
+          code_type: 'percent20',
+          role: 'volunteer',
+        },
+      ],
+      mockConfig()
+    );
+    const lines = csv.slice(1).split('\r\n');
+    expect(lines[1]).toBe('alice;1;3;20%;volunteer');
+  });
+
+  it('экранирует поле с ; и " по RFC 4180', () => {
+    const csv = buildStatCsv(
+      [{ username: 'a;b"c', user_id: 2, claim_count: 1, code_type: 'percent20', role: 'org' }],
+      mockConfig()
+    );
+    const lines = csv.slice(1).split('\r\n');
+    expect(lines[1]).toBe('"a;b""c";2;1;20%;org');
+  });
+
+  it('использует id как fallback для неизвестного типа', () => {
+    const csv = buildStatCsv(
+      [{ username: 'bob', user_id: 3, claim_count: 2, code_type: 'unknown_type', role: '' }],
+      mockConfig()
+    );
+    const lines = csv.slice(1).split('\r\n');
+    expect(lines[1]).toBe('bob;3;2;unknown_type;');
+  });
+
+  it('возвращает только заголовок для пустой статистики', () => {
+    const csv = buildStatCsv([], mockConfig());
+    expect(csv.slice(1)).toBe('username;user_id;claim_count;code_type;role');
   });
 });
 

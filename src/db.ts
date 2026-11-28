@@ -350,14 +350,14 @@ export class Database {
 
   /**
    * Статистика по пользователям: кто сколько промокодов каждого типа получил.
-   * Используется в /stat.
+   * Используется в /stat и /stat_csv.
    *
-   * @returns массив строк с username, user_id, claim_count, code_type
+   * @returns массив строк с username, user_id, claim_count, code_type, role
    */
   async getClaimStats(): Promise<UserStatRow[]> {
     const result = await this.db
       .prepare(
-        `SELECT u.username, u.user_id, COUNT(*) as claim_count, lcu.code_type as code_type
+        `SELECT u.username, u.user_id, COUNT(*) as claim_count, lcu.code_type as code_type, u.role as role
          FROM log_code_usage lcu
          JOIN "user" u ON u.user_id = lcu.user_id
          GROUP BY u.user_id, lcu.code_type

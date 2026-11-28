@@ -3,7 +3,7 @@ import type { AppConfig } from './config';
 import type { Database } from './db';
 import { MetricEvent, type MetricsService } from './metrics';
 import { TEXTS } from './texts';
-import type { AgreemodContact, PendingRow, Person, Role, TopClaimer } from './types';
+import type { AgreemodContact, PendingRow, Person, Role, TopClaimer, UserStatRow } from './types';
 
 /**
  * Ядро бизнес-логики бота.
@@ -740,6 +740,52 @@ export async function buildStatText(db: Database, config: AppConfig): Promise<st
   }
 
   return messages;
+}
+
+/**
+ * Формирует CSV-отчёт по фактической выдаче промокодов (команда /stat_csv).
+ *
+ * Колонки: username; user_id; claim_count; code_type; role.
+ * `code_type` отображается русским названием из config.discountTypes.
+ *
+ * Формат: UTF-8 с BOM (`\uFEFF` — для корректного открытия кириллицы в Excel),
+ * разделитель — точка с запятой (`;`). Значения экранируются по RFC 4180:
+ * при наличии `;`, `"`, перевода строки или BOM поле оборачивается в кавычки,
+ * внутренние кавычки удваиваются.
+ *
+ * Чистая функция: принимает готовые строки статистики, не обращается к D1.
+ *
+ * @param stats — строки статистики (из db.getClaimStats())
+ * @param config — конфигурация приложения (для названий типов скидок)
+ * @returns строка CSV (с BOM в начале)
+ */
+export function buildStatCsv(stats: UserStatRow[], config: AppConfig): string {
+  const typeNameMap = new Map(config.discountTypes.map((dt) => [dt.id, dt.discountName]));
+  const typeName = (id: string) => typeNameMap.get(id) ?? id;
+
+  /** Экранирует поле CSV по RFC 4180 (оборачивает в кавычки при необходимости). */
+  const escapeCsvField = (value: string): string => {
+    if (/[;"\n\r]/.test(value)) {
+      return `"${value.replaceAll('"', '""')}"`;
+    }
+    return value;
+  };
+
+  const rows: string[] = ['username;user_id;claim_count;code_type;role'];
+  for (const row of stats) {
+    rows.push(
+      [
+        escapeCsvField(row.username ?? '?'),
+        String(row.user_id),
+        String(row.claim_count),
+        escapeCsvField(typeName(row.code_type ?? '?')),
+        escapeCsvField(row.role ?? ''),
+      ].join(';')
+    );
+  }
+
+  // BOM + строки, разде joined переводом строки (CRLF — стандарт RFC 4180).
+  return `\uFEFF${rows.join('\r\n')}`;
 }
 
 /**

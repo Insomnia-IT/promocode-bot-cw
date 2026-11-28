@@ -49,6 +49,7 @@ vi.mock('grammy', () => {
       text: vi.fn().mockReturnThis(),
       row: vi.fn().mockReturnThis(),
     })),
+    InputFile: vi.fn((data, name) => ({ data, name })),
   };
 });
 
@@ -132,6 +133,7 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
   return {
     from: { id: 12345, username: 'testuser', first_name: 'Test', last_name: 'User' },
     reply: vi.fn().mockResolvedValue(undefined),
+    replyWithDocument: vi.fn().mockResolvedValue(undefined),
     editMessageText: vi.fn().mockResolvedValue(undefined),
     answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
     api: { getFile: vi.fn() },
@@ -746,6 +748,63 @@ describe('/stat', () => {
 
     await findMw('command', 'stat')?.fn(ctx);
     expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
+  });
+});
+
+// ------------------------------------------------------------------
+// /stat_csv
+// ------------------------------------------------------------------
+describe('/stat_csv', () => {
+  it('админ получает CSV-файл', async () => {
+    const db = makeDb();
+    db.getClaimStats.mockResolvedValue([
+      { username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20', role: 'volunteer' },
+    ]);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'stat_csv')?.fn(ctx);
+    expect(ctx.replyWithDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('пустая статистика — без файла, текстовый ответ', async () => {
+    const db = makeDb();
+    db.getClaimStats.mockResolvedValue([]);
+    setupWithDb(db, { admins: ['admin'] });
+
+    const ctx = makeCtx({ from: { id: 1, username: 'admin', first_name: 'Admin' } });
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'admin',
+      name: 'Admin',
+      role: 'org',
+    };
+
+    await findMw('command', 'stat_csv')?.fn(ctx);
+    expect(ctx.replyWithDocument).not.toHaveBeenCalled();
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.statCsvEmpty);
+  });
+
+  it('не-админ получает отказ', async () => {
+    setup();
+    const ctx = makeCtx();
+    (ctx as unknown as { person: unknown }).person = {
+      userId: 1,
+      username: 'test',
+      name: 'Test',
+      role: 'volunteer',
+    };
+
+    await findMw('command', 'stat_csv')?.fn(ctx);
+    expect(ctx.reply).toHaveBeenCalledWith(TEXTS.notAllowed);
+    expect(ctx.replyWithDocument).not.toHaveBeenCalled();
   });
 });
 

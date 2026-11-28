@@ -1,4 +1,4 @@
-import { type Bot, type Context, InlineKeyboard } from 'grammy';
+import { type Bot, type Context, InlineKeyboard, InputFile } from 'grammy';
 import type { AgreemodClient } from './agreemod';
 import type { AppConfig } from './config';
 import type { Database } from './db';
@@ -6,6 +6,7 @@ import {
   authenticateUser,
   buildConfigText,
   buildMetricsText,
+  buildStatCsv,
   buildStatText,
   canClaim,
   getAvailableDiscountTypes,
@@ -345,6 +346,27 @@ export function registerHandlers(
     for (const text of messages) {
       await ctx.reply(`\`\`\`\n${text}\n\`\`\``, { parse_mode: 'MarkdownV2' });
     }
+  });
+
+  // --- /stat_csv — только админы: выгрузка статистики выдачи в CSV ---
+  bot.command('stat_csv', async (ctx) => {
+    const person = getPerson(ctx);
+    if (!person) return;
+    if (!config.admins.includes(person.username.toLowerCase())) {
+      await ctx.reply(TEXTS.notAllowed);
+      return;
+    }
+
+    const stats = await db.getClaimStats();
+    if (stats.length === 0) {
+      await ctx.reply(TEXTS.statCsvEmpty);
+      return;
+    }
+
+    const csv = buildStatCsv(stats, config);
+    const date = new Date().toISOString().slice(0, 10);
+    const file = new InputFile(Buffer.from(csv, 'utf8'), `promocode_usage-${date}.csv`);
+    await ctx.replyWithDocument(file);
   });
 
   // --- /metrics — только админы ---

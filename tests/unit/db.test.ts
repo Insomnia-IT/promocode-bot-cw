@@ -325,8 +325,16 @@ describe('Database', () => {
   });
 
   describe('getClaimStats', () => {
-    it('возвращает массив строк статистики', async () => {
-      const rows = [{ username: 'alice', user_id: 1, claim_count: 3, code_type: 'percent20' }];
+    it('возвращает массив строк статистики (с ролью)', async () => {
+      const rows = [
+        {
+          username: 'alice',
+          user_id: 1,
+          claim_count: 3,
+          code_type: 'percent20',
+          role: 'volunteer',
+        },
+      ];
       const d1 = mockD1Database();
       d1.prepare().all = vi.fn().mockResolvedValue({ results: rows });
       const db = createDb(d1);
