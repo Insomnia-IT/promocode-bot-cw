@@ -151,9 +151,10 @@ npm install
 ```bash
 npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
+npx wrangler d1 create promocode-bot-db-dev
 ```
 
-Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` → `D1_DATABASE_ID`.
+Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` / `.dev.vars` → `D1_DATABASE_ID`.
 
 > **Важно:** binding должен быть строго `"DB"` — именно так к нему обращается код (`env.DB`).
 
@@ -169,6 +170,7 @@ vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
 | `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
+| `WORKER_PUBLIC_URL` | Нет (рекомендуется) | Публичный URL воркера — для сверки webhook в `/health/telegram` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
 | `AGREEMOD_URL` | Нет | URL Agreemod API (без него — runtime-ошибка при useAgreemod: true; не нужен при false) |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
@@ -187,10 +189,16 @@ cp hardcoded/hardcoded_volunteer.txt.template hardcoded/hardcoded_volunteer.txt
 ### 5. Деплой
 
 ```bash
-# staging (тестирование)
+# dev (полноценный контур для ручного теста в Telegram)
+npm run db:seed:dev      # заполнить dev-D1 тестовыми данными
+npm run deploy:dev
+npm run deploy:dashboard:dev
+
+# staging (тестирование на копии прод-данных)
 npm run deploy:staging
 
-# Для production: npm run deploy:production
+# production
+npm run deploy:production
 ```
 
 ### 6. Установить webhook

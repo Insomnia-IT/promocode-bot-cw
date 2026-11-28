@@ -13,12 +13,16 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 - **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
   (лимиты, названия скидок, настройки). Редактируется как обычный JSON-файл.
 
-Два окружения:
-- **staging** — `promocode-bot-staging` (ручной деплой)
-- **production** — `promocode-bot-production` (ручной деплой)
+Три окружения:
+- **dev** — `promocode-bot-dev` (полноценный контур для разработки и ручного теста в Telegram; отдельный dev-бот)
+- **staging** — `promocode-bot-staging` (проверка на копии прод-данных)
+- **production** — `promocode-bot-production` (реальные пользователи)
 
-Везде далее: `{env}` — плейсхолдер, заменяемый на `staging` или `production`.
-Команды с `staging` — пример, для production замените соответствующие имена.
+Везде далее: `{env}` — плейсхолдер, заменяемый на `dev`, `staging` или `production`.
+Команды с `staging` — пример, для других окружений замените соответствующие имена.
+
+Dev-контур заполняется тестовыми данными через `npm run db:seed:dev`
+(детерминированный генератор, синтетика), деплой — `npm run deploy:dev` + `npm run deploy:dashboard:dev`.
 
 ---
 
@@ -46,12 +50,12 @@ npx wrangler d1 create promocode-bot-db-production
 > к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
 `database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используются
-плейсхолдеры (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
-Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальное значение из `.vars` файла,
-post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдер обратно.
+плейсхолдеры (`__D1_DATABASE_ID_DEV__` / `__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
+Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальное значение (и `WORKER_PUBLIC_URL`) из `.vars` файла,
+post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдеры обратно.
 
-> Для локальной разработки (`npm run dev`) используется `wrangler dev --env staging`,
-> который берёт конфигурацию D1 из `env.staging`. Локально D1 эмулируется miniflare,
+> Для локальной разработки (`npm run dev`) используется `wrangler dev --env dev`,
+> который берёт конфигурацию D1 из `env.dev`. Локально D1 эмулируется miniflare,
 > поэтому реальный database_id не требуется.
 
 ### 3. Настроить секреты
@@ -124,6 +128,9 @@ npm run deploy:staging
 ```bash
 curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={STAGING_WEBHOOK_SECRET}"
 ```
+
+URL webhook должен совпадать со значением `WORKER_PUBLIC_URL` в `.vars` —
+иначе плашка Telegram на дашборде покажет рассинхрон (`/health/telegram`).
 
 ### 8. Проверить работу
 

@@ -22,13 +22,16 @@ npm install
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
    D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
 
-2. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
+2. **Полноценный dev-контур** (ручной тест в Telegram): отдельный dev-бот + воркер + D1.
+   `npm run db:seed:dev` (тестовые данные) → `npm run deploy:dev` + `npm run deploy:dashboard:dev`.
+
+3. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
    (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
 
-3. Публичная конфигурация — `app.config.ts` (лимиты, названия скидок, настройки). Редактируется
+4. Публичная конфигурация — `app.config.ts` (лимиты, названия скидок, настройки). Редактируется
    как обычный TypeScript-файл с JSDoc-комментариями.
 
-4. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
+5. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
 5. **database_id** не хранится напрямую в `wrangler.jsonc` — используется плейсхолдер
@@ -46,11 +49,15 @@ npm install
 npm run dev
 ```
 
-Для тестирования webhook локально — использовать ngrok или `wrangler dev --env staging --remote`.
+Для тестирования webhook локально — использовать ngrok или `wrangler dev --env dev --remote`.
 
-> **Примечание:** `npm run dev` запускает `wrangler dev --env staging`. Конфигурация D1
-> берётся из `env.staging` в `wrangler.jsonc`. Для локальной разработки D1 эмулируется
+> **Примечание:** `npm run dev` запускает `wrangler dev --env dev`. Конфигурация D1
+> берётся из `env.dev` в `wrangler.jsonc`. Для локальной разработки D1 эмулируется
 > встроенным miniflare, поэтому реальный database_id не требуется.
+
+> **Полноценный dev-контур** (для ручного теста в реальном Telegram): отдельный
+> dev-бот + воркер + D1. Заполнить данными — `npm run db:seed:dev`, задеплоить —
+> `npm run deploy:dev` и `npm run deploy:dashboard:dev`. Подробнее — `docs/deployment.md`.
 
 ---
 
@@ -73,7 +80,7 @@ src/
 app.config.ts     # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
-  wrangler.jsonc  # Конфиг Worker'а дашборда (static assets + D1, env staging/production)
+  wrangler.jsonc  # Конфиг Worker'а дашборда (static assets + D1, env dev/staging/production)
   worker.js       # Обработчик /api/metrics/*: прямые D1-запросы, статика → env.ASSETS
   public/
     index.html    # Chart.js SPA (тёмная тема, period switcher, плашки статуса)

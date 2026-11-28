@@ -91,7 +91,7 @@ function jsonResponse(data: unknown): Response {
 /**
  * Состояние webhook Telegram (кэш 5 мин на изоляте).
  *
- * Сверяет фактический webhook (getWebhookInfo) с ожидаемым BOT_PUBLIC_URL,
+ * Сверяет фактический webhook (getWebhookInfo) с ожидаемым WORKER_PUBLIC_URL,
  * отслеживает pending и последнюю ошибку. secretConfigured закрывает слепое
  * пятно: пустой WEBHOOK_SECRET отключает проверку секрета в fetch, и такой
  * бот уязвим — это должно быть видно явно.
@@ -105,7 +105,7 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   const result: Record<string, unknown> = {
     status: 'unknown',
     reason: '',
-    expectedUrl: config.botPublicUrl,
+    expectedUrl: config.workerPublicUrl,
     actualUrl: '',
     pending: null,
     lastError: '',
@@ -167,7 +167,7 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   result.lastSuccess = lastSuccess;
 
   const secretConfigured = !!config.webhookSecret;
-  const urlMatch = result.actualUrl === config.botPublicUrl;
+  const urlMatch = result.actualUrl === config.workerPublicUrl;
   const pending = Number(result.pending ?? 0);
   const lastError = String(result.lastError ?? '');
   const ageMin = result.lastErrorAgeMin;

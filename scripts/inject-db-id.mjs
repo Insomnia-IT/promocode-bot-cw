@@ -3,7 +3,7 @@
  *
  * Заменяет плейсхолдеры:
  *   __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__  ← D1_DATABASE_ID
- *   __BOT_PUBLIC_URL_STAGING__ / __BOT_PUBLIC_URL_PRODUCTION__  ← BOT_PUBLIC_URL
+ *   __WORKER_PUBLIC_URL_STAGING__ / __WORKER_PUBLIC_URL_PRODUCTION__  ← WORKER_PUBLIC_URL
  * из .stage.vars / .prod.vars.
  *
  * Обрабатывает оба конфига: бот (wrangler.jsonc) и дашборд (dashboard/wrangler.jsonc).
@@ -60,10 +60,10 @@ if (!dbId) {
 const ENV_UPPER = ENV.toUpperCase();
 const replacements = [[`__D1_DATABASE_ID_${ENV_UPPER}__`, dbId]];
 
-// BOT_PUBLIC_URL — опциональный (нужен только бот-воркеру для /health/telegram).
-const botPublicUrl = readVar(varsContent, 'BOT_PUBLIC_URL');
-if (botPublicUrl) {
-  replacements.push([`__BOT_PUBLIC_URL_${ENV_UPPER}__`, botPublicUrl]);
+// WORKER_PUBLIC_URL — опциональный (нужен только бот-воркеру для /health/telegram).
+const workerPublicUrl = readVar(varsContent, 'WORKER_PUBLIC_URL');
+if (workerPublicUrl) {
+  replacements.push([`__WORKER_PUBLIC_URL_${ENV_UPPER}__`, workerPublicUrl]);
 }
 
 let changed = 0;

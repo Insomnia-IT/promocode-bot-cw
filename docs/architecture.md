@@ -66,13 +66,14 @@ src/
 ├── texts.ts          # Каталог всех пользовательских текстов
 ├── types.ts          # Типы и интерфейсы
 ├── metrics.ts        # Сервис метрик (fire-and-forget запись в D1 log_event)
+├── telegram-health.ts # Чистая логика состояния webhook Telegram (ok/unknown/error/unreachable)
 ├── file-processor.ts # Durable Object для CPU-тяжёлого парсинга (30s CPU budget)
 └── global.d.ts       # Декларация типов для импорта .txt
 
 app.config.ts         # Публичная конфигурация (лимиты, названия скидок)
 
 dashboard/
-├── wrangler.jsonc    # Конфиг Worker'а дашборда (static assets + D1, env staging/production)
+├── wrangler.jsonc    # Конфиг Worker'а дашборда (static assets + D1, env dev/staging/production)
 ├── worker.js         # Обработчик /api/metrics/*: прямые D1-запросы (не прокси)
 └── public/
     ├── index.html    # Chart.js SPA с тёмной темой
@@ -98,7 +99,7 @@ docs/
 Worker обрабатывает четыре типа запросов:
 
 1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
-2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo, сверка с `BOT_PUBLIC_URL`, pending, lastError, secretConfigured); кэш 5 мин на изоляте
+2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo, сверка с `WORKER_PUBLIC_URL`, pending, lastError, secretConfigured); кэш 5 мин на изоляте
 3. **`/health/config`** — публичная конфигурация (режим, Agreemod URL/статус, год, размеры списков); кэш 5 мин, без секретов
 4. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
 5. **Всё остальное** — webhook от Telegram, обрабатывается grammY

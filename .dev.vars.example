@@ -35,4 +35,4 @@ D1_DATABASE_ID=
 
 # ─── Публичный URL dev-воркера ───
 # Для сверки webhook в /health/telegram (должен совпадать с фактическим webhook).
-BOT_PUBLIC_URL=https://promocode-bot-dev.<subdomain>.workers.dev
+WORKER_PUBLIC_URL=https://promocode-bot-dev.<subdomain>.workers.dev

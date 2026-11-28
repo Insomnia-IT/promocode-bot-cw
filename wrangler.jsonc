@@ -62,7 +62,7 @@
     "staging": {
       "name": "promocode-bot-staging",
       "vars": {
-        "BOT_PUBLIC_URL": "__BOT_PUBLIC_URL_STAGING__"
+        "WORKER_PUBLIC_URL": "__WORKER_PUBLIC_URL_STAGING__"
       },
       "secrets": {
         "required": ["BOT_TOKEN", "ADMINS"]
@@ -90,7 +90,7 @@
     "dev": {
       "name": "promocode-bot-dev",
       "vars": {
-        "BOT_PUBLIC_URL": "__BOT_PUBLIC_URL_DEV__"
+        "WORKER_PUBLIC_URL": "__WORKER_PUBLIC_URL_DEV__"
       },
       "secrets": {
         "required": ["BOT_TOKEN", "ADMINS"]
@@ -118,7 +118,7 @@
     "production": {
       "name": "promocode-bot-production",
       "vars": {
-        "BOT_PUBLIC_URL": "__BOT_PUBLIC_URL_PRODUCTION__"
+        "WORKER_PUBLIC_URL": "__WORKER_PUBLIC_URL_PRODUCTION__"
       },
       "secrets": {
         "required": ["BOT_TOKEN", "ADMINS"]

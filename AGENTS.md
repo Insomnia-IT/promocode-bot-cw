@@ -53,7 +53,7 @@ https://github.com/Insomnia-IT/promocode_bot/tree/dev
 
 ```
 src/
-├── index.ts        # Точка входа Worker, grammY + webhook, инициализация
+├── index.ts        # Точка входа Worker, grammY + webhook, health-эндпоинты
 ├── config.ts       # Загрузка и валидация конфигурации из wrangler env vars
 ├── texts.ts        # ВСЕ пользовательские тексты — строго в одном файле
 ├── types.ts        # Типы (Person, TimeseriesPoint, PendingRow, …)
@@ -62,6 +62,7 @@ src/
 ├── agreemod.ts     # HTTP-клиент Agreemod API + типы ответа
 ├── handlers.ts     # grammY-обработчики команд и сообщений
 ├── metrics.ts      # Сервис метрик (D1 log_event)
+├── telegram-health.ts # Чистая логика состояния webhook Telegram (ok/unknown/error/unreachable)
 ├── file-processor.ts # Durable Object для загрузки файлов (30s CPU)
 └── global.d.ts     # Декларация типов для импорта .txt-файлов
 
@@ -69,11 +70,14 @@ app.config.ts       # Публичная конфигурация (лимиты,
 
 scripts/
 ├── ensure-txt.mjs   # Проверка hardcoded-списков перед деплоем
-├── inject-db-id.mjs # Подстановка database_id из .vars в wrangler.jsonc
-└── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
+├── inject-db-id.mjs # Подстановка database_id и WORKER_PUBLIC_URL из .vars
+├── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
+├── seed-dev.mjs     # Детерминированный генератор тестовых данных для dev-D1
+├── backfill-roles.mjs   # Разовый backfill user.role (после AE→D1)
+└── migrate-ae-to-d1.mjs # Разовый перенос событий из Analytics Engine в D1
 
 tests/
-├── unit/           # Юнит-тесты (мок agreemod.ts, db.ts, dashboard/worker.js)
+├── unit/           # Юнит-тесты (мок agreemod.ts, db.ts, dashboard/worker.js, telegram-health)
 └── integration/    # Интеграционные тесты с agreemod-dev.insomniafest.ru
 
 docs/
@@ -84,7 +88,7 @@ docs/
 └── ARCHITECTURE_DECISIONS.md # ADR
 
 dashboard/          # Отдельный Worker со static assets: SPA дашборда метрик
-  wrangler.jsonc    # Конфиг (static assets + D1, env staging/production)
+  wrangler.jsonc    # Конфиг (static assets + D1, env dev/staging/production)
   worker.js         # API /api/metrics/* (прямые D1-запросы)
   public/           # index.html + app.js (Chart.js SPA)
 
@@ -557,8 +561,8 @@ Wrangler проверяет их наличие при деплое — если
 Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET) не включаются в required —
 их отсутствие обрабатывается в рантайме: при useAgreemod: true — ошибка API → systemError, при false — не нужны.
 
-`BOT_PUBLIC_URL` — не секрет, задаётся через `vars` (не `secrets`) в `wrangler.jsonc`
-плейсхолдером `__BOT_PUBLIC_URL_<ENV>__`, подставляется `inject-db-id.mjs` из `.vars`.
+`WORKER_PUBLIC_URL` — не секрет, задаётся через `vars` (не `secrets`) в `wrangler.jsonc`
+плейсхолдером `__WORKER_PUBLIC_URL_<ENV>__`, подставляется `inject-db-id.mjs` из `.vars`.
 Используется в `/health/telegram` для сверки фактического webhook с ожидаемым URL.
 
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
@@ -569,11 +573,16 @@ Wrangler проверяет их наличие при деплое — если
 
 | Файл | Назначение | В git? |
 |------|-----------|--------|
-| `.dev.vars` | Локальная разработка | `.gitignore` (шаблон: `.dev.vars.example`) |
-| `.stage.vars` | Staging-деплой | `.gitignore` (шаблон: `.stage.vars.example`) |
+| `.dev.vars` | Dev-контур (полноценный воркер + бот + D1 для ручного теста) | `.gitignore` (шаблон: `.dev.vars.example`) |
+| `.stage.vars` | Staging-деплой (тест на копии прод-данных) | `.gitignore` (шаблон: `.stage.vars.example`) |
 | `.prod.vars` | Production-деплой | `.gitignore` (шаблон: `.prod.vars.example`) |
 
-Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `BOT_PUBLIC_URL`. Шаблоны `.example` описывают все поля.
+Три контура: **dev** — разработка и ручной тест в Telegram (отдельный dev-бот,
+`npm run deploy:dev`); **staging** — проверка на копии прод-данных
+(`npm run deploy:staging`); **production** — реальные пользователи
+(`npm run deploy:production`). Дашборд деплоится отдельно: `deploy:dashboard:{dev,staging,production}`.
+
+Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `WORKER_PUBLIC_URL`. Шаблоны `.example` описывают все поля.
 
 ### 14.4 Build artifacts — вне git
 

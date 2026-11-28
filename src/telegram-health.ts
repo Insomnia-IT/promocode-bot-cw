@@ -18,7 +18,7 @@ export type TelegramStatus = 'ok' | 'unknown' | 'error' | 'unreachable';
 export interface TelegramSignals {
   /** Непустой ли WEBHOOK_SECRET. */
   secretConfigured: boolean;
-  /** Совпадает ли фактический webhook с ожидаемым BOT_PUBLIC_URL. */
+  /** Совпадает ли фактический webhook с ожидаемым WORKER_PUBLIC_URL. */
   urlMatch: boolean;
   /** Число апдейтов в очереди доставки. */
   pending: number;
