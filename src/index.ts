@@ -9,6 +9,7 @@ import type { CustomContext } from './handlers';
 import { authenticateUser } from './logic';
 import type { ParseResult } from './logic';
 import { MetricsService } from './metrics';
+import { evaluateTelegramState } from './telegram-health';
 import { TEXTS } from './texts';
 
 export { FileProcessor };
@@ -95,28 +96,31 @@ function jsonResponse(data: unknown): Response {
  * пятно: пустой WEBHOOK_SECRET отключает проверку секрета в fetch, и такой
  * бот уязвим — это должно быть видно явно.
  */
-async function getTelegramHealth(config: AppConfig): Promise<unknown> {
+async function getTelegramHealth(config: AppConfig, db: Database): Promise<unknown> {
   const now = Date.now();
   if (telegramHealthCache && now - telegramHealthCache.at < HEALTH_TTL_MS) {
     return telegramHealthCache.data;
   }
 
   const result: Record<string, unknown> = {
-    ok: false,
+    status: 'unknown',
+    reason: '',
     expectedUrl: config.botPublicUrl,
     actualUrl: '',
     pending: null,
     lastError: '',
     lastErrorAgeMin: null,
+    lastSuccess: null,
     secretConfigured: !!config.webhookSecret,
   };
 
   if (!config.botToken) {
-    result.error = 'BOT_TOKEN not configured';
+    result.reason = 'BOT_TOKEN не задан';
     telegramHealthCache = { at: now, data: result };
     return result;
   }
 
+  let lastErrorDate: number | undefined;
   try {
     const resp = await fetch(`https://api.telegram.org/bot${config.botToken}/getWebhookInfo`, {
       signal: AbortSignal.timeout(5000),
@@ -134,7 +138,7 @@ async function getTelegramHealth(config: AppConfig): Promise<unknown> {
     const actualUrl = info.url ?? '';
     const pending = info.pending_update_count ?? 0;
     const lastError = info.last_error_message ?? '';
-    const lastErrorDate = info.last_error_date;
+    lastErrorDate = info.last_error_date;
     const lastErrorAgeMin =
       lastErrorDate && lastError ? Math.round((now / 1000 - lastErrorDate) / 60) : null;
 
@@ -142,11 +146,47 @@ async function getTelegramHealth(config: AppConfig): Promise<unknown> {
     result.pending = pending;
     result.lastError = lastError;
     result.lastErrorAgeMin = lastErrorAgeMin;
-    result.ok =
-      !!config.webhookSecret && actualUrl === config.botPublicUrl && pending === 0 && !lastError;
   } catch (e) {
-    result.error = e instanceof Error ? e.message : String(e);
+    // Воркер не смог связаться с Telegram API — это не «состояние webhook»,
+    // а недоступность самого эндпоинта.Помечаем unreachable.
+    result.status = 'unreachable';
+    result.reason = e instanceof Error ? e.message : String(e);
+    telegramHealthCache = { at: now, data: result };
+    return result;
   }
+
+  // Последний реально обработанный апдейт (любая запись в log_event).
+  // Факт: если успех новее last_error_date — доставка восстановилась.
+  let lastSuccess: string | null = null;
+  let lastSuccessUnix: number | null = null;
+  lastSuccess = await db.getLastEventDate();
+  if (lastSuccess) {
+    const parsed = Date.parse(`${lastSuccess.replace(' ', 'T')}Z`);
+    lastSuccessUnix = Number.isNaN(parsed) ? null : Math.floor(parsed / 1000);
+  }
+  result.lastSuccess = lastSuccess;
+
+  const secretConfigured = !!config.webhookSecret;
+  const urlMatch = result.actualUrl === config.botPublicUrl;
+  const pending = Number(result.pending ?? 0);
+  const lastError = String(result.lastError ?? '');
+  const ageMin = result.lastErrorAgeMin;
+
+  const state = evaluateTelegramState({
+    secretConfigured,
+    urlMatch,
+    pending,
+    lastError,
+    lastErrorDate,
+    lastSuccessUnix,
+  });
+  // lastErrorAgeMin добавляем к причине для error-состояний с ошибкой.
+  let reason = state.reason;
+  if (state.status === 'error' && lastError && ageMin != null && reason === lastError) {
+    reason = `${lastError}, ${ageMin} мин назад`;
+  }
+  result.status = state.status;
+  result.reason = reason;
 
   telegramHealthCache = { at: now, data: result };
   return result;
@@ -180,6 +220,7 @@ async function getConfigHealth(config: AppConfig): Promise<unknown> {
   }
 
   const result = {
+    status: 'ok',
     mode: config.useAgreemod ? 'Agreemod' : 'Hardcoded',
     agreemodUrl: config.agreemodUrl || '',
     agreemodStatus,
@@ -260,7 +301,7 @@ export default {
       }
 
       if (url.pathname === '/health/telegram') {
-        return jsonResponse(await getTelegramHealth(config));
+        return jsonResponse(await getTelegramHealth(config, db));
       }
 
       if (url.pathname === '/health/config') {

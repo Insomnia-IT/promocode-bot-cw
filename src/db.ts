@@ -91,6 +91,24 @@ export class Database {
   }
 
   /**
+   * Возвращает время последнего обработанного апдейта (MAX(created_dt) из
+   * log_event) или null, если событий нет / таблица ещё не создана.
+   * Используется в /health/telegram: успех новее last_error_date ⇒ доставка
+   * восстановилась (факт, а не привязка ко времени).
+   */
+  async getLastEventDate(): Promise<string | null> {
+    try {
+      const result = await this.db
+        .prepare('SELECT MAX(created_dt) AS last FROM log_event')
+        .first<{ last: string | null }>();
+      return result?.last ?? null;
+    } catch {
+      // Таблицы может ещё не быть (холодный изолят до db.init()).
+      return null;
+    }
+  }
+
+  /**
    * Получает общее количество промокодов, полученных пользователем.
    */
   async getTotalClaimed(userId: number): Promise<number> {

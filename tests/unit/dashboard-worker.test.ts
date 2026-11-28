@@ -164,13 +164,19 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
     const cache = makeCache();
     const env = makeEnv(db, cache);
     const telegram = {
-      ok: true,
+      status: 'ok',
+      reason: 'доставка идёт',
       actualUrl: 'https://bot',
       expectedUrl: 'https://bot',
       pending: 0,
       secretConfigured: true,
     };
-    const config = { mode: 'Agreemod', currentYear: 2026, lists: { org: 1, hr: 2, volunteer: 3 } };
+    const config = {
+      status: 'ok',
+      mode: 'Agreemod',
+      currentYear: 2026,
+      lists: { org: 1, hr: 2, volunteer: 3 },
+    };
     env.BOT = {
       fetch: async (url) => {
         if (url.includes('/health/telegram'))
@@ -184,7 +190,7 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
     const res = await worker.fetch(req('/api/metrics/health'), env);
     const body = await res.json();
     expect(body.workerOk).toBe(true);
-    expect(body.telegram.ok).toBe(true);
+    expect(body.telegram.status).toBe('ok');
     expect(body.config.mode).toBe('Agreemod');
     expect(body.config.lists.volunteer).toBe(3);
   });

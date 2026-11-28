@@ -823,73 +823,97 @@ async function applyFlatFilters() {
   await showErrorFlat(errorFilters.type, errorFilters.result, errorFilters.detail);
 }
 
+/**
+ * Единый рендер плашки статуса (4 уровня серьёзности).
+ * status: 'ok' | 'unknown' | 'error' | 'unreachable'.
+ */
+function renderPill(el, label, status, value, sub) {
+  if (!el) return;
+  const map = {
+    ok: { cls: 'green', icon: '🟢' },
+    unknown: { cls: 'unknown', icon: '⚪' },
+    error: { cls: 'red', icon: '🔴' },
+    unreachable: { cls: 'unreachable', icon: '⛔' },
+  };
+  const m = map[status] || map.unknown;
+  el.className = `status-pill ${m.cls}`;
+  el.innerHTML =
+    `<span class="pill-label">${label}</span>` +
+    `<span class="pill-value">${m.icon} ${value}</span>` +
+    (sub ? `<span class="pill-sub">${sub}</span>` : '');
+}
+
 function renderWorkerStatus(health) {
   const el = document.getElementById('workerStatus');
   if (!el) return;
-
-  // Плашка «Воркер»: green — отвечает, red — недоступен.
   if (!health || health.status === 'unreachable' || !health.workerOk) {
-    el.className = 'status-pill red';
-    el.innerHTML =
-      '<span class="pill-label">Воркер</span><span class="pill-value">🔴 недоступен</span>';
+    const sub = health?.workerError ? String(health.workerError) : 'нет отклика';
+    renderPill(el, 'Воркер', 'unreachable', 'недоступен', sub);
     return;
   }
-  el.className = 'status-pill green';
-  el.innerHTML =
-    '<span class="pill-label">Воркер</span><span class="pill-value">🟢 отвечает</span>';
+  renderPill(el, 'Воркер', 'ok', 'отвечает', '');
 }
 
 function renderTelegramStatus(health) {
   const el = document.getElementById('telegramStatus');
   if (!el) return;
-
   const tg = health?.telegram;
   if (!tg) {
-    el.className = 'status-pill yellow';
-    el.innerHTML =
-      '<span class="pill-label">Telegram</span><span class="pill-value">⚠️ нет данных</span>';
+    renderPill(el, 'Telegram', 'unknown', 'нет данных', '');
     return;
   }
-
-  const problems = [];
-  if (!tg.secretConfigured) problems.push('секрет не задан');
-  if (tg.actualUrl !== tg.expectedUrl) problems.push('URL не совпадает');
-  if (tg.pending > 0) problems.push(`в очереди: ${tg.pending}`);
-  if (tg.lastError) problems.push(`ошибка: ${tg.lastError}`);
-
-  const ok = tg.ok && problems.length === 0;
-  const cls = ok ? 'green' : problems.length ? 'red' : 'yellow';
-  const icon = ok ? '🟢' : problems.length ? '🔴' : '⚠️';
-
-  let sub = '';
-  if (tg.pending != null) sub += `pending ${tg.pending}`;
-  if (tg.lastError && tg.lastErrorAgeMin != null) {
-    sub += sub
-      ? ` · ошибка ${tg.lastErrorAgeMin} мин назад`
-      : `ошибка ${tg.lastErrorAgeMin} мин назад`;
-  }
-  if (!tg.secretConfigured) sub = 'секрет не задан';
-
-  el.className = `status-pill ${cls}`;
-  el.innerHTML = `<span class="pill-label">Telegram</span><span class="pill-value">${icon} ${ok ? 'OK' : 'проблема'}</span>${sub ? `<span class="pill-sub">${sub}</span>` : ''}`;
+  const status = tg.status || 'unknown';
+  const value =
+    status === 'ok'
+      ? 'OK'
+      : status === 'unreachable'
+        ? 'нет связи'
+        : status === 'error'
+          ? 'проблема'
+          : 'нет данных';
+  renderPill(el, 'Telegram', status, value, tg.reason || '');
 }
 
 function renderConfigStatus(health) {
   const el = document.getElementById('configStatus');
   if (!el) return;
-
   const cfg = health?.config;
   if (!cfg) {
-    el.className = 'status-pill yellow';
-    el.innerHTML =
-      '<span class="pill-label">Конфигурация</span><span class="pill-value">⚠️ нет данных</span>';
+    renderPill(el, 'Конфигурация', 'unknown', 'нет данных', '');
     return;
   }
-
   const lists = cfg.lists || {};
   const sub = `org ${lists.org ?? 0} · hr ${lists.hr ?? 0} · vol ${lists.volunteer ?? 0}`;
-  el.className = 'status-pill green';
-  el.innerHTML = `<span class="pill-label">Конфигурация</span><span class="pill-value">${cfg.mode} · ${cfg.currentYear}</span><span class="pill-sub">${sub}</span>`;
+  renderPill(el, 'Конфигурация', cfg.status || 'ok', `${cfg.mode} · ${cfg.currentYear}`, sub);
+}
+
+/** Подробный текстовый статус сервера над журналом ошибок. */
+function renderServerStatus(health) {
+  const el = document.getElementById('serverStatusBody');
+  if (!el) return;
+  const tg = health?.telegram;
+  const cfg = health?.config;
+
+  const lines = [];
+  lines.push(
+    `<div class="srv-row"><b>Воркер:</b> ${health?.workerOk ? 'отвечает' : 'недоступен'}${health?.workerStatus ? ` (HTTP ${health.workerStatus})` : ''}</div>`
+  );
+  if (cfg) {
+    lines.push(
+      `<div class="srv-row"><b>Конфигурация:</b> ${cfg.mode}, Agreemod ${cfg.agreemodStatus || '—'}, год ${cfg.currentYear}, списки org ${cfg.lists?.org ?? 0} / hr ${cfg.lists?.hr ?? 0} / vol ${cfg.lists?.volunteer ?? 0}</div>`
+    );
+  }
+  if (tg) {
+    const urlNote =
+      tg.actualUrl === tg.expectedUrl ? 'совпадает' : `не совпадает (ожидался ${tg.expectedUrl})`;
+    const errNote = tg.lastError
+      ? `${tg.lastError}${tg.lastErrorAgeMin != null ? `, ${tg.lastErrorAgeMin} мин назад` : ''}`
+      : 'нет';
+    lines.push(
+      `<div class="srv-row"><b>Telegram:</b> webhook ${urlNote}; pending ${tg.pending ?? '—'}; секрет ${tg.secretConfigured ? 'задан' : 'НЕ задан'}; последняя ошибка: ${errNote}</div>`
+    );
+  }
+  el.innerHTML = lines.join('');
 }
 
 async function loadAll() {
@@ -958,6 +982,7 @@ async function loadAll() {
     renderWorkerStatus(health);
     renderTelegramStatus(health);
     renderConfigStatus(health);
+    renderServerStatus(health);
 
     errorGroupsCache = errorsResp;
     if (!errorUserInteracting) {
@@ -995,6 +1020,16 @@ document.getElementById('errorLogHeader').addEventListener('click', () => {
   errorLogCollapsed = !errorLogCollapsed;
   document.getElementById('errorLogHeader').classList.toggle('collapsed', errorLogCollapsed);
   document.getElementById('errorLogBody').classList.toggle('collapsed', errorLogCollapsed);
+});
+
+// Подробный статус сервера — сворачиваемый, по умолчанию свёрнут.
+let serverStatusCollapsed = true;
+document.getElementById('serverStatusHeader').addEventListener('click', () => {
+  serverStatusCollapsed = !serverStatusCollapsed;
+  document
+    .getElementById('serverStatusHeader')
+    .classList.toggle('collapsed', serverStatusCollapsed);
+  document.getElementById('serverStatusBody').classList.toggle('collapsed', serverStatusCollapsed);
 });
 
 document.addEventListener('click', (e) => {
