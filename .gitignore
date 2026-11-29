@@ -12,16 +12,13 @@ hardcoded/*.txt
 # Локальные секреты для разработки (шаблон .dev.vars.example публикуется)
 .dev.vars
 .env
-# Секреты для деплоя (шаблоны .stage.vars.example / .prod.vars.example публикуются)
+# Секреты деплоя — устарели после перехода на wrangler secret put (AD-015).
+# Файлы ещё могут лежать локально; держим в ignore, чтобы git add . их не подхватил.
+# После переноса секретов на Cloudflare файлы можно удалить.
 .stage.vars
 .prod.vars
 # Устаревший формат конфига (заменён на wrangler.jsonc)
 wrangler.toml
-# Бэкапы конфигов, создаваемые inject-db-id.mjs
-*.jsonc.bak
-# Сгенерированные конфиги для деплоя (появятся при переходе на render-config)
-wrangler.deploy.jsonc
-dashboard/wrangler.deploy.jsonc
 # SQL-артефакты: дампы D1 и одноразовые миграции. Содержат реальные данные, в git не попадают.
 # Схема БД версионируется в migrations/*.sql (применяется wrangler d1 migrations apply).
 migration-*.sql

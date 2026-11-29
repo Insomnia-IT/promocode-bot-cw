@@ -3,26 +3,40 @@
 ## Обзор
 
 Promocode Bot разворачивается на Cloudflare Workers одной командой.
-Конфигурация разделена на две части:
+Конфигурация разделена на несколько частей по принципу «секретное — на Cloudflare,
+публичное — в git»:
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
-  (D1 binding, Durable Object, secrets declaration, observability). `database_id` — плейсхолдер,
-  подставляется pre-deploy скриптом `scripts/inject-db-id.mjs`.
-  Значения секретов загружаются из `.vars` файлов через `--secrets-file`.
-  Типы биндингов генерируются автоматически (`npm run gen:types`).
-- **`app.config.ts`** — коммитится в git. Вся публичная бизнес-конфигурация
+  (D1 binding с реальным `database_id`, Durable Object, декларацию секретов,
+  observability) и **публичные vars** (`WORKER_PUBLIC_URL`, `AGREEMOD_URL`).
+  `database_id` и публичные URL — не секреты, хранятся прямо здесь (AD-015).
+  Никаких плейсхолдеров и pre/post-deploy скриптов подстановки нет.
+- **Секреты** (`BOT_TOKEN`, `ADMINS`, `WEBHOOK_SECRET`, `AGREEMOD_LOGIN`,
+  `AGREEMOD_PASSWORD`) — **не в git**. Загружаются на Cloudflare один раз на каждый
+  контур командой `wrangler secret put --env <env>` и живут в шифрованном
+  secret-store, привязанные к воркеру и окружению.
+- **`app.config.ts`** — коммитится в git. Публичная бизнес-конфигурация
   (лимиты, названия скидок, настройки). Редактируется как обычный JSON-файл.
+- **Hardcoded-списки** (`hardcoded/*.txt`) — не в git (`.gitignore`), вшиваются в бандл.
 
 Три окружения:
 - **dev** — `promocode-bot-dev` (полноценный контур для разработки и ручного теста в Telegram; отдельный dev-бот)
 - **staging** — `promocode-bot-staging` (проверка на копии прод-данных)
 - **production** — `promocode-bot-production` (реальные пользователи)
 
+Каждый контур имеет **свои** секреты (разные боты, разные креды) и **свои** публичные
+значения (`database_id`, `WORKER_PUBLIC_URL`) в `wrangler.jsonc`.
+
 Везде далее: `{env}` — плейсхолдер, заменяемый на `dev`, `staging` или `production`.
 Команды с `staging` — пример, для других окружений замените соответствующие имена.
 
 Dev-контур заполняется тестовыми данными через `npm run db:seed:dev`
 (детерминированный генератор, синтетика), деплой — `npm run deploy:dev` + `npm run deploy:dashboard:dev`.
+
+> **Два типа инструкций.** *Первичная настройка* (раздел ниже) — для форка проекта
+> или нового аккаунта Cloudflare: создать D1, задать секреты. *Текущее обслуживание*
+> (раздел «Обслуживание обновления») — для рутинного деплоя обновлений сторонним
+> деплоером: `git pull` + `npm run deploy:{env}`, без секретов и плейсхолдеров.
 
 ---
 
@@ -41,36 +55,41 @@ npm install
 ```bash
 npx wrangler d1 create promocode-bot-db-staging
 npx wrangler d1 create promocode-bot-db-production
+npx wrangler d1 create promocode-bot-db-dev
 ```
 
-Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` / `.dev.vars` → `D1_DATABASE_ID`.
+Полученные `database_id` вписать в `wrangler.jsonc` — в `env.{dev,staging,production}.d1_databases`
+(и в `dashboard/wrangler.jsonc` для дашборда), затем закоммитить:
 
-> **Важно:** `wrangler d1 create` предлагает binding-имя (например, `promocode_bot_db_staging`).
-> **Игнорируйте его.** В `wrangler.jsonc` binding должен быть строго `"DB"` — именно так
-> к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
+```jsonc
+"d1_databases": [
+  { "binding": "DB", "database_name": "promocode-bot-db-production", "database_id": "<новый-id>" }
+]
+```
+
+> **Важно:** `database_id` — не секрет, его место в git (AD-015). binding должен быть
+> строго `"DB"` — именно так к нему обращается код (`env.DB`). Поле `"binding": "DB"` не менять.
 
 #### Схема БД (миграции)
 
 Схема описана в version-controlled миграциях (`migrations/*.sql`) и **не создаётся в рантайме**.
-Применяется при деплое командой `wrangler d1 migrations apply` (учёт — в таблице `d1_migrations`).
+Применяется командой `wrangler d1 migrations apply` (учёт — в таблице `d1_migrations`).
+
+**Миграции применяются автоматически при каждом деплое** (`deploy:dev`, `deploy:staging`,
+`deploy:production` запускают `d1 migrations apply` перед `wrangler deploy`). Команда
+идемпотентна: если новых миграций нет — это no-op. Поэтому деплоер **не отслеживает**
+необходимость миграций вручную — единый ритуал деплоя (см. «Обслуживание обновления»)
+применяет всё, что появилось в `migrations/`, ровно один раз (AD-016).
 
 ```bash
-# Применить миграции вручную (например, для production — отдельно, под контролем):
+# Применить миграции вручную (аварийно, вне деплоя):
 npm run db:migrate:dev        # dev
 npm run db:migrate:staging    # staging
-npm run db:migrate:production # production (осознанно)
-
-# deploy:dev и deploy:staging применяют миграции автоматически перед деплоем кода.
-# deploy:production НЕ применяет миграции автоматически — запускайте db:migrate:production отдельно.
+npm run db:migrate:production # production
 ```
 
 Новая схема = новый файл `migrations/0002_*.sql` (не редактировать `0001_init.sql`).
 Baseline `0001_init.sql` идемпотентен (`IF NOT EXISTS`) — безопасен на уже существующих БД.
-
-`database_id` не хранится напрямую в `wrangler.jsonc` — вместо него используются
-плейсхолдеры (`__D1_DATABASE_ID_DEV__` / `__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`).
-Pre-deploy скрипт `scripts/inject-db-id.mjs` подставляет реальное значение (и `WORKER_PUBLIC_URL`) из `.vars` файла,
-post-deploy скрипт `scripts/restore-db-id.mjs` возвращает плейсхолдеры обратно.
 
 > Для локальной разработки (`npm run dev`) используется `wrangler dev --env dev`,
 > который берёт конфигурацию D1 из `env.dev`. Локально D1 эмулируется miniflare,
@@ -78,26 +97,41 @@ post-deploy скрипт `scripts/restore-db-id.mjs` возвращает пле
 
 ### 3. Настроить секреты
 
-Секреты хранятся в `.vars` файлах (по одному на окружение) и загружаются
-вместе с кодом при деплое через флаг `--secrets-file`.
+Секреты загружаются **один раз** на каждый контур в шифрованный secret-store Cloudflare
+командой `wrangler secret put`. Wrangler интерактивно запросит значение (или примет его
+из stdin). После загрузки секреты живут на Cloudflare и **не требуют локальных файлов**
+при последующих деплоях.
 
 ```bash
-cp .stage.vars.example .stage.vars
-vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
+# production (повторить для staging и dev со своими значениями)
+npx wrangler secret put BOT_TOKEN --env production
+npx wrangler secret put ADMINS --env production
+npx wrangler secret put WEBHOOK_SECRET --env production
+npx wrangler secret put AGREEMOD_LOGIN --env production
+npx wrangler secret put AGREEMOD_PASSWORD --env production
 ```
-
-Файлы .vars находятся в `.gitignore` и не коммитятся. Шаблоны `.vars.example`
-коммитятся с пустыми значениями и описанием полей.
 
 | Секрет | Обязательный? | Описание | Как получить |
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ Да | Токен бота | `@BotFather` → `/mybots` → API Token |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую | Telegram-никнеймы пользователей с правами админа |
-| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 | `npx wrangler d1 create <name>` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook | `openssl rand -hex 32` |
-| `AGREEMOD_URL` | Нет | URL Agreemod API | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
+
+> `AGREEMOD_URL`, `WORKER_PUBLIC_URL` и `D1_DATABASE_ID` — **не секреты**: они живут
+> в `wrangler.jsonc` (`vars` / `d1_databases`), а не в secret-store.
+>
+> **При миграции со старой схемы** (если раньше деплоили через `--secrets-file .prod.vars`):
+> старые секреты `WORKER_PUBLIC_URL`, `AGREEMOD_URL`, `D1_DATABASE_ID` могли остаться в
+> secret-store. Теперь они не нужны (переехали в `wrangler.jsonc`) — удалите их, чтобы
+> не было конфликта var/secret с одним именем:
+> ```bash
+> npx wrangler secret delete WORKER_PUBLIC_URL --env production
+> npx wrangler secret delete AGREEMOD_URL --env production
+> npx wrangler secret delete D1_DATABASE_ID --env production
+> ```
+> (повторить для staging/dev). Локальные `.stage.vars` / `.prod.vars` после этого можно удалить.
 
 > **Интеграционные тесты с Agreemod:** для запуска нужны креды
 > `AGREEMOD_LOGIN` / `AGREEMOD_PASSWORD` и подготовленная фикстура
@@ -147,7 +181,7 @@ npm run deploy:staging
 curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={STAGING_WEBHOOK_SECRET}"
 ```
 
-URL webhook должен совпадать со значением `WORKER_PUBLIC_URL` в `.vars` —
+URL webhook должен совпадать со значением `WORKER_PUBLIC_URL` в `wrangler.jsonc` (`env.{env}.vars`) —
 иначе плашка Telegram на дашборде покажет рассинхрон (`/health/telegram`).
 
 ### 8. Проверить работу
@@ -171,8 +205,8 @@ URL webhook должен совпадать со значением `WORKER_PUBL
 - Для индикатора статуса бота обращается к нему через service binding `BOT` (`/health`)
 
 **Важно:** D1 binding `DB` и service binding `BOT` заданы в `dashboard/wrangler.jsonc` для
-каждого окружения. `database_id` подставляется из `.vars` скриптом `inject-db-id.mjs` перед
-деплоем, в git хранится только плейсхолдер.
+каждого окружения. `database_id` хранится прямо в конфиге (не секрет, AD-015) — плейсхолдеров
+и скриптов подстановки нет.
 
 Service binding, а не внешний HTTP-запрос: Cloudflare блокирует обращения Worker → Worker
 на `workers.dev` (ошибка 1042), поэтому статус бота пингуется только через биндинг.
@@ -202,8 +236,8 @@ npm run deploy:dashboard:staging
 npm run deploy:dashboard:production
 ```
 
-Скрипты делают три шага: подстановка значений из `.vars` → `wrangler deploy -c dashboard/wrangler.jsonc --env <env>`
-→ восстановление конфига из бэкапа.
+Скрипт делает один шаг: `wrangler deploy -c dashboard/wrangler.jsonc --env <env>`.
+Никакой подстановки значений и восстановления конфига из бэкапа — всё уже в конфиге.
 
 **Не деплоить вручную без `--env`.** Верхнеуровневый `name` в конфиге намеренно отличается от боевых
 имён, поэтому случайный `wrangler deploy -c dashboard/wrangler.jsonc` создаст мусорный воркер
@@ -293,21 +327,65 @@ R2 Data Access Logs, AI Gateway logs к этому аккаунту без пе�
 
 ---
 
-## Деплой (production)
+## Обслуживание обновления (для стороннего деплоера)
+
+Рутинный деплой обновления **не требует** знать секреты, создавать D1 или трогать
+плейсхолдеры. Все секреты уже на Cloudflare, все ID и публичные URL — в `wrangler.jsonc`.
+Единый ритуал для любого контура:
 
 ```bash
-# Создать .prod.vars из шаблона
-cp .prod.vars.example .prod.vars
-vim .prod.vars   # заполнить секретами
-
-# Задеплоить
-npm run deploy:production
-
-# Установить webhook
-curl "https://api.telegram.org/bot{PROD_BOT_TOKEN}/setWebhook?url=https://promocode-bot-production.{subdomain}.workers.dev&secret_token={PROD_WEBHOOK_SECRET}"
+git pull
+npm install            # только если менялись зависимости (package.json)
+npm run deploy:{env}           # {env} = dev | staging | production
+npm run deploy:dashboard:{env}
 ```
 
+`deploy:{env}` сам применяет миграции схемы (`d1 migrations apply`, идемпотентно — no-op,
+если новых нет, AD-016) и деплоит воркер. Ничего проверять про миграции вручную не нужно.
+
+**Перед деплоем production рекомендуется бэкап D1** (см. «Бэкапы базы данных D1» ниже) —
+особенно если в обновлении есть новая миграция схемы.
+
+**Кто может деплоить:** любой, у кого есть доступ к аккаунту Cloudflare (`wrangler login`
+своими кредами) и доступ к git-репозиторию. Деплой выполняется от его имени; все настройки
+проекта берутся из git (`wrangler.jsonc`) и secret-store Cloudflare.
+
+> **Production не деплоится автоматически.** CI/CD может автоматически катить staging по push,
+> но production — только явной командой деплоера (`npm run deploy:production`).
+
 ---
+
+## Обновление секретов
+
+Секреты меняются на стороне Cloudflare, без правки кода и без редеплоя (новое значение
+подхватывается на следующем запросе изолята):
+
+```bash
+npx wrangler secret put BOT_TOKEN --env production   # интерактивно ввести новое значение
+```
+
+Удалить секрет (например, отключить `WEBHOOK_SECRET`):
+
+```bash
+npx wrangler secret delete WEBHOOK_SECRET --env production
+```
+
+Посмотреть список имён секретов (значения не показываются):
+
+```bash
+npx wrangler secret list --env production
+```
+
+## Обновление публичных vars (WORKER_PUBLIC_URL, AGREEMOD_URL)
+
+Публичные значения живут в `wrangler.jsonc` (`env.{env}.vars`). Чтобы изменить —
+отредактировать файл, закоммитить, задеплоить:
+
+```bash
+# отредактировать env.production.vars в wrangler.jsonc
+git commit -am "chore: обновить AGREEMOD_URL"
+npm run deploy:production
+```
 
 ## Обновление hardcoded-списков
 
@@ -315,13 +393,6 @@ curl "https://api.telegram.org/bot{PROD_BOT_TOKEN}/setWebhook?url=https://promoc
 2. Выполнить `npm run deploy:{env}` (заменить `{env}` на `staging` или `production`)
 
 Списки вшиваются в JS-бандл при сборке. Одна команда — сборка + деплой.
-
-## Обновление секретов
-
-```bash
-vim .{env}.vars    # отредактировать значение (заменить {env} на stage или prod)
-npm run deploy:{env}   # задеплоить с обновлёнными секретами
-```
 
 ## Настройка HR-волонтёров в Agreemod API
 

@@ -21,7 +21,6 @@ for (const file of FILES) {
   }
 }
 
-// .vars-файлы не создаются автоматически — их нужно скопировать из .example:
-//   cp .stage.vars.example .stage.vars
-//   cp .prod.vars.example .prod.vars
-// и заполнить реальными секретами.
+// Секреты prod/staging не в git — задаются один раз на Cloudflare:
+//   npx wrangler secret put BOT_TOKEN --env production   (и т.д.)
+// Локально (wrangler dev) секреты берутся из .dev.vars (cp .dev.vars.example .dev.vars).

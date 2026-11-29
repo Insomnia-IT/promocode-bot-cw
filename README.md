@@ -154,27 +154,34 @@ npx wrangler d1 create promocode-bot-db-production
 npx wrangler d1 create promocode-bot-db-dev
 ```
 
-Вставить полученные `database_id` в `.stage.vars` / `.prod.vars` / `.dev.vars` → `D1_DATABASE_ID`.
+Полученные `database_id` вписать в `wrangler.jsonc` (и `dashboard/wrangler.jsonc`) —
+в `env.{dev,staging,production}.d1_databases`, затем закоммитить. `database_id` не секрет,
+его место в git (AD-015).
 
 > **Важно:** binding должен быть строго `"DB"` — именно так к нему обращается код (`env.DB`).
 
 ### 3. Настроить секреты
 
+Секреты загружаются один раз на каждый контур в secret-store Cloudflare (не в git):
+
 ```bash
-cp .stage.vars.example .stage.vars
-vim .stage.vars   # заполнить BOT_TOKEN, ADMINS
+npx wrangler secret put BOT_TOKEN --env production       # повторить для staging/dev
+npx wrangler secret put ADMINS --env production
+npx wrangler secret put WEBHOOK_SECRET --env production
+npx wrangler secret put AGREEMOD_LOGIN --env production
+npx wrangler secret put AGREEMOD_PASSWORD --env production
 ```
 
 | Секрет | Обязательный? | Описание |
 |--------|--------------|----------|
 | `BOT_TOKEN` | ✅ Да | Токен бота из @BotFather |
 | `ADMINS` | ✅ Да | Никнеймы админов через запятую |
-| `D1_DATABASE_ID` | ✅ Да (для деплоя) | ID базы D1 |
-| `WORKER_PUBLIC_URL` | Нет (рекомендуется) | Публичный URL воркера — для сверки webhook в `/health/telegram` |
 | `WEBHOOK_SECRET` | Нет (рекомендуется) | Защита webhook (`openssl rand -hex 32`) |
-| `AGREEMOD_URL` | Нет | URL Agreemod API (без него — runtime-ошибка при useAgreemod: true; не нужен при false) |
-| `AGREEMOD_LOGIN` | Нет | Логин Agreemod |
+| `AGREEMOD_LOGIN` | Нет | Логин Agreemod (без него — runtime-ошибка при useAgreemod: true) |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
+
+> `WORKER_PUBLIC_URL`, `AGREEMOD_URL`, `D1_DATABASE_ID` — **не секреты**, живут в
+> `wrangler.jsonc` (`vars` / `d1_databases`), не в secret-store.
 
 ### 4. Создать hardcoded-списки
 
@@ -196,10 +203,15 @@ npm run deploy:dashboard:dev
 
 # staging (тестирование на копии прод-данных)
 npm run deploy:staging
+npm run deploy:dashboard:staging
 
 # production
 npm run deploy:production
+npm run deploy:dashboard:production
 ```
+
+Каждый `deploy:{env}` применяет миграции схемы (идемпотентно) и деплоит воркер.
+Секреты и плейсхолдеры не нужны — они уже на Cloudflare и в `wrangler.jsonc`.
 
 ### 6. Установить webhook
 
@@ -229,19 +241,15 @@ curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://pro
 ### Требования для запуска
 
 1. **Фикстура** `tests/fixtures/test-users.json` — скопировать и заполнить из `test-users.example.json`.
-2. **Креды Agreemod API** — из `.stage.vars` или напрямую.
+2. **Креды Agreemod API** — задать в окружении (`AGREEMOD_URL`, `AGREEMOD_LOGIN`, `AGREEMOD_PASSWORD`).
 
 ### Запуск
 
 ```bash
-export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
+AGREEMOD_URL=https://agreemod.insomniafest.ru/api/v1/ AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
 ```
 
-Или напрямую:
-
-```bash
-AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass npm test
-```
+Или экспортировать переменные в текущую сессию и запустить `npm test`.
 
 Три группы тестов:
 - **Структура ответа (7)** — проверяют контракт ответа API (всегда pass)

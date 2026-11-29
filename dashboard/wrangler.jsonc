@@ -5,9 +5,8 @@
 // через биндинг ASSETS, а /api/* обслуживает worker.js. Причина выбора описана
 // в docs/ARCHITECTURE_DECISIONS.md (AD-009).
 //
-// database_id не хранится напрямую — используются плейсхолдеры
-// __D1_DATABASE_ID_STAGING__ / __D1_DATABASE_ID_PRODUCTION__, которые
-// подставляет scripts/inject-db-id.mjs из .vars файла перед деплоем.
+// database_id хранится напрямую (не секрет, стабильный идентификатор ресурса,
+// см. AD-015). Плейсхолдеров и pre/post-deploy скриптов подстановки больше нет.
 //
 // Статус бота дашборд пингует через service binding BOT, а не внешним
 // fetch: запрос Worker → Worker на workers.dev Cloudflare отклоняет
@@ -60,7 +59,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-staging",
-          "database_id": "__D1_DATABASE_ID_STAGING__"
+          "database_id": "0a1c90d1-e150-470e-83d5-318c4435cb1b"
         }
       ],
       "services": [
@@ -83,7 +82,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-dev",
-          "database_id": "__D1_DATABASE_ID_DEV__"
+          "database_id": "90a7d30a-d8fc-41eb-8114-fba9c3534f70"
         }
       ],
       "services": [
@@ -106,7 +105,7 @@
         {
           "binding": "DB",
           "database_name": "promocode-bot-db-production",
-          "database_id": "__D1_DATABASE_ID_PRODUCTION__"
+          "database_id": "7e6dc281-ad23-47d2-9349-28497c96b4d4"
         }
       ],
       "services": [

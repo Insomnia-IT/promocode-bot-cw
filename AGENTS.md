@@ -42,8 +42,8 @@ https://github.com/Insomnia-IT/promocode_bot/tree/dev
 | Линтер + форматтер | Biome |
 | Проверка типов | `tsc --noEmit` (`strict: true`) |
 | Типы биндингов | `npm run gen:types` (wrangler types → worker-configuration.d.ts) |
-| Секреты | `.vars` файлы (`--secrets-file` при деплое) |
-| Публичная конфигурация | `app.config.ts` (вшивается в бандл) |
+| Секреты | `wrangler secret put` (secret-store Cloudflare); `.dev.vars` только для локалки |
+| Публичная конфигурация | `app.config.ts` (бандл) + `wrangler.jsonc` vars (публичные URL, database_id) |
 | Парсинг XLSX | SheetJS (динамический `import('xlsx')`) |
 | Деплой | Cloudflare Workers (wrangler deploy) |
 
@@ -73,8 +73,6 @@ migrations/         # Version-controlled SQL-миграции схемы D1 (wra
 
 scripts/
 ├── ensure-txt.mjs   # Проверка hardcoded-списков перед деплоем
-├── inject-db-id.mjs # Подстановка database_id и WORKER_PUBLIC_URL из .vars
-├── restore-db-id.mjs# Восстановление wrangler.jsonc после деплоя
 ├── seed-dev.mjs     # Детерминированный генератор тестовых данных для dev-D1
 ├── backfill-roles.mjs   # Разовый backfill user.role (после AE→D1)
 └── migrate-ae-to-d1.mjs # Разовый перенос событий из Analytics Engine в D1
@@ -104,7 +102,7 @@ README.md           # Общая документация
 biome.json          # Конфигурация Biome (линтер + форматтер)
 app.config.ts       # Публичная конфигурация (лимиты, названия скидок)
 vitest.config.ts    # Конфигурация Vitest
-wrangler.jsonc      # Инфраструктура бота (коммитится, placeholder database_id)
+wrangler.jsonc      # Инфраструктура бота (коммитится, реальный database_id + публичные vars)
 ```
 
 ---
@@ -455,9 +453,12 @@ pending_code (code TEXT PK, amount INT, raw_value TEXT,
 `type` задаётся из `config.discountTypes[i].id`.
 
 Схема описана в version-controlled миграциях (`migrations/*.sql`) и применяется
-при деплое командой `wrangler d1 migrations apply` (учёт в `d1_migrations`), а не в рантайме.
+командой `wrangler d1 migrations apply` (учёт в `d1_migrations`), а не в рантайме.
+`apply` **встроен во все деплой-скрипты** (`deploy:dev/staging/production`) и идемпотентен:
+если новых миграций нет — no-op. Деплоер не отслеживает необходимость миграций вручную —
+единый ритуал деплоя применяет всё новое ровно один раз (AD-016, supersede-ит AD-013).
 Baseline `0001_init.sql` идемпотентен (`IF NOT EXISTS`). Новые изменения схемы — новыми
-файлами `0002_*.sql`. См. ADR AD-013.
+файлами `0002_*.sql`. См. ADR AD-013, AD-016.
 
 ---
 
@@ -523,7 +524,7 @@ Baseline `0001_init.sql` идемпотентен (`IF NOT EXISTS`). Новые 
 
 При разработке с нуля:
 
-1. `npm install`, настройка `wrangler.jsonc` (placeholder database_id), `.stage.vars`, `npm run gen:types`
+1. `npm install`, настройка `wrangler.jsonc` (реальный database_id + публичные vars), `wrangler secret put` для секретов, `npm run gen:types`
 2. `src/types.ts` — все типы и enum'ы
 3. `src/config.ts` — загрузка и валидация конфига
 4. `src/texts.ts` — каталог текстов
@@ -558,37 +559,46 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 `worker-configuration.d.ts` находится в `.gitignore` — это build artifact.
 Перед `npm run typecheck` он генерируется автоматически.
 
-### 14.2 secrets.required в wrangler.jsonc
+### 14.2 secrets.required, vars и database_id в wrangler.jsonc
 
-Все имена обязательных секретов объявлены в `wrangler.jsonc` через
-`"secrets": { "required": ["BOT_TOKEN", "ADMINS"] }`.
-Wrangler проверяет их наличие при деплое — если секрет не задан, deploy упадёт с ошибкой.
+Обязательные секреты объявлены в `wrangler.jsonc` через
+`"secrets": { "required": ["BOT_TOKEN", "ADMINS"] }` — wrangler проверяет их наличие
+при деплое (AD-015). Опциональные секреты (AGREEMOD_LOGIN/PASSWORD, WEBHOOK_SECRET) не
+включаются в required — их отсутствие обрабатывается в рантайме (при useAgreemod: true →
+ошибка API → systemError, при false — не нужны).
 
-Опциональные секреты (AGREEMOD_*, WEBHOOK_SECRET) не включаются в required —
-их отсутствие обрабатывается в рантайме: при useAgreemod: true — ошибка API → systemError, при false — не нужны.
+Сами значения секретов **не в git**: загружаются один раз на каждый контур командой
+`npx wrangler secret put <NAME> --env <env>` в шифрованный secret-store Cloudflare.
+При деплое `--secrets-file` НЕ используется.
 
-`WORKER_PUBLIC_URL` — не секрет, задаётся через `vars` (не `secrets`) в `wrangler.jsonc`
-плейсхолдером `__WORKER_PUBLIC_URL_<ENV>__`, подставляется `inject-db-id.mjs` из `.vars`.
-Используется в `/health/telegram` для сверки фактического webhook с ожидаемым URL.
+`database_id`, `WORKER_PUBLIC_URL`, `AGREEMOD_URL` — **не секреты**:
+- `database_id` — в `d1_databases` каждого `env.*` (стабильный идентификатор ресурса);
+- `WORKER_PUBLIC_URL`, `AGREEMOD_URL` — в `vars` каждого `env.*` (публичные адреса).
+Плейсхолдеров и pre/post-deploy скриптов подстановки нет. `WORKER_PUBLIC_URL` используется
+в `/health/telegram` для сверки фактического webhook с ожидаемым URL.
 
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
 При наличии environment-конфигов нужно дублировать `secrets` в каждый
 `env.*` блок, иначе валидация не сработает для деплоя с `--env`.
 
-### 14.3 Секреты — вне git
+### 14.3 Секреты и конфигурация — вне git
 
-| Файл | Назначение | В git? |
-|------|-----------|--------|
-| `.dev.vars` | Dev-контур (полноценный воркер + бот + D1 для ручного теста) | `.gitignore` (шаблон: `.dev.vars.example`) |
-| `.stage.vars` | Staging-деплой (тест на копии прод-данных) | `.gitignore` (шаблон: `.stage.vars.example`) |
-| `.prod.vars` | Production-деплой | `.gitignore` (шаблон: `.prod.vars.example`) |
+| Что | Где живёт | В git? |
+|-----|-----------|--------|
+| Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_LOGIN/PASSWORD) | secret-store Cloudflare (`wrangler secret put --env`) | Нет |
+| `.dev.vars` | Локальные секреты для `wrangler dev` (miniflare) | `.gitignore` (шаблон: `.dev.vars.example`) |
+| `database_id`, `WORKER_PUBLIC_URL`, `AGREEMOD_URL` | `wrangler.jsonc` (`d1_databases` / `vars`) | Да (не секреты) |
+| Публичная бизнес-конфигурация | `app.config.ts` | Да |
+| Hardcoded-списки | `hardcoded/*.txt` (бандл) | `.gitignore` |
 
 Три контура: **dev** — разработка и ручной тест в Telegram (отдельный dev-бот,
 `npm run deploy:dev`); **staging** — проверка на копии прод-данных
 (`npm run deploy:staging`); **production** — реальные пользователи
 (`npm run deploy:production`). Дашборд деплоится отдельно: `deploy:dashboard:{dev,staging,production}`.
+Каждый контур имеет свои секреты (на Cloudflare) и свои публичные значения (в `wrangler.jsonc`).
 
-Каждый `.vars` файл содержит как минимум `D1_DATABASE_ID` и `WORKER_PUBLIC_URL`. Шаблоны `.example` описывают все поля.
+`.stage.vars` / `.prod.vars` больше не используются (можно удалить после переноса секретов
+на Cloudflare); `.dev.vars` остаётся для локальной разработки.
 
 ### 14.4 Build artifacts — вне git
 

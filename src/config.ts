@@ -1,7 +1,8 @@
 /**
  * Загружает и валидирует конфигурацию приложения.
  *
- * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) приходят из env через .vars-файлы (--secrets-file при деплое).
+ * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) приходят из env: в production/staging —
+ * из secret-store Cloudflare (wrangler secret put), локально — из .dev.vars.
  * Публичная конфигурация — из app.config.ts (вшивается в бандл при сборке).
  * Hardcoded-списки — из .txt файлов (вшиваются в бандл при сборке).
  */

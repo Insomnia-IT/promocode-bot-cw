@@ -16,14 +16,15 @@
  *     --json > /tmp/users.json
  *
  *   # 2. Запустить backfill (выводит SQL UPDATE statements)
- *   node scripts/backfill-roles.mjs /tmp/users.json --vars .prod.vars > /tmp/backfill.sql
+ *   export AGREEMOD_URL=... AGREEMOD_LOGIN=... AGREEMOD_PASSWORD=...
+ *   node scripts/backfill-roles.mjs /tmp/users.json > /tmp/backfill.sql
  *
  *   # 3. Применить
  *   npx wrangler d1 execute promocode-bot-db-production --file /tmp/backfill.sql
  *
  * Аргументы:
  *   <users.json>  — JSON-файл с массивом { user_id, username }
- *   --vars <path> — путь к .vars файлу (для AGREEMOD_URL/LOGIN/PASSWORD)
+ *   --vars <path> — опционально: файл с AGREEMOD_URL/LOGIN/PASSWORD (fallback к env)
  *   --dry-run     — только вывести, без генерации SQL
  */
 
@@ -71,17 +72,20 @@ function roleFromAgreemod(contact) {
 const args = process.argv.slice(2);
 const usersPath = args.find((a) => !a.startsWith('--'));
 const varsFlagIndex = args.indexOf('--vars');
-const varsPath = varsFlagIndex !== -1 ? args[varsFlagIndex + 1] : '.prod.vars';
+const varsPath = varsFlagIndex !== -1 ? args[varsFlagIndex + 1] : null;
 const dryRun = args.includes('--dry-run');
 
 if (!usersPath) {
   console.error(
-    'Использование: node scripts/backfill-roles.mjs <users.json> [--vars .prod.vars] [--dry-run]'
+    'Использование: node scripts/backfill-roles.mjs <users.json> [--vars <file>] [--dry-run]'
   );
   process.exit(1);
 }
 
-// ─── Чтение .vars файла ───
+// ─── Чтение кредов Agreemod ───
+// Источник по умолчанию — переменные окружения (как в интеграционных тестах):
+//   export AGREEMOD_URL=... AGREEMOD_LOGIN=... AGREEMOD_PASSWORD=...
+// Опциональный --vars <file> читает креды из файла (устаревший путь, для совместимости).
 
 function parseVars(filePath) {
   try {
@@ -103,14 +107,14 @@ function parseVars(filePath) {
   }
 }
 
-const vars = parseVars(varsPath);
-const AGREEMOD_URL = vars.AGREEMOD_URL;
-const AGREEMOD_LOGIN = vars.AGREEMOD_LOGIN;
-const AGREEMOD_PASSWORD = vars.AGREEMOD_PASSWORD;
+const fileVars = varsPath ? parseVars(varsPath) : {};
+const AGREEMOD_URL = process.env.AGREEMOD_URL ?? fileVars.AGREEMOD_URL;
+const AGREEMOD_LOGIN = process.env.AGREEMOD_LOGIN ?? fileVars.AGREEMOD_LOGIN;
+const AGREEMOD_PASSWORD = process.env.AGREEMOD_PASSWORD ?? fileVars.AGREEMOD_PASSWORD;
 
 if (!AGREEMOD_URL || !AGREEMOD_LOGIN || !AGREEMOD_PASSWORD) {
   console.error(
-    'Ошибка: AGREEMOD_URL, AGREEMOD_LOGIN, AGREEMOD_PASSWORD должны быть заданы в .vars файле'
+    'Ошибка: задайте AGREEMOD_URL, AGREEMOD_LOGIN, AGREEMOD_PASSWORD в окружении (или через --vars <file>)'
   );
   process.exit(1);
 }

@@ -83,8 +83,6 @@ dashboard/
 
 scripts/
 ├── ensure-txt.mjs    # Проверка hardcoded-списков
-├── inject-db-id.mjs  # Подстановка database_id при деплое (бот + дашборд)
-├── restore-db-id.mjs # Восстановление wrangler.jsonc после деплоя
 ├── backfill-roles.mjs# Одноразовый backfill ролей в user.role через Agreemod API
 └── migrate-ae-to-d1.mjs # Одноразовая миграция исторических метрик из AE в D1
 

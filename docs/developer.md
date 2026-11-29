@@ -20,13 +20,14 @@ npm install
 ### Конфигурация
 
 1. **Локальная разработка:** `cp .dev.vars.example .dev.vars` → заполнить BOT_TOKEN, ADMINS.
-   D1_DATABASE_ID не требуется — D1 эмулируется miniflare.
+   D1_DATABASE_ID не требуется — D1 эмулируется miniflare. `.dev.vars` — единственный
+   оставшийся `.vars`-файл, нужен только для локального `wrangler dev` (в git не попадает).
 
 2. **Полноценный dev-контур** (ручной тест в Telegram): отдельный dev-бот + воркер + D1.
    `npm run db:seed:dev` (тестовые данные) → `npm run deploy:dev` + `npm run deploy:dashboard:dev`.
 
-3. **Деплой:** секреты загружаются из `.stage.vars` / `.prod.vars` через `--secrets-file`
-   (см. `docs/deployment.md`). Шаблоны: `.stage.vars.example`, `.prod.vars.example`.
+3. **Деплой:** секреты живут на Cloudflare (`wrangler secret put --env <env>`, см.
+   `docs/deployment.md`). Никаких `.stage.vars` / `.prod.vars` и `--secrets-file` больше нет.
 
 4. Публичная конфигурация — `app.config.ts` (лимиты, названия скидок, настройки). Редактируется
    как обычный TypeScript-файл с JSDoc-комментариями.
@@ -34,9 +35,8 @@ npm install
 5. Hardcoded-списки — в `hardcoded/*.txt` файлах (скопировать из `.txt.template`,
    заполнить никнеймами; вшиваются в бандл при деплое).
 
-5. **database_id** не хранится напрямую в `wrangler.jsonc` — используется плейсхолдер
-   (`__D1_DATABASE_ID_STAGING__` / `__D1_DATABASE_ID_PRODUCTION__`), который заменяется
-   pre-deploy скриптом `scripts/inject-db-id.mjs`.
+5. **database_id** хранится напрямую в `wrangler.jsonc` (не секрет, стабильный идентификатор
+   ресурса, AD-015). Плейсхолдеров и pre/post-deploy скриптов подстановки нет.
 
 6. Типы биндингов генерируются автоматически через `npm run gen:types`.
    Отдельный ручной запуск `wrangler types` не требуется.
@@ -88,8 +88,6 @@ dashboard/
 
 scripts/
   ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
-  inject-db-id.mjs # Подстановка database_id из .vars в конфиги бота и дашборда
-  restore-db-id.mjs # Восстановление конфигов после деплоя
 
 tests/
   unit/           # Юнит-тесты (мок agreemod, db, metrics)
@@ -155,14 +153,11 @@ npm run lint
    
    Файл в `.gitignore` — имена не публикуются.
 
-2. **Установить переменные окружения** — логин и пароль для Agreemod API
-   (из `.stage.vars`):
+2. **Установить переменные окружения** — логин и пароль для Agreemod API:
    ```bash
-   export $(grep -v '^#' .stage.vars | xargs) && npm test
-   ```
-   Или выборочно через `.stage.vars`:
-   ```bash
-   export $(grep -E '^(AGREEMOD_URL|AGREEMOD_LOGIN|AGREEMOD_PASSWORD)=' .stage.vars) && npm test
+   export AGREEMOD_URL=https://agreemod.insomniafest.ru/api/v1/
+   export AGREEMOD_LOGIN=login AGREEMOD_PASSWORD=pass
+   npm test
    ```
 
 3. **Результат.** Если фикстура или креды отсутствуют — тесты пропускаются

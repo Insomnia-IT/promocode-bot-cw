@@ -2,8 +2,8 @@
  * Публичная конфигурация бота (коммитится в git).
  *
  * Эти настройки общие для всех окружений (staging / production).
- * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) хранятся отдельно —
- * через .vars-файлы (--secrets-file при деплое) или .dev.vars для локальной разработки.
+ * Секреты (BOT_TOKEN, WEBHOOK_SECRET, AGREEMOD_*) хранятся отдельно — в secret-store
+ * Cloudflare (wrangler secret put --env) или .dev.vars для локальной разработки.
  */
 
 import type { AppPublicConfig } from './src/config';
