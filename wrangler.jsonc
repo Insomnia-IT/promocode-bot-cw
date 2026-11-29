@@ -1,10 +1,13 @@
 // ─── Конфигурация Cloudflare Workers ───
 // Этот файл коммитится в git.
 //
-// database_id и публичные vars (WORKER_PUBLIC_URL, AGREEMOD_URL) хранятся
-// напрямую здесь — это не секреты, а стабильные идентификаторы ресурсов и
-// публичные адреса (см. AD-015). Никаких плейсхолдеров и pre/post-deploy
-// скриптов подстановки больше нет.
+// database_id и публичный vars (AGREEMOD_URL) хранятся прямо здесь — это не
+// секреты, а стабильный идентификатор ресурса и публичный адрес (см. AD-015).
+// Никаких плейсхолдеров и pre/post-deploy скриптов подстановки больше нет.
+//
+// Собственный публичный URL воркера (workers.dev) здесь НЕ хранится: он содержит
+// персональный аккаунт-поддомен, а воркер не может вывести его в рантайме. Health
+// webhook строится из фактического URL, который возвращает Telegram (AD-017).
 //
 // Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_LOGIN, AGREEMOD_PASSWORD)
 // НЕ хранятся в git. Они загружаются на Cloudflare один раз на каждый env:
@@ -63,7 +66,6 @@
     "staging": {
       "name": "promocode-bot-staging",
       "vars": {
-        "WORKER_PUBLIC_URL": "https://promocode-bot-staging.genkush.workers.dev",
         "AGREEMOD_URL": "https://agreemod.insomniafest.ru/api/v1/"
       },
       "secrets": {
@@ -94,7 +96,6 @@
     "dev": {
       "name": "promocode-bot-dev",
       "vars": {
-        "WORKER_PUBLIC_URL": "https://promocode-bot-dev.genkush.workers.dev",
         "AGREEMOD_URL": "https://agreemod.insomniafest.ru/api/v1/"
       },
       "secrets": {
@@ -125,7 +126,6 @@
     "production": {
       "name": "promocode-bot-production",
       "vars": {
-        "WORKER_PUBLIC_URL": "https://promocode-bot-production.genkush.workers.dev",
         "AGREEMOD_URL": "https://agreemod.insomniafest.ru/api/v1/"
       },
       "secrets": {

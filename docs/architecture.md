@@ -99,7 +99,7 @@ docs/
 Worker обрабатывает четыре типа запросов:
 
 1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
-2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo, сверка с `WORKER_PUBLIC_URL`, pending, lastError, secretConfigured); кэш 5 мин на изоляте
+2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo: `actualUrl`, pending, lastError, secretConfigured; без сверки с собственным URL — AD-017); кэш 5 мин на изоляте
 3. **`/health/config`** — публичная конфигурация (режим, Agreemod URL/статус, год, размеры списков); кэш 5 мин, без секретов
 4. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
 5. **Всё остальное** — webhook от Telegram, обрабатывается grammY

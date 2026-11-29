@@ -180,8 +180,9 @@ npx wrangler secret put AGREEMOD_PASSWORD --env production
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod (без него — runtime-ошибка при useAgreemod: true) |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod |
 
-> `WORKER_PUBLIC_URL`, `AGREEMOD_URL`, `D1_DATABASE_ID` — **не секреты**, живут в
-> `wrangler.jsonc` (`vars` / `d1_databases`), не в secret-store.
+> `AGREEMOD_URL` и `D1_DATABASE_ID` — **не секреты**, живут в `wrangler.jsonc`
+> (`vars` / `d1_databases`), не в secret-store. Собственный URL воркера (workers.dev)
+> не хранится нигде: он содержит персональный аккаунт-поддомен (AD-017).
 
 ### 4. Создать hardcoded-списки
 

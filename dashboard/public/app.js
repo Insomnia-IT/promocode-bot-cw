@@ -903,13 +903,11 @@ function renderServerStatus(health) {
     );
   }
   if (tg) {
-    const urlNote =
-      tg.actualUrl === tg.expectedUrl ? 'совпадает' : `не совпадает (ожидался ${tg.expectedUrl})`;
     const errNote = tg.lastError
       ? `${tg.lastError}${tg.lastErrorAgeMin != null ? `, ${tg.lastErrorAgeMin} мин назад` : ''}`
       : 'нет';
     lines.push(
-      `<div class="srv-row"><b>Telegram:</b> webhook ${urlNote}; pending ${tg.pending ?? '—'}; секрет ${tg.secretConfigured ? 'задан' : 'НЕ задан'}; последняя ошибка: ${errNote}</div>`
+      `<div class="srv-row"><b>Telegram:</b> webhook ${tg.actualUrl || '—'}; pending ${tg.pending ?? '—'}; секрет ${tg.secretConfigured ? 'задан' : 'НЕ задан'}; последняя ошибка: ${errNote}</div>`
     );
   }
   el.innerHTML = lines.join('');

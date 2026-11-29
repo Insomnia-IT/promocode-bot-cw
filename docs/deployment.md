@@ -8,8 +8,8 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
 
 - **`wrangler.jsonc`** — коммитится в git. Содержит инфраструктурную конфигурацию
   (D1 binding с реальным `database_id`, Durable Object, декларацию секретов,
-  observability) и **публичные vars** (`WORKER_PUBLIC_URL`, `AGREEMOD_URL`).
-  `database_id` и публичные URL — не секреты, хранятся прямо здесь (AD-015).
+  observability) и **публичный vars** (`AGREEMOD_URL`).
+  `database_id` и `AGREEMOD_URL` — не секреты, хранятся прямо здесь (AD-015).
   Никаких плейсхолдеров и pre/post-deploy скриптов подстановки нет.
 - **Секреты** (`BOT_TOKEN`, `ADMINS`, `WEBHOOK_SECRET`, `AGREEMOD_LOGIN`,
   `AGREEMOD_PASSWORD`) — **не в git**. Загружаются на Cloudflare один раз на каждый
@@ -19,13 +19,19 @@ Promocode Bot разворачивается на Cloudflare Workers одной 
   (лимиты, названия скидок, настройки). Редактируется как обычный JSON-файл.
 - **Hardcoded-списки** (`hardcoded/*.txt`) — не в git (`.gitignore`), вшиваются в бандл.
 
+> **Собственный URL воркера (workers.dev) не хранится нигде** — ни в git, ни в
+> секретах. Он содержит персональный аккаунт-поддомен, а воркер не может вывести
+> его в рантайме. Health webhook строится из фактического URL, который возвращает
+> Telegram (`actualUrl`); «webhook смотрит не туда» проявляется как отсутствие
+> свежих апдейтов. См. AD-017.
+
 Три окружения:
 - **dev** — `promocode-bot-dev` (полноценный контур для разработки и ручного теста в Telegram; отдельный dev-бот)
 - **staging** — `promocode-bot-staging` (проверка на копии прод-данных)
 - **production** — `promocode-bot-production` (реальные пользователи)
 
 Каждый контур имеет **свои** секреты (разные боты, разные креды) и **свои** публичные
-значения (`database_id`, `WORKER_PUBLIC_URL`) в `wrangler.jsonc`.
+значения (`database_id`, `AGREEMOD_URL`) в `wrangler.jsonc`.
 
 Везде далее: `{env}` — плейсхолдер, заменяемый на `dev`, `staging` или `production`.
 Команды с `staging` — пример, для других окружений замените соответствующие имена.
@@ -119,13 +125,13 @@ npx wrangler secret put AGREEMOD_PASSWORD --env production
 | `AGREEMOD_LOGIN` | Нет | Логин Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 | `AGREEMOD_PASSWORD` | Нет | Пароль Agreemod | Без него — runtime-ошибка при useAgreemod: true; не нужен при false |
 
-> `AGREEMOD_URL`, `WORKER_PUBLIC_URL` и `D1_DATABASE_ID` — **не секреты**: они живут
-> в `wrangler.jsonc` (`vars` / `d1_databases`), а не в secret-store.
+> `AGREEMOD_URL` и `D1_DATABASE_ID` — **не секреты**: они живут в `wrangler.jsonc`
+> (`vars` / `d1_databases`), а не в secret-store. Собственный URL воркера (workers.dev)
+> не хранится нигде (AD-017).
 >
 > **При миграции со старой схемы** (если раньше деплоили через `--secrets-file .prod.vars`):
 > старые секреты `WORKER_PUBLIC_URL`, `AGREEMOD_URL`, `D1_DATABASE_ID` могли остаться в
-> secret-store. Теперь они не нужны (переехали в `wrangler.jsonc`) — удалите их, чтобы
-> не было конфликта var/secret с одним именем:
+> secret-store. Теперь они не нужны — удалите их:
 > ```bash
 > npx wrangler secret delete WORKER_PUBLIC_URL --env production
 > npx wrangler secret delete AGREEMOD_URL --env production
@@ -181,8 +187,8 @@ npm run deploy:staging
 curl "https://api.telegram.org/bot{STAGING_BOT_TOKEN}/setWebhook?url=https://promocode-bot-staging.{subdomain}.workers.dev&secret_token={STAGING_WEBHOOK_SECRET}"
 ```
 
-URL webhook должен совпадать со значением `WORKER_PUBLIC_URL` в `wrangler.jsonc` (`env.{env}.vars`) —
-иначе плашка Telegram на дашборде покажет рассинхрон (`/health/telegram`).
+URL webhook — это публичный адрес воркера (`https://<worker-name>.<account-subdomain>.workers.dev`),
+он же виден в дашборде как `actualUrl` ( `/health/telegram` → блок статуса сервера).
 
 ### 8. Проверить работу
 
@@ -376,7 +382,7 @@ npx wrangler secret delete WEBHOOK_SECRET --env production
 npx wrangler secret list --env production
 ```
 
-## Обновление публичных vars (WORKER_PUBLIC_URL, AGREEMOD_URL)
+## Обновление публичных vars (AGREEMOD_URL)
 
 Публичные значения живут в `wrangler.jsonc` (`env.{env}.vars`). Чтобы изменить —
 отредактировать файл, закоммитить, задеплоить:

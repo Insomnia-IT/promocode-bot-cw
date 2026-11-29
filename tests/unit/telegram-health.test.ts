@@ -3,14 +3,13 @@
  *
  * Проверяют предикат по фактам, без привязки ко времени: устаревшая ошибка
  * при живом трафике = ok; свежая/непокрытая ошибка = error; нет данных =
- * unknown; активные проблемы (секрет/URL/pending) = error.
+ * unknown; активные проблемы (секрет/pending) = error.
  */
 import { describe, expect, it } from 'vitest';
 import { evaluateTelegramState } from '../../src/telegram-health';
 
 const base = {
   secretConfigured: true,
-  urlMatch: true,
   pending: 0,
   lastError: '',
   lastErrorDate: undefined,
@@ -22,12 +21,6 @@ describe('evaluateTelegramState', () => {
     const r = evaluateTelegramState({ ...base, secretConfigured: false });
     expect(r.status).toBe('error');
     expect(r.reason).toContain('секрет');
-  });
-
-  it('URL не совпадает → error', () => {
-    const r = evaluateTelegramState({ ...base, urlMatch: false });
-    expect(r.status).toBe('error');
-    expect(r.reason).toContain('URL');
   });
 
   it('pending>0 → error (бэклог)', () => {

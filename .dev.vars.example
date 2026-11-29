@@ -32,7 +32,3 @@ AGREEMOD_PASSWORD=
 
 # ID dev-базы D1 (создаётся через npx wrangler d1 create promocode-bot-db-dev)
 D1_DATABASE_ID=
-
-# ─── Публичный URL dev-воркера ───
-# Для сверки webhook в /health/telegram (должен совпадать с фактическим webhook).
-WORKER_PUBLIC_URL=https://promocode-bot-dev.<subdomain>.workers.dev

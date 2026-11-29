@@ -88,10 +88,11 @@ function jsonResponse(data: unknown): Response {
 /**
  * Состояние webhook Telegram (кэш 5 мин на изоляте).
  *
- * Сверяет фактический webhook (getWebhookInfo) с ожидаемым WORKER_PUBLIC_URL,
- * отслеживает pending и последнюю ошибку. secretConfigured закрывает слепое
- * пятно: пустой WEBHOOK_SECRET отключает проверку секрета в fetch, и такой
- * бот уязвим — это должно быть видно явно.
+ * Сверяет фактический webhook (getWebhookInfo): отдаёт actualUrl, pending и
+ * последнюю ошибку. secretConfigured закрывает слепое пятно: пустой WEBHOOK_SECRET
+ * отключает проверку секрета в fetch, и такой бот уязвим — это должно быть видно
+ * явно. Собственный URL воркер не хранит и не сверяет (AD-017): «webhook смотрит
+ * не туда» проявляется как отсутствие свежих апдейтов (lastSuccess стареет).
  */
 async function getTelegramHealth(config: AppConfig, db: Database): Promise<unknown> {
   const now = Date.now();
@@ -102,7 +103,6 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   const result: Record<string, unknown> = {
     status: 'unknown',
     reason: '',
-    expectedUrl: config.workerPublicUrl,
     actualUrl: '',
     pending: null,
     lastError: '',
@@ -167,20 +167,12 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
   result.lastSuccess = lastSuccess;
 
   const secretConfigured = !!config.webhookSecret;
-  // Сравниваем без завершающего слэша: Telegram может вернуть URL и с "/",
-  // и без — это не должно ломать сверку (иначе ложное "URL не совпадает").
-  const normalizeUrl = (u: string): string => u.replace(/\/+$/, '');
-  const urlMatch =
-    !!result.actualUrl &&
-    !!config.workerPublicUrl &&
-    normalizeUrl(String(result.actualUrl)) === normalizeUrl(config.workerPublicUrl);
   const pending = Number(result.pending ?? 0);
   const lastError = String(result.lastError ?? '');
   const ageMin = result.lastErrorAgeMin;
 
   const state = evaluateTelegramState({
     secretConfigured,
-    urlMatch,
     pending,
     lastError,
     lastErrorDate,

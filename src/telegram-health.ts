@@ -7,7 +7,7 @@
  * Модель состояний (по возрастанию серьёзности):
  *   ok          — доставка работает;
  *   unknown     — данных нет (свежий бот без апдейтов, либо D1 недоступен);
- *   error       — ответ есть, но проблема (секрет, URL, pending, last_error);
+ *   error       — ответ есть, но проблема (секрет, pending, last_error);
  *   unreachable — связаться с Telegram API не удалось (обрабатывается вызывающим).
  */
 
@@ -18,8 +18,6 @@ export type TelegramStatus = 'ok' | 'unknown' | 'error' | 'unreachable';
 export interface TelegramSignals {
   /** Непустой ли WEBHOOK_SECRET. */
   secretConfigured: boolean;
-  /** Совпадает ли фактический webhook с ожидаемым WORKER_PUBLIC_URL. */
-  urlMatch: boolean;
   /** Число апдейтов в очереди доставки. */
   pending: number;
   /** Текст последней ошибки доставки ('' если нет). */
@@ -41,18 +39,16 @@ export interface TelegramState {
  *
  * Приоритет (первое сработавшее):
  *  1) секрет не задан — уязвимость (пустой секрет отключает проверку);
- *  2) URL не совпадает — апдейты идут не на тот воркер;
- *  3) pending>0 — бэклог, доставка не проходит;
- *  4) ошибка новее последнего успеха (или успехов нет) — доставка падает сейчас;
- *  5) успех новее ошибки (или ошибки нет) — доставка восстановилась/идёт;
- *  6) нет ни ошибки, ни успеха — данных нет.
+ *  2) pending>0 — бэклог, доставка не проходит;
+ *  3) ошибка новее последнего успеха (или успехов нет) — доставка падает сейчас;
+ *  4) успех новее ошибки (или ошибки нет) — доставка восстановилась/идёт;
+ *  5) нет ни ошибки, ни успеха — данных нет.
  *
  * @param s — собранные сигналы
  * @returns статус и причина
  */
 export function evaluateTelegramState(s: TelegramSignals): TelegramState {
   if (!s.secretConfigured) return { status: 'error', reason: 'секрет не задан' };
-  if (!s.urlMatch) return { status: 'error', reason: 'URL не совпадает' };
   if (s.pending > 0) return { status: 'error', reason: `в очереди: ${s.pending}` };
 
   if (s.lastError) {

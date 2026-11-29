@@ -167,7 +167,6 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
       status: 'ok',
       reason: 'доставка идёт',
       actualUrl: 'https://bot',
-      expectedUrl: 'https://bot',
       pending: 0,
       secretConfigured: true,
     };

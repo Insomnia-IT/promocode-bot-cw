@@ -571,11 +571,16 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 `npx wrangler secret put <NAME> --env <env>` в шифрованный secret-store Cloudflare.
 При деплое `--secrets-file` НЕ используется.
 
-`database_id`, `WORKER_PUBLIC_URL`, `AGREEMOD_URL` — **не секреты**:
+`database_id`, `AGREEMOD_URL` — **не секреты**:
 - `database_id` — в `d1_databases` каждого `env.*` (стабильный идентификатор ресурса);
-- `WORKER_PUBLIC_URL`, `AGREEMOD_URL` — в `vars` каждого `env.*` (публичные адреса).
-Плейсхолдеров и pre/post-deploy скриптов подстановки нет. `WORKER_PUBLIC_URL` используется
-в `/health/telegram` для сверки фактического webhook с ожидаемым URL.
+- `AGREEMOD_URL` — в `vars` каждого `env.*` (публичный адрес).
+Плейсхолдеров и pre/post-deploy скриптов подстановки нет.
+
+Собственный URL воркера (`WORKER_PUBLIC_URL`, workers.dev) **не хранится нигде** — ни в
+git, ни в секретах: он содержит персональный аккаунт-поддомен, а воркер не может вывести
+его в рантайме. Health webhook строится из `actualUrl` (что вернул Telegram), без сверки
+с ожидаемым URL; «webhook смотрит не туда» проявляется как отсутствие свежих апдейтов
+(`lastSuccess` стареет). См. AD-017.
 
 **Важно:** top-level `secrets.required` не наследуется в `env.*` блоки.
 При наличии environment-конфигов нужно дублировать `secrets` в каждый
@@ -587,7 +592,8 @@ npm run gen:types   # npx wrangler types → worker-configuration.d.ts
 |-----|-----------|--------|
 | Секреты (BOT_TOKEN, ADMINS, WEBHOOK_SECRET, AGREEMOD_LOGIN/PASSWORD) | secret-store Cloudflare (`wrangler secret put --env`) | Нет |
 | `.dev.vars` | Локальные секреты для `wrangler dev` (miniflare) | `.gitignore` (шаблон: `.dev.vars.example`) |
-| `database_id`, `WORKER_PUBLIC_URL`, `AGREEMOD_URL` | `wrangler.jsonc` (`d1_databases` / `vars`) | Да (не секреты) |
+| `database_id`, `AGREEMOD_URL` | `wrangler.jsonc` (`d1_databases` / `vars`) | Да (не секреты) |
+| Собственный URL воркера (workers.dev) | нигде (только `actualUrl` в рантайме) | — (AD-017) |
 | Публичная бизнес-конфигурация | `app.config.ts` | Да |
 | Hardcoded-списки | `hardcoded/*.txt` (бандл) | `.gitignore` |
 
