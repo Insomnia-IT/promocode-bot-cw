@@ -86,6 +86,55 @@ describe('roleFromAgreemod', () => {
     expect(roleFromAgreemod(makeContact([{ role: 'медик' }]), mockConfig())).toBeNull();
   });
 
+  it('возвращает hr если HR-участие идёт после обычного волонтёрского (регрессия)', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([
+          { role: 'волонтёр', direction_uuid: 'OTHER_DIRECTION' },
+          { role: 'волонтёр', direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812' },
+        ]),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
+      )
+    ).toBe('hr');
+  });
+
+  it('возвращает hr если HR-участие последнее среди трёх волонтёрских', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([
+          { role: 'волонтёр', direction_uuid: 'DIR_A' },
+          { role: 'волонтёр', direction_uuid: 'DIR_B' },
+          { role: 'волонтёр', direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812' },
+        ]),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
+      )
+    ).toBe('hr');
+  });
+
+  it('возвращает volunteer если все волонтёрские участия без HR-направления', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([
+          { role: 'волонтёр', direction_uuid: 'DIR_A' },
+          { role: 'волонтёр', direction_uuid: 'DIR_B' },
+        ]),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
+      )
+    ).toBe('volunteer');
+  });
+
+  it('возвращает org если org-участие идёт после волонтёрского с HR', () => {
+    expect(
+      roleFromAgreemod(
+        makeContact([
+          { role: 'волонтёр', direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812' },
+          { role: 'организатор' },
+        ]),
+        mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' })
+      )
+    ).toBe('org');
+  });
+
   it('org приоритетнее volunteer при смешанных участиях', () => {
     expect(
       roleFromAgreemod(

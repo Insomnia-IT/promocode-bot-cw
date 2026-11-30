@@ -288,6 +288,31 @@ describe('authenticateUser', () => {
     expect(result.person?.role).toBe('volunteer');
   });
 
+  it('повышает до HR если HR-участие не первое (регрессия)', async () => {
+    const agreemod = {
+      getPerson: vi.fn().mockResolvedValue({
+        uuid: 'test',
+        nickname: 'test',
+        lastname: '',
+        name: 'Volunteer',
+        telegram: null,
+        email: null,
+        second_email: null,
+        phone_number: null,
+        role: 'волонтёр',
+        volunteer: [],
+        organize: [],
+        participations: [
+          { year: 2026, direction_uuid: 'OTHER_DIRECTION', role: 'волонтёр' },
+          { year: 2026, direction_uuid: '5597c445-8212-4852-a73a-237fe0afb812', role: 'волонтёр' },
+        ],
+      }),
+    } as unknown as AgreemodClient;
+    const c = mockConfig({ hrDirectionUuid: '5597c445-8212-4852-a73a-237fe0afb812' });
+    const result = await authenticateUser('testuser', 'Test', 1, c, agreemod);
+    expect(result.person?.role).toBe('hr');
+  });
+
   it('отказывает если Agreemod вернул пользователя с неизвестной ролью', async () => {
     const agreemod = {
       getPerson: vi.fn().mockResolvedValue({
