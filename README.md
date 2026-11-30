@@ -1,5 +1,8 @@
 # Promocode Bot (Cloudflare Workers edition)
 
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflareworkers)](https://workers.cloudflare.com/)
+[![grammY](https://img.shields.io/badge/grammY-Telegram-26A5E4?logo=telegram)](https://grammy.dev/)
+
 Telegram-бот для выдачи промокодов (скидочных кодов) волонтёрам и организаторам
 фестиваля Insomnia.
 
@@ -258,3 +261,22 @@ AGREEMOD_URL=https://agreemod.insomniafest.ru/api/v1/ AGREEMOD_LOGIN=login AGREE
 - **participations — формат и роль (4)** — проверяют year, direction_uuid, role и canary-тест на HR UUID
 
 Без кредов или фикстуры тесты пропускаются.
+
+## Создание проекта (AI / LLM)
+
+Проект полностью создан методом «вайбкодинга» в среде [OpenCode](https://opencode.ai).
+Основная модель разработки:
+
+| Модель | Провайдер | Токены (in+out+reason) | Токены (с учётом кэша) |
+|--------|-----------|------------------------|-------------------------|
+| `deepseek-v4-flash-free` | opencode | ~37 млн | ~628 млн |
+
+Значения округлены до порядка величины и актуальны на момент создания
+(разработка продолжается).
+
+В объём вошли 61 сессия: корневые `build`-сессии и их субагенты
+(`explore` / `general`). Сессии планирования и разведки
+(`plan` / `explore`, ~1,2 млн / ~6,9 млн токенов) не считались
+созданием проекта и в таблицу не вошли.
+
+[![AI-generated](https://img.shields.io/badge/AI--generated-deepseek--v4--flash--free-2ea44f)](https://opencode.ai)
