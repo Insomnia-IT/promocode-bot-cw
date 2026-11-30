@@ -78,7 +78,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
 #cardsContainer { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 600px) { #cardsContainer { grid-template-columns: 1fr; } }
+/* Колонка 2 объединяет карточки «архивировано» и «лимиты» — на одной строке
+   их суммарная высота равна карточке «всего в базе»; при узком экране обе
+   переезжают под неё одной группой. */
+#cardColMiddle { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+#cardColMiddle > .card { flex: 1 1 0; min-height: 0; }
+@media (max-width: 600px) {
+  #cardsContainer { grid-template-columns: 1fr; }
+  #cardColMiddle { display: contents; }
+}
 .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; transition: border-color 0.2s, box-shadow 0.2s; }
 .card:hover { border-color: var(--active-color); box-shadow: 0 1px 6px rgba(88, 166, 255, 0.15); }
 .card .label { font-size: 12px; font-weight: 600; color: var(--text-secondary); letter-spacing: 0.5px; margin-bottom: 4px; }

@@ -245,10 +245,13 @@ function updateCards(summary) {
   }
   html += '</div>';
 
-  // Карточка 2: всего архивировано (fixed-коды, изъятые при перезагрузке)
-  html += `<div class="card">
-    <div class="label">Всего архивированных промокодов</div>
-    <div style="display:flex;justify-content:flex-end"><div class="value purple">${fmtNumber(summary.archived || 0)}</div></div>`;
+  // Карточки 2 и 3 — в общей колонке: на широком экране их суммарная высота
+  // равна карточке «всего в базе» (flex), на узком — display:contents в CSS
+  // распускает их в общий поток, и обе переезжают под первую карточку.
+  html += '<div id="cardColMiddle">';
+  html += '<div class="card">';
+  html += '<div class="label">Всего архивированных промокодов</div>';
+  html += `<div style="display:flex;justify-content:flex-end"><div class="value purple">${fmtNumber(summary.archived || 0)}</div></div>`;
   if (summary.fixedTypes && summary.fixedTypes.length > 0) {
     html +=
       '<div style="margin-top:8px;border-top:1px solid var(--border-light);padding-top:6px;font-size:11px">';
@@ -261,8 +264,9 @@ function updateCards(summary) {
   }
   html += '</div>';
 
-  // Карточка 3: лимиты по ролям (из конфига бота, summary.limits)
+  // Карточка «лимиты по ролям» (из конфига бота, summary.limits)
   html += renderLimitsCard(summary);
+  html += '</div>';
 
   container.innerHTML = html;
 }
@@ -277,19 +281,15 @@ function fmtLimit(val) {
   return String(val);
 }
 
-/** Обрезает длинное название типа для узкой колонки таблицы. */
-function truncateLabel(label) {
-  return label.length > 14 ? `${label.slice(0, 13)}…` : label;
-}
-
 /**
  * Карточка «Лимиты по ролям»: таблица role × (total + типы скидок).
  * Отсутствующая роль в limits означает «нет доступа» — показываем прочерк.
+ * Внизу — легенда: какие статусы считаются org/volunteer (из конфига бота).
  */
 function renderLimitsCard(summary) {
   const limits = summary.limits || {};
   const roles = ROLE_ORDER.filter((role) => limits[role]);
-  let html = `<div class="card">
+  let html = `<div class="card" style="display:flex;flex-direction:column">
     <div class="label">Лимиты по ролям</div>`;
 
   if (roles.length === 0) {
@@ -300,7 +300,8 @@ function renderLimitsCard(summary) {
   const types = summary.availableTypes || [];
   const rows = ['total', ...types];
 
-  html += `<div style="display:grid;grid-template-columns:auto repeat(${roles.length}, 1fr);gap:2px 10px;font-size:11px;margin-top:6px">`;
+  // Колонки: подписи — auto (переносятся), значения — фиксированные 34px.
+  html += `<div style="display:grid;grid-template-columns:auto repeat(${roles.length}, 34px);gap:2px 10px;font-size:11px;margin-top:6px">`;
 
   // Заголовок: пустая ячейка + роли
   html += '<span></span>';
@@ -309,8 +310,8 @@ function renderLimitsCard(summary) {
   }
 
   for (const key of rows) {
-    const label = key === 'total' ? 'всего' : truncateLabel(typeLabel(key, summary.typeLabels));
-    html += `<span style="text-align:right;white-space:nowrap">${label}</span>`;
+    const label = key === 'total' ? 'всего' : typeLabel(key, summary.typeLabels);
+    html += `<span>${label}</span>`;
     for (const role of roles) {
       const val = limits[role][key];
       const text = val === undefined ? '—' : fmtLimit(val);
@@ -318,6 +319,21 @@ function renderLimitsCard(summary) {
     }
   }
   html += '</div>';
+
+  // Легенда статусов (мелко, внизу карточки)
+  const orgStatuses = summary.statuses?.org || [];
+  const volStatuses = summary.statuses?.volunteer || [];
+  if (orgStatuses.length > 0 || volStatuses.length > 0) {
+    html +=
+      '<div style="margin-top:auto;padding-top:8px;font-size:10px;color:var(--text-secondary);line-height:1.4">';
+    if (orgStatuses.length > 0) {
+      html += `<div><b>org:</b> ${orgStatuses.join(', ')}</div>`;
+    }
+    if (volStatuses.length > 0) {
+      html += `<div><b>волонтёры:</b> ${volStatuses.join(', ')}</div>`;
+    }
+    html += '</div>';
+  }
 
   html += '</div>';
   return html;
@@ -881,7 +897,7 @@ function renderConfigStatus(health) {
   }
   const lists = cfg.lists || {};
   const sub = `org ${lists.org ?? 0} · hr ${lists.hr ?? 0} · vol ${lists.volunteer ?? 0}`;
-  renderPill(el, 'Конфигурация', cfg.status || 'ok', `${cfg.mode} · ${cfg.currentYear}`, sub);
+  renderPill(el, 'Конфигурация', 'ok', `${cfg.mode} · ${cfg.currentYear}`, sub);
 }
 
 /** Подробный текстовый статус сервера над журналом ошибок. */
@@ -890,6 +906,8 @@ function renderServerStatus(health) {
   if (!el) return;
   const tg = health?.telegram;
   const cfg = health?.config;
+  // Agreemod-статус приходит отдельным полем из /health/config (health-диагностика).
+  const cfgHealth = health?.configHealth;
 
   const lines = [];
   lines.push(
@@ -898,8 +916,8 @@ function renderServerStatus(health) {
   if (cfg) {
     const agreemodLine =
       cfg.mode === 'Agreemod' && cfg.agreemodUrl
-        ? `${cfg.agreemodStatus || '—'} (${cfg.agreemodUrl})`
-        : cfg.agreemodStatus || '—';
+        ? `${cfgHealth?.agreemodStatus || '—'} (${cfg.agreemodUrl})`
+        : cfgHealth?.agreemodStatus || '—';
     lines.push(
       `<div class="srv-row"><b>Конфигурация:</b> ${cfg.mode}, Agreemod ${agreemodLine}, год ${cfg.currentYear}, списки org ${cfg.lists?.org ?? 0} / hr ${cfg.lists?.hr ?? 0} / vol ${cfg.lists?.volunteer ?? 0}</div>`
     );

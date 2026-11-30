@@ -290,6 +290,7 @@ async function summary(db, url, env) {
     ? businessConfig.discountTypes.filter((dt) => dt.category === 'fixed').map((dt) => dt.id)
     : [];
   const limits = businessConfig?.limits ?? {};
+  const statuses = businessConfig?.statuses ?? {};
 
   const uniqueUsers = Number(uniqueRows[0]?.cnt_period ?? 0);
   const uniqueUsersAllTime = Number(uniqueRows[0]?.cnt_all ?? 0);
@@ -312,6 +313,7 @@ async function summary(db, url, env) {
     typeLabels,
     fixedTypes,
     limits,
+    statuses,
   });
 }
 
@@ -509,19 +511,26 @@ async function health(db, env) {
       result.status = 'unreachable';
     }
 
-    // Состояние webhook Telegram и конфигурация — через тот же service binding.
-    // Бот кэширует оба ответа по 5 минут, поэтому частые опросы дашборда
-    // не бьют в Telegram/Agreemod.
-    const [telegram, config] = await Promise.all([
-      env.BOT.fetch('https://bot/health/telegram', { signal: AbortSignal.timeout(5000) })
+    // Состояние webhook Telegram — через тот же service binding.
+    const telegram = await env.BOT.fetch('https://bot/health/telegram', {
+      signal: AbortSignal.timeout(5000),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (telegram) result.telegram = telegram;
+
+    // Конфигурация и статусы — из /api/config (бизнес-конфиг, без сетевых проб).
+    // Agreemod-статус — из /health/config (health-диагностика с пробой API).
+    const [business, healthConfig] = await Promise.all([
+      env.BOT.fetch('https://bot/api/config', { signal: AbortSignal.timeout(5000) })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       env.BOT.fetch('https://bot/health/config', { signal: AbortSignal.timeout(5000) })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     ]);
-    if (telegram) result.telegram = telegram;
-    if (config) result.config = config;
+    if (business) result.config = business;
+    if (healthConfig) result.configHealth = healthConfig;
   }
 
   // Check last 10 significant events

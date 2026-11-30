@@ -68,6 +68,10 @@ const BOT_CONFIG = {
     volunteer: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
   },
   lists: { org: 84, hr: 69, volunteer: 0 },
+  statuses: {
+    org: ['организатор', 'бригадир', 'зам. руководителя'],
+    volunteer: ['волонтёр', 'волонтёр нефед. локации', 'медик', 'лектор', 'лидер нефед. локации'],
+  },
 };
 
 /**
@@ -219,6 +223,18 @@ describe('dashboard worker: конфигурация типов из бота', 
     expect(body.limits.hr.first_wave_price).toBe(0);
   });
 
+  it('summary отдаёт статусы org/volunteer из /api/config (легенда карточки лимитов)', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    const body = await res.json();
+    expect(body.statuses.org).toContain('организатор');
+    expect(body.statuses.volunteer).toContain('волонтёр');
+  });
+
   it('тип есть в конфиге, но нет в D1 — не попадает в availableTypes', async () => {
     const { db } = makeDb({ results: [] });
     const cache = makeCache();
@@ -228,6 +244,8 @@ describe('dashboard worker: конфигурация типов из бота', 
     const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
     const body = await res.json();
     expect(body.availableTypes).toEqual([]);
+    // Легенда статусов приходит независимо от наличия данных в D1.
+    expect(body.statuses.org).toContain('организатор');
   });
 
   it('тип есть только в D1 (старый) — попадает в availableTypes с label = id', async () => {
@@ -289,6 +307,7 @@ describe('dashboard worker: конфигурация типов из бота', 
     expect(body.typeLabels).toEqual({});
     expect(body.fixedTypes).toEqual([]);
     expect(body.limits).toEqual({});
+    expect(body.statuses).toEqual({});
   });
 
   it('timeseries: типы берутся из config + D1', async () => {
@@ -350,12 +369,21 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
       currentYear: 2026,
       lists: { org: 1, hr: 2, volunteer: 3 },
     };
+    const configHealth = {
+      status: 'ok',
+      mode: 'Agreemod',
+      currentYear: 2026,
+      agreemodUrl: 'https://agreemod.example/api',
+      agreemodStatus: 'Доступен',
+    };
     env.BOT = {
       fetch: async (url) => {
         if (url.includes('/health/telegram'))
           return new Response(JSON.stringify(telegram), { status: 200 });
-        if (url.includes('/health/config'))
+        if (url.includes('/api/config'))
           return new Response(JSON.stringify(config), { status: 200 });
+        if (url.includes('/health/config'))
+          return new Response(JSON.stringify(configHealth), { status: 200 });
         return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
       },
     };
@@ -366,15 +394,17 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
     expect(body.telegram.status).toBe('ok');
     expect(body.config.mode).toBe('Agreemod');
     expect(body.config.lists.volunteer).toBe(3);
+    expect(body.configHealth.agreemodStatus).toBe('Доступен');
   });
 
-  it('если BOT недоступен для telegram — поле telegram отсутствует, но health 200', async () => {
+  it('если BOT недоступен — telegram и config отсутствуют, но health 200', async () => {
     const { db } = makeDb();
     const cache = makeCache();
     const env = makeEnv(db, cache);
     env.BOT = {
       fetch: async (url) => {
         if (url.includes('/health/telegram')) throw new Error('timeout');
+        if (url.includes('/api/config')) throw new Error('timeout');
         if (url.includes('/health/config')) throw new Error('timeout');
         return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
       },
@@ -385,5 +415,6 @@ describe('dashboard worker: health с Telegram и конфигурацией', (
     const body = await res.json();
     expect(body.telegram).toBeUndefined();
     expect(body.config).toBeUndefined();
+    expect(body.configHealth).toBeUndefined();
   });
 });

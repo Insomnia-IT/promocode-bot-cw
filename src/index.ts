@@ -204,6 +204,10 @@ function buildPublicConfig(config: AppConfig) {
     currentYear: config.currentYear,
     discountTypes: config.discountTypes,
     limits: config.limits,
+    statuses: {
+      org: config.orgStatuses,
+      volunteer: config.volunteerStatuses,
+    },
     lists: {
       org: config.orgList.length,
       hr: config.hrList.length,
