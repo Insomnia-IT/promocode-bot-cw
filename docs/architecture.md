@@ -101,6 +101,7 @@ Worker обрабатывает четыре типа запросов:
 1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
 2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo: `actualUrl`, pending, lastError, secretConfigured; без сверки с собственным URL — AD-017); кэш 5 мин на изоляте
 3. **`/health/config`** — публичная конфигурация (режим, Agreemod URL/статус, год, размеры списков); кэш 5 мин, без секретов
+4. **`/api/config`** — бизнес-конфиг для дашборда: `discountTypes` и `limits` из бота (AD-018)
 4. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
 5. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
@@ -279,6 +280,7 @@ pending_code
 - Agreemod API — HTTP Basic Auth
 - Админские команды (/stat, /stat_text, /metrics, загрузка файлов) доступны только пользователям из `ADMINS` конфига
 - Health-эндпоинты (`/health`, `/health/telegram`, `/health/config`) публичны и не раскрывают секреты: `/health/config` отдаёт только режим, Agreemod URL/статус, год и размеры списков; `/health/telegram` — состояние webhook без токена
+- **`GET /api/config`** — публичный бизнес-конфиг для дашборда (режим, год, `discountTypes`, `limits`, размеры списков). Без секретов и без сетевой пробы Agreemod. Дашборд берёт типы скидок и лимиты отсюда, а не дублирует их у себя (AD-018); после переезда конфига в KV тот же эндпоинт начнёт отдавать KV-снимок
 - Hardcoded-списки не содержат чувствительных данных (только никнеймы)
 - **FileProcessor DO** имеет доступ к D1 через `env.DB`, но не имеет прямого доступа в интернет — общается только через D1 и `ctx.waitUntil()` к внутренним сервисам
 - Типы биндингов генерируются автоматически через `npm run gen:types` перед typecheck

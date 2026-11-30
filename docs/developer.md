@@ -261,3 +261,5 @@ console.error(JSON.stringify({ event: 'error_name', error: message }));
 **Дашборд** — отдельный Worker (`dashboard/`) со static assets, деплоится отдельно от бота.
 `dashboard/worker.js` читает данные напрямую из D1 (не прокси к боту); статику отдаёт
 биндинг `ASSETS`, а через `run_worker_first: ["/api/*"]` воркер получает только API-запросы.
+Типы скидок и лимиты дашборд не дублирует — берёт из бота через `GET /api/config`
+(service binding `BOT`), при недоступности бота переходит на типы из D1.
