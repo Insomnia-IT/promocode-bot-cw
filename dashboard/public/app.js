@@ -10,7 +10,6 @@
 let currentPeriod = new URLSearchParams(location.search).get('period') || 'all';
 let claimsChart = null;
 let typeChart = null;
-let proportionChart = null;
 let typeLabels = {};
 let errorView = 'grouped';
 let errorGroupsCache = null;
@@ -246,11 +245,7 @@ function updateCards(summary) {
   }
   html += '</div>';
 
-  html += `<div class="card">
-    <div class="label">📊 По типам скидок</div>
-    <div style="flex:1;min-height:100px"><canvas id="proportionChart"></canvas></div>
-  </div>`;
-
+  // Карточка 2: всего архивировано (fixed-коды, изъятые при перезагрузке)
   html += `<div class="card">
     <div class="label">Всего архивированных промокодов</div>
     <div style="display:flex;justify-content:flex-end"><div class="value purple">${fmtNumber(summary.archived || 0)}</div></div>`;
@@ -266,7 +261,66 @@ function updateCards(summary) {
   }
   html += '</div>';
 
+  // Карточка 3: лимиты по ролям (из конфига бота, summary.limits)
+  html += renderLimitsCard(summary);
+
   container.innerHTML = html;
+}
+
+/** Порядок ролей в карточке лимитов. */
+const ROLE_ORDER = ['org', 'hr', 'volunteer'];
+const ROLE_LABELS = { org: 'org', hr: 'HR', volunteer: 'вол.' };
+
+/** Форматирует значение лимита: -1 → ∞, 0 → 0, N → N. */
+function fmtLimit(val) {
+  if (val === -1) return '∞';
+  return String(val);
+}
+
+/** Обрезает длинное название типа для узкой колонки таблицы. */
+function truncateLabel(label) {
+  return label.length > 14 ? `${label.slice(0, 13)}…` : label;
+}
+
+/**
+ * Карточка «Лимиты по ролям»: таблица role × (total + типы скидок).
+ * Отсутствующая роль в limits означает «нет доступа» — показываем прочерк.
+ */
+function renderLimitsCard(summary) {
+  const limits = summary.limits || {};
+  const roles = ROLE_ORDER.filter((role) => limits[role]);
+  let html = `<div class="card">
+    <div class="label">Лимиты по ролям</div>`;
+
+  if (roles.length === 0) {
+    html += '<div style="color:#6e7681;font-size:12px">Конфигурация недоступна</div>';
+    return `${html}</div>`;
+  }
+
+  const types = summary.availableTypes || [];
+  const rows = ['total', ...types];
+
+  html += `<div style="display:grid;grid-template-columns:auto repeat(${roles.length}, 1fr);gap:2px 10px;font-size:11px;margin-top:6px">`;
+
+  // Заголовок: пустая ячейка + роли
+  html += '<span></span>';
+  for (const role of roles) {
+    html += `<span style="text-align:right;color:var(--text-secondary)">${ROLE_LABELS[role]}</span>`;
+  }
+
+  for (const key of rows) {
+    const label = key === 'total' ? 'всего' : truncateLabel(typeLabel(key, summary.typeLabels));
+    html += `<span style="text-align:right;white-space:nowrap">${label}</span>`;
+    for (const role of roles) {
+      const val = limits[role][key];
+      const text = val === undefined ? '—' : fmtLimit(val);
+      html += `<span style="text-align:right">${text}</span>`;
+    }
+  }
+  html += '</div>';
+
+  html += '</div>';
+  return html;
 }
 
 function updateFilteredTotal(summary) {
@@ -466,58 +520,6 @@ function getTopTypeCount(userId, topType, byType) {
   if (!topType || !byType[topType]) return 0;
   const entry = byType[topType].find((l) => l.userId === userId);
   return entry ? entry.claims : 0;
-}
-
-function renderProportionChart(summary) {
-  if (proportionChart) {
-    proportionChart.destroy();
-    proportionChart = null;
-  }
-  const types = summary.availableTypes;
-  if (!types || types.length === 0) return;
-  const canvas = document.getElementById('proportionChart');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const totals = types.map((t) => summary.claimsByTypeAllTime?.[t] || 0);
-  if (totals.every((v) => v === 0)) return;
-  const labels = types.map((t) => typeLabel(t, summary.typeLabels));
-  const ct = getChartTheme();
-  if (proportionChart) {
-    proportionChart.data.labels = labels;
-    proportionChart.data.datasets[0].data = totals;
-    proportionChart.data.datasets[0].backgroundColor = types.map(
-      (_, i) => CHART_COLORS[i % CHART_COLORS.length].border
-    );
-    proportionChart.options.plugins.legend.position = 'bottom';
-    proportionChart.options.plugins.legend.labels.color = ct.legendColor;
-    proportionChart.update('none');
-    return;
-  }
-  proportionChart = new Chart(ctx, {
-    type: 'doughnut',
-    data: {
-      labels,
-      datasets: [
-        {
-          data: totals,
-          backgroundColor: types.map((_, i) => CHART_COLORS[i % CHART_COLORS.length].border),
-          borderWidth: 0,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      layout: { padding: 0 },
-      cutout: '40%',
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { color: ct.legendColor, boxWidth: 10, padding: 8, font: { size: 10 } },
-        },
-      },
-    },
-  });
 }
 
 function renderTopUsers(response, summary, containerEl) {
@@ -950,7 +952,6 @@ async function loadAll() {
     // Section 1: unfiltered (all-time)
     if (summary) {
       updateCards(summary);
-      renderProportionChart(summary);
     }
     if (usersAllTime && summary) {
       renderTopUsers(usersAllTime, summary, document.getElementById('leadersContainer'));
@@ -1055,10 +1056,6 @@ for (const btn of document.querySelectorAll('.theme-btn')) {
     if (typeChart) {
       typeChart.destroy();
       typeChart = null;
-    }
-    if (proportionChart) {
-      proportionChart.destroy();
-      proportionChart = null;
     }
     loadAll();
   });

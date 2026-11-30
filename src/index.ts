@@ -25,6 +25,7 @@ export { FileProcessor };
  *   GET /health          — статус воркера
  *   GET /health/telegram — состояние webhook Telegram (кэш 5 мин)
  *   GET /health/config   — публичная конфигурация бота (кэш 5 мин)
+ *   GET /api/config      — бизнес-конфиг для дашборда (типы, лимиты; без кэша)
  */
 
 import hrListRaw from '../hardcoded/hardcoded_hr.txt' with { type: 'text' };
@@ -191,6 +192,27 @@ async function getTelegramHealth(config: AppConfig, db: Database): Promise<unkno
 }
 
 /**
+ * Публичная бизнес-конфигурация (без секретов и без сетевых проб).
+ *
+ * Единый источник для двух потребителей:
+ * - GET /api/config — данные для дашборда (типы, лимиты, режим);
+ * - /health/config — health-плашка (статус + Agreemod-проба).
+ */
+function buildPublicConfig(config: AppConfig) {
+  return {
+    mode: config.useAgreemod ? 'Agreemod' : 'Hardcoded',
+    currentYear: config.currentYear,
+    discountTypes: config.discountTypes,
+    limits: config.limits,
+    lists: {
+      org: config.orgList.length,
+      hr: config.hrList.length,
+      volunteer: config.volunteerList.length,
+    },
+  };
+}
+
+/**
  * Публичная конфигурация бота для дашборда (кэш 5 мин).
  *
  * Безопасное подмножество /showconfig: режим, Agreemod URL и статус,
@@ -219,15 +241,9 @@ async function getConfigHealth(config: AppConfig): Promise<unknown> {
 
   const result = {
     status: 'ok',
-    mode: config.useAgreemod ? 'Agreemod' : 'Hardcoded',
+    ...buildPublicConfig(config),
     agreemodUrl: config.agreemodUrl || '',
     agreemodStatus,
-    currentYear: config.currentYear,
-    lists: {
-      org: config.orgList.length,
-      hr: config.hrList.length,
-      volunteer: config.volunteerList.length,
-    },
   };
 
   configHealthCache = { at: now, data: result };
@@ -306,6 +322,11 @@ export default {
 
       if (url.pathname === '/health/config') {
         return jsonResponse(await getConfigHealth(config));
+      }
+
+      // Публичный бизнес-конфиг для дашборда (без секретов, без Agreemod-пробы).
+      if (url.pathname === '/api/config') {
+        return jsonResponse(buildPublicConfig(config));
       }
 
       const agreemod = new AgreemodClient(

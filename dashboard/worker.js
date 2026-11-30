@@ -12,17 +12,53 @@
  * для SPA-маршрутов.
  */
 
-const DISCOUNT_TYPES = [
-  { id: 'percent20', discountName: '20%', category: 'percentage' },
-  { id: 'first_wave_price', discountName: 'Цена первой волны (4095)', category: 'fixed' },
-  { id: 'minimal_price', discountName: 'Минимальная цена (1575)', category: 'fixed' },
-];
-
 const ERROR_CONDITIONS = `(
   (event_type = 'auth' AND result IN ('error', 'not_found', 'denied', 'no_username'))
   OR (event_type = 'claim' AND result IN ('no_codes', 'limit_exceeded'))
   OR (event_type = 'system_error' AND result = 'error')
 )`;
+
+/**
+ * Бизнес-конфиг бота (GET /api/config через service binding).
+ *
+ * Типы скидок и лимиты — единый источник истины в app.config.ts бота,
+ * дашборд их не дублирует. При недоступности бота возвращает null —
+ * вызывающий код переходит на типы из D1 (fallback).
+ */
+async function getBusinessConfig(env) {
+  if (!env.BOT) return null;
+  try {
+    const resp = await env.BOT.fetch('https://bot/api/config', {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return null;
+    const config = await resp.json();
+    if (!Array.isArray(config?.discountTypes)) return null;
+    return config;
+  } catch (e) {
+    console.error(
+      JSON.stringify({
+        event: 'bot_config_error',
+        error: e instanceof Error ? e.message : String(e),
+      })
+    );
+    return null;
+  }
+}
+
+/**
+ * Собирает карту подписей типов из конфига бота.
+ * Типы без записи в конфиге (старые, удалённые) подписи не получают —
+ * фронтенд показывает их id.
+ */
+function buildTypeLabels(businessConfig) {
+  const labels = {};
+  if (!businessConfig) return labels;
+  for (const dt of businessConfig.discountTypes) {
+    labels[dt.id] = dt.discountName;
+  }
+  return labels;
+}
 
 function timeLowerBound(period) {
   switch (period) {
@@ -129,9 +165,9 @@ async function withCache(request, ttl, handler) {
  */
 async function routeRequest(request, env, url) {
   try {
-    if (url.pathname === '/api/metrics/summary') return summary(env.DB, url);
-    if (url.pathname === '/api/metrics/timeseries') return timeseries(env.DB, url);
-    if (url.pathname === '/api/metrics/users') return users(env.DB, url);
+    if (url.pathname === '/api/metrics/summary') return summary(env.DB, url, env);
+    if (url.pathname === '/api/metrics/timeseries') return timeseries(env.DB, url, env);
+    if (url.pathname === '/api/metrics/users') return users(env.DB, url, env);
     if (url.pathname === '/api/metrics/health') return health(env.DB, env);
     if (url.pathname === '/api/metrics/errors') {
       if (url.searchParams.get('grouped') === '1') return errorsGrouped(env.DB, url);
@@ -145,9 +181,10 @@ async function routeRequest(request, env, url) {
   return env.ASSETS.fetch(request);
 }
 
-async function summary(db, url) {
+async function summary(db, url, env) {
   const period = url.searchParams.get('period') ?? '7d';
   const lower = timeLowerBound(period);
+  const businessConfig = await getBusinessConfig(env);
 
   // Консолидация: 5 запросов вместо 9 за счёт условной агрегации
   // (период + всё время в одном запросе через SUM(CASE WHEN ...)).
@@ -240,10 +277,19 @@ async function summary(db, url) {
     archived += cnt;
   }
 
-  const availableTypes = DISCOUNT_TYPES.map((dt) => dt.id).filter((id) => typeSet.has(id));
-  const typeLabels = {};
-  for (const dt of DISCOUNT_TYPES) typeLabels[dt.id] = dt.discountName;
-  const fixedTypes = DISCOUNT_TYPES.filter((dt) => dt.category === 'fixed').map((dt) => dt.id);
+  // Все известные типы: из конфига бота + из D1 (включая старые, удалённые
+  // из конфига — они остаются видимыми в статистике). archived — технический
+  // тип БД, пользователем не является, в списки не попадает.
+  const configTypeIds = businessConfig ? businessConfig.discountTypes.map((dt) => dt.id) : [];
+  const typeUniverse = Array.from(new Set([...configTypeIds, ...typeSet])).filter(
+    (t) => t && t !== 'archived'
+  );
+  const availableTypes = typeUniverse.filter((id) => typeSet.has(id));
+  const typeLabels = buildTypeLabels(businessConfig);
+  const fixedTypes = businessConfig
+    ? businessConfig.discountTypes.filter((dt) => dt.category === 'fixed').map((dt) => dt.id)
+    : [];
+  const limits = businessConfig?.limits ?? {};
 
   const uniqueUsers = Number(uniqueRows[0]?.cnt_period ?? 0);
   const uniqueUsersAllTime = Number(uniqueRows[0]?.cnt_all ?? 0);
@@ -265,12 +311,14 @@ async function summary(db, url) {
     availableTypes,
     typeLabels,
     fixedTypes,
+    limits,
   });
 }
 
-async function timeseries(db, url) {
+async function timeseries(db, url, env) {
   const period = url.searchParams.get('period') ?? '7d';
   const lower = timeLowerBound(period);
+  const businessConfig = await getBusinessConfig(env);
   const granularity = period === '24h' ? 'hour' : 'day';
   const dateExpr =
     granularity === 'hour'
@@ -287,7 +335,10 @@ async function timeseries(db, url) {
     const type = String(row.discount_type ?? '');
     if (type) allTypes.add(type);
   }
-  const types = DISCOUNT_TYPES.map((dt) => dt.id).filter((id) => allTypes.has(id));
+  const configTypeIds = businessConfig ? businessConfig.discountTypes.map((dt) => dt.id) : [];
+  const types = Array.from(new Set([...configTypeIds, ...allTypes])).filter((id) =>
+    allTypes.has(id)
+  );
 
   const bySlot = new Map();
   const slotLabels = new Map();
@@ -311,13 +362,14 @@ async function timeseries(db, url) {
   return json(200, { types, points, granularity });
 }
 
-async function users(db, url) {
+async function users(db, url, env) {
   const period = url.searchParams.get('period') ?? '7d';
   const limit = Number(url.searchParams.get('limit')) || 5;
   const typeFilter = url.searchParams.get('type') ?? '';
   const lower = timeLowerBound(period);
   const safeLimit = Math.min(limit, 50);
-  const typeNames = DISCOUNT_TYPES.map((dt) => dt.id);
+  const businessConfig = await getBusinessConfig(env);
+  const typeNames = businessConfig ? businessConfig.discountTypes.map((dt) => dt.id) : [];
 
   // Один запрос вместо двух: период и всё время считаются вместе
   // через условную агрегацию (cnt — за период, cnt_all — за всё время).
@@ -394,8 +446,11 @@ async function users(db, url) {
     entry.claimsAllTime = allTime;
   }
 
+  const typeUniverse = Array.from(
+    new Set([...typeNames, ...Array.from(userByType.values()).flatMap((m) => Array.from(m.keys()))])
+  );
   const byType = {};
-  for (const tn of typeNames) {
+  for (const tn of typeUniverse) {
     const leaders = [];
     for (const [uid, typeMap] of userByType) {
       if (typeMap.has(tn)) {
