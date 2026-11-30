@@ -915,9 +915,11 @@ function renderServerStatus(health) {
     `<div class="srv-row"><b>Worker:</b> ${health?.workerOk ? 'отвечает' : 'недоступен'}${health?.workerStatus ? ` (HTTP ${health.workerStatus})` : ''}</div>`
   );
   if (cfg) {
+    // Agreemod URL — из health-диагностики (/health/config), статус — оттуда же.
+    const agreemodUrl = cfgHealth?.agreemodUrl || '';
     const agreemodLine =
-      cfg.mode === 'Agreemod' && cfg.agreemodUrl
-        ? `${cfgHealth?.agreemodStatus || '—'} (${cfg.agreemodUrl})`
+      cfg.mode === 'Agreemod' && agreemodUrl
+        ? `${cfgHealth?.agreemodStatus || '—'} (${agreemodUrl})`
         : cfgHealth?.agreemodStatus || '—';
     lines.push(
       `<div class="srv-row"><b>Конфигурация:</b> ${cfg.mode}, Agreemod ${agreemodLine}, год ${cfg.currentYear}, списки org ${cfg.lists?.org ?? 0} / hr ${cfg.lists?.hr ?? 0} / vol ${cfg.lists?.volunteer ?? 0}</div>`
