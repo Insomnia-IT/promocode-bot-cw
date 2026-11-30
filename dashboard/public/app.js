@@ -301,7 +301,8 @@ function renderLimitsCard(summary) {
   const rows = ['total', ...types];
 
   // Колонки: подписи — auto (переносятся), значения — фиксированные 34px.
-  html += `<div style="display:grid;grid-template-columns:auto repeat(${roles.length}, 34px);gap:2px 10px;font-size:11px;margin-top:6px">`;
+  // Таблица выровнена по центру карточки, не растягивается на всю ширину.
+  html += `<div style="display:grid;grid-template-columns:auto repeat(${roles.length}, 34px);gap:2px 10px;font-size:11px;margin-top:6px;width:fit-content;margin-left:auto;margin-right:auto">`;
 
   // Заголовок: пустая ячейка + роли
   html += '<span></span>';
