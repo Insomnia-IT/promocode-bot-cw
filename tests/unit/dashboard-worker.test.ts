@@ -14,7 +14,8 @@ import worker from '../../dashboard/worker.js';
  * bind() возвращает НОВЫЙ statement (не мутирует текущий). Так ловится
  * регрессия «потеряли результат bind()» (баг 724d9c2).
  */
-function makeDb() {
+/** Мок D1: prepareCount считает запросы, custom задаёт содержимое результатов. */
+function makeDb(custom = {}) {
   const state = { prepareCount: 0 };
   function makeStmt(requiresBind) {
     const stmt = {
@@ -25,6 +26,7 @@ function makeDb() {
         if (requiresBind) {
           throw new Error('all() called on statement with unbound parameters');
         }
+        if (custom.results) return { results: custom.results };
         return { results: [] };
       },
     };
@@ -48,6 +50,39 @@ function makeCache() {
     put: vi.fn(async (req, res) => {
       store.set(req.url, res);
     }),
+  };
+}
+
+/** Ответ бота GET /api/config: типы и лимиты — единый источник для дашборда. */
+const BOT_CONFIG = {
+  mode: 'Agreemod',
+  currentYear: 2026,
+  discountTypes: [
+    { id: 'percent20', discountName: '20%', category: 'percentage' },
+    { id: 'first_wave_price', discountName: 'Цена первой волны (4095)', category: 'fixed' },
+    { id: 'minimal_price', discountName: 'Минимальная цена (1575)', category: 'fixed' },
+  ],
+  limits: {
+    org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
+    hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+    volunteer: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
+  },
+  lists: { org: 84, hr: 69, volunteer: 0 },
+};
+
+/**
+ * Мок service binding BOT: /api/config отдаёт BOT_CONFIG, /health/* — статус-заглушку.
+ * used=false — бот полностью недоступен (fallback-тесты).
+ */
+function makeBot(config = BOT_CONFIG, used = true) {
+  return {
+    fetch: async (url) => {
+      if (!used) throw new Error('bot down');
+      if (url.includes('/api/config')) {
+        return new Response(JSON.stringify(config), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+    },
   };
 }
 
@@ -155,6 +190,145 @@ describe('dashboard worker: bind() не теряется', () => {
     const res = await worker.fetch(req('/api/metrics/errors?period=7d&grouped=0'), env);
     expect(res.status).toBe(200);
     expect(state.prepareCount).toBe(1);
+  });
+});
+
+describe('dashboard worker: конфигурация типов из бота', () => {
+  it('summary отдаёт подписи типов из /api/config', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    const body = await res.json();
+    expect(body.typeLabels.percent20).toBe('20%');
+    expect(body.typeLabels.first_wave_price).toBe('Цена первой волны (4095)');
+    expect(body.fixedTypes).toEqual(['first_wave_price', 'minimal_price']);
+  });
+
+  it('summary отдаёт лимиты по ролям из /api/config', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    const body = await res.json();
+    expect(body.limits.org.percent20).toBe(-1);
+    expect(body.limits.hr.first_wave_price).toBe(0);
+  });
+
+  it('тип есть в конфиге, но нет в D1 — не попадает в availableTypes', async () => {
+    const { db } = makeDb({ results: [] });
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    const body = await res.json();
+    expect(body.availableTypes).toEqual([]);
+  });
+
+  it('тип есть только в D1 (старый) — попадает в availableTypes с label = id', async () => {
+    // Первый запрос (log_code_usage) вернёт старый old_type, остальные — пусто.
+    let n = 0;
+    const state = { prepareCount: 0 };
+    const db = {
+      prepare() {
+        state.prepareCount++;
+        const isFirst = n++ === 0;
+        const results = isFirst ? [{ type: 'old_type', cnt_all: 2, cnt_period: 2 }] : [];
+        return {
+          bind() {
+            return this;
+          },
+          async all() {
+            return { results };
+          },
+        };
+      },
+    };
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    const body = await res.json();
+    expect(body.availableTypes).toEqual(['old_type']);
+    expect(body.typeLabels.old_type).toBeUndefined();
+    expect(body.claimsByType.old_type).toBe(2);
+  });
+
+  it('BOT недоступен — fallback: availableTypes только из D1, labels пустые', async () => {
+    let n = 0;
+    const state = { prepareCount: 0 };
+    const db = {
+      prepare() {
+        state.prepareCount++;
+        const isFirst = n++ === 0;
+        const results = isFirst ? [{ type: 'legacy_type', cnt_all: 1, cnt_period: 1 }] : [];
+        return {
+          bind() {
+            return this;
+          },
+          async all() {
+            return { results };
+          },
+        };
+      },
+    };
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot(BOT_CONFIG, false);
+
+    const res = await worker.fetch(req('/api/metrics/summary?period=7d'), env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.availableTypes).toEqual(['legacy_type']);
+    expect(body.typeLabels).toEqual({});
+    expect(body.fixedTypes).toEqual([]);
+    expect(body.limits).toEqual({});
+  });
+
+  it('timeseries: типы берутся из config + D1', async () => {
+    const state = { prepareCount: 0 };
+    const db = {
+      prepare() {
+        state.prepareCount++;
+        const results = [{ day: '2026-11-30', discount_type: 'percent20', cnt: 3 }];
+        return {
+          bind() {
+            return this;
+          },
+          async all() {
+            return { results };
+          },
+        };
+      },
+    };
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/timeseries?period=7d'), env);
+    const body = await res.json();
+    expect(body.types).toEqual(['percent20']);
+  });
+
+  it('users: by_type содержит ключи всех известных типов', async () => {
+    const { db } = makeDb();
+    const cache = makeCache();
+    const env = makeEnv(db, cache);
+    env.BOT = makeBot();
+
+    const res = await worker.fetch(req('/api/metrics/users?period=7d&limit=5'), env);
+    const body = await res.json();
+    expect(Object.keys(body.by_type).sort()).toEqual([
+      'first_wave_price',
+      'minimal_price',
+      'percent20',
+    ]);
   });
 });
 
