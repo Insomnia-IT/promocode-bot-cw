@@ -55,9 +55,9 @@ describe('roleFromAgreemod', () => {
   });
 
   it('возвращает volunteer для участия с ролью "лидер нефед. локации"', () => {
-    expect(
-      roleFromAgreemod(makeContact([{ role: 'лидер нефед. локации' }]), mockConfig())
-    ).toBe('volunteer');
+    expect(roleFromAgreemod(makeContact([{ role: 'лидер нефед. локации' }]), mockConfig())).toBe(
+      'volunteer'
+    );
   });
 
   it('возвращает volunteer для участия с ролью "медик"', () => {

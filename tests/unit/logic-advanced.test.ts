@@ -516,6 +516,17 @@ describe('getAvailableDiscountTypes', () => {
     );
     expect(result).toEqual([]);
   });
+
+  it('не показывает тип, отсутствующий в лимитах роли', () => {
+    const cfg = mockConfig({
+      discountTypes: [
+        ...mockConfig().discountTypes,
+        { id: 'new_type', discountName: 'Новый тип', category: 'fixed' },
+      ],
+    });
+    const result = getAvailableDiscountTypes(mockPerson('volunteer'), cfg);
+    expect(result.map((r) => r.type)).not.toContain('new_type');
+  });
 });
 
 // ============================================================================

@@ -275,6 +275,9 @@ export async function canClaim(
 
 /**
  * Возвращает список типов скидок, доступных пользователю согласно лимитам.
+ *
+ * Отсутствующий в limits тип означает «нет доступа» (как и 0): кнопка не показывается.
+ * Доступ даёт только -1 (безлимит) или положительный лимит.
  */
 export function getAvailableDiscountTypes(
   person: Person,
@@ -284,7 +287,11 @@ export function getAvailableDiscountTypes(
   if (!limits) return [];
 
   return config.discountTypes
-    .filter((dt) => limits[dt.id] !== 0)
+    .filter((dt) => {
+      const limit = limits[dt.id];
+      if (limit === undefined) return false;
+      return limit === -1 || limit > 0;
+    })
     .map((dt) => ({ type: dt.id, buttonText: dt.discountName }));
 }
 
