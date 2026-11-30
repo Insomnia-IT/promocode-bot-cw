@@ -149,7 +149,8 @@ npm run lint
    ```json
    {"username": "user2", "expectedRole": "volunteer", "hardcodedGroups": []}
    ```
-   HR-роль присваивается, если `participation.direction_uuid === hrDirectionUuid`. Без совпадения — `volunteer`.
+   HR-роль присваивается, если хотя бы одно волонтёрское участие за текущий год имеет
+   `direction_uuid === hrDirectionUuid` (порядок участий не важен). Без совпадения — `volunteer`.
    
    Файл в `.gitignore` — имена не публикуются.
 
@@ -196,8 +197,8 @@ functions: 90%, lines: 75%). Не блокируют CI, используютс�
 ```typescript
 /**
  * Определяет роль пользователя из данных Agreemod API.
- * Использует participations: фильтр по currentYear → orgStatuses
- * → volunteerStatuses + direction_uuid для HR.
+ * Использует participations: фильтр по currentYear → полный проход по всем
+ * участиям года: orgStatuses → org; volunteerStatuses + direction_uuid → hr/volunteer.
  * @param contact — контакт из Agreemod API
  * @param config — конфигурация (orgStatuses, volunteerStatuses, hrDirectionUuid, currentYear)
  * @returns роль ('org', 'hr', 'volunteer') или null если не определена

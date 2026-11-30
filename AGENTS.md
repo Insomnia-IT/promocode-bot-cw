@@ -294,6 +294,11 @@ type Role = 'org' | 'hr' | 'volunteer';
 | `volunteer` | Волонтёр | Agreemod: participations с ролью из `volunteerStatuses` без HR UUID. Hardcoded: `hardcoded_volunteer.txt` |
 | `admin` | Администратор | username в массиве `ADMINS` из конфига |
 
+**Определение роли в Agreemod:** просматриваются ВСЕ participations текущего года,
+порядок участий в ответе API не важен. Приоритет: org > hr > volunteer.
+HR — подтип волонтёра: пользователь получает hr, если хотя бы одно его волонтёрское
+участие относится к HR-направлению. Org-участие в HR-направлении остаётся org.
+
 **Приоритет при дублировании в hardcoded-списках:** org > hr > volunteer.
 
 ### 9.2 Аутентификация

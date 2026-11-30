@@ -118,11 +118,11 @@ Worker обрабатывает четыре типа запросов:
       │   ├── успех → logic.roleFromAgreemod()
       │   │   ├── filter participations by year === currentYear
       │   │   │   ├── нет участий → отказ
-      │   │   │   └── есть участия → проверка ролей:
-      │   │   │       ├── роль в config.orgStatuses → org
-      │   │   │       ├── роль в config.volunteerStatuses:
-      │   │   │       │   ├── direction_uuid === hrDirectionUuid → hr
-      │   │   │       │   └── иначе → volunteer
+      │   │   │   └── есть участия → полный проход по всем участиям (порядок не важен):
+      │   │   │       ├── любая роль в config.orgStatuses → org
+      │   │   │       ├── любая роль в config.volunteerStatuses:
+      │   │   │       │   ├── хотя бы одно участие с direction_uuid === hrDirectionUuid → hr
+      │   │   │       │   └── ни одного совпадения → volunteer
       │   │   │       └── роль не из списков → отказ
       │   ├── not found → отказ
       │   └── ошибка сети/API → systemError
