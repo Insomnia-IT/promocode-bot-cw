@@ -54,10 +54,14 @@ describe('roleFromAgreemod', () => {
     );
   });
 
-  it('возвращает org для участия с ролью "лидер нефед. локации"', () => {
-    expect(roleFromAgreemod(makeContact([{ role: 'лидер нефед. локации' }]), mockConfig())).toBe(
-      'org'
-    );
+  it('возвращает volunteer для участия с ролью "лидер нефед. локации"', () => {
+    expect(
+      roleFromAgreemod(makeContact([{ role: 'лидер нефед. локации' }]), mockConfig())
+    ).toBe('volunteer');
+  });
+
+  it('возвращает volunteer для участия с ролью "медик"', () => {
+    expect(roleFromAgreemod(makeContact([{ role: 'медик' }]), mockConfig())).toBe('volunteer');
   });
 
   it('возвращает hr для волонтёра с совпадающим hrDirectionUuid', () => {
@@ -83,7 +87,7 @@ describe('roleFromAgreemod', () => {
   });
 
   it('возвращает null для неизвестной роли', () => {
-    expect(roleFromAgreemod(makeContact([{ role: 'медик' }]), mockConfig())).toBeNull();
+    expect(roleFromAgreemod(makeContact([{ role: 'свои (плюсодин)' }]), mockConfig())).toBeNull();
   });
 
   it('возвращает hr если HR-участие идёт после обычного волонтёрского (регрессия)', () => {

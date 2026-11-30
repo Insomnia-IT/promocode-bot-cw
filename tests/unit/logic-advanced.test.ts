@@ -319,18 +319,18 @@ describe('authenticateUser', () => {
         uuid: 'test',
         nickname: 'test',
         lastname: '',
-        name: 'Medic',
+        name: 'Plus One',
         telegram: null,
         email: null,
         second_email: null,
         phone_number: null,
-        role: 'медик',
-        volunteer: ['медик'],
+        role: 'свои (плюсодин)',
+        volunteer: ['свои (плюсодин)'],
         organize: [],
-        participations: [{ year: 2026, direction_uuid: '', role: 'медик' }],
+        participations: [{ year: 2026, direction_uuid: '', role: 'свои (плюсодин)' }],
       }),
     } as unknown as AgreemodClient;
-    const result = await authenticateUser('medic', 'Medic', 1, cfg, agreemod);
+    const result = await authenticateUser('plusone', 'Plus One', 1, cfg, agreemod);
     expect(result.person).toBeNull();
     expect(result.errorText).toBeDefined();
   });

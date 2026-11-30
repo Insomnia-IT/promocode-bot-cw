@@ -9,8 +9,14 @@ const appConfig: AppPublicConfig = {
   requestLimitSeconds: 0.1,
   hrDirectionUuid: '',
   currentYear: 2026,
-  orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
-  volunteerStatuses: ['волонтёр'],
+  orgStatuses: ['организатор', 'бригадир', 'зам. руководителя'],
+  volunteerStatuses: [
+    'волонтёр',
+    'волонтёр нефед. локации',
+    'медик',
+    'лектор',
+    'лидер нефед. локации',
+  ],
   discountTypes: [
     { id: 'percent20', discountName: '20%', category: 'percentage' },
     { id: 'first_wave_price', discountName: 'Цена первой волны', category: 'fixed' },

@@ -77,8 +77,14 @@ function makeConfig(user: TestUserFixture): AppConfig {
     agreemodPassword: '',
     hrDirectionUuid: HR_DIRECTION_UUID,
     currentYear: 2026,
-    orgStatuses: ['организатор', 'бригадир', 'зам. руководителя', 'лидер нефед. локации'],
-    volunteerStatuses: ['волонтёр'],
+    orgStatuses: ['организатор', 'бригадир', 'зам. руководителя'],
+    volunteerStatuses: [
+      'волонтёр',
+      'волонтёр нефед. локации',
+      'медик',
+      'лектор',
+      'лидер нефед. локации',
+    ],
     limits: {
       org: { total: -1, percent20: -1, first_wave_price: -1, minimal_price: -1 },
       hr: { total: -1, percent20: -1, first_wave_price: 0, minimal_price: 0 },
