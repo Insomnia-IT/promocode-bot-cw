@@ -24,11 +24,13 @@ import type { AgreemodContact, PendingRow, Person, Role, TopClaimer, UserStatRow
  * Определяет роль пользователя из данных Agreemod API.
  *
  * Использует только поле participations из ответа API.
- * Алгоритм:
+ * Алгоритм (порядок участий в массиве не важен):
  * 1. Фильтр participations по currentYear
  * 2. Если нет participations за текущий год → null (доступ запрещён)
- * 3. Проверка статусов из config.orgStatuses (приоритет org)
- * 4. Проверка статусов из config.volunteerStatuses + direction_uuid
+ * 3. Полный проход: любая роль из config.orgStatuses → org
+ * 4. Полный проход: роль из config.volunteerStatuses →
+ *    hr если direction_uuid совпадает с hrDirectionUuid, иначе volunteer
+ *    (HR — подтип волонтёра)
  *
  * @param contact — контакт из Agreemod API
  * @param config — конфигурация приложения (orgStatuses, volunteerStatuses, hrDirectionUuid, currentYear)
@@ -52,19 +54,25 @@ export function roleFromAgreemod(contact: AgreemodContact, config: AppConfig): R
     }
   }
 
-  // 5. Волонтёр: проверяем role + direction_uuid для HR
+  // 5. Волонтёрские участия: HR — если хотя бы одно относится к HR-направлению.
+  //    Продолжаем скан после первого волонтёрского участия — оно может быть не HR.
+  let hasVolunteer = false;
   for (const p of thisYearParts) {
-    if (volSet.has(p.role?.toLowerCase() ?? '')) {
-      if (
-        config.hrDirectionUuid &&
-        p.direction_uuid?.toLowerCase() === config.hrDirectionUuid.toLowerCase()
-      ) {
-        return 'hr';
-      }
-      return 'volunteer';
+    if (!volSet.has(p.role?.toLowerCase() ?? '')) continue;
+
+    hasVolunteer = true;
+    if (
+      config.hrDirectionUuid &&
+      p.direction_uuid?.toLowerCase() === config.hrDirectionUuid.toLowerCase()
+    ) {
+      return 'hr';
     }
   }
 
+  // 6. Волонтёр без HR-направления
+  if (hasVolunteer) return 'volunteer';
+
+  // 7. Ни org, ни volunteer — доступ запрещён
   return null;
 }
 
