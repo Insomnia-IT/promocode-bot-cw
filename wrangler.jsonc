@@ -61,7 +61,7 @@
       "enabled": false
     }
   },
-  // ─── Staging (используется также для локальной разработки: wrangler dev --env staging) ───
+  // ─── Staging ───
   "env": {
     "staging": {
       "name": "promocode-bot-staging",

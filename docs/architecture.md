@@ -96,14 +96,14 @@ docs/
 
 ### Маршрутизация (index.ts)
 
-Worker обрабатывает четыре типа запросов:
+Worker обрабатывает шесть типов запросов:
 
 1. **`/health`** — всегда отвечает `{ status: 'ok', timestamp }` без зависимостей (до инициализации БД и grammY)
 2. **`/health/telegram`** — состояние webhook Telegram (getWebhookInfo: `actualUrl`, pending, lastError, secretConfigured; без сверки с собственным URL — AD-017); кэш 5 мин на изоляте
 3. **`/health/config`** — публичная конфигурация (режим, Agreemod URL/статус, год, размеры списков); кэш 5 мин, без секретов
-4. **`/api/config`** — бизнес-конфиг для дашборда: `discountTypes` и `limits` из бота (AD-018)
-4. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
-5. **Всё остальное** — webhook от Telegram, обрабатывается grammY
+4. **`/api/config`** — бизнес-конфиг для дашборда: `discountTypes` и `limits` из бота (AD-018); без кэша
+5. **`scheduled()` (cron)** — keep-warm: `SELECT 1` к D1 каждую минуту (`*/1 * * * *`, только production), предотвращает холодный старт Worker на бесплатном тарифе (10ms CPU лимит, grammY init часто превышает)
+6. **Всё остальное** — webhook от Telegram, обрабатывается grammY
 
 Метрики дашборда читает отдельный Worker (`dashboard/worker.js`) напрямую из D1 — бот больше не обслуживает `/api/*`.
 

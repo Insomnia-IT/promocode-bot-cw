@@ -87,7 +87,10 @@ dashboard/
     app.js        # Логика дашборда: fetch API, Chart.js, gauge bars, auto-refresh 1h
 
 scripts/
-  ensure-txt.mjs  # Проверка hardcoded-списков перед деплоем
+  ensure-txt.mjs       # Проверка hardcoded-списков перед деплоем
+  seed-dev.mjs         # Детерминированный генератор тестовых данных для dev-D1
+  backfill-roles.mjs   # Одноразовый backfill user.role через Agreemod API
+  migrate-ae-to-d1.mjs # Одноразовая миграция исторических метрик из AE в D1
 
 tests/
   unit/           # Юнит-тесты (мок agreemod, db, metrics)
