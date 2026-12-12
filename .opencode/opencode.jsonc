@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Базовые запреты проекта. Правила агентов добавляются после этих,
+  // поэтому конкретные allow в frontmatter могут их переопределять только там,
+  // где это осознанно разрешено.
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "deny" },
+
+    // ─── Секреты: имена известны, значения агентам недоступны ───
+    { "action": "read", "resource": "*.dev.vars", "effect": "deny" },
+    { "action": "edit", "resource": "*.dev.vars", "effect": "deny" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "edit", "resource": "*.env", "effect": "deny" },
+    { "action": "edit", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": ".dev.vars.example", "effect": "allow" },
+
+    // Реальные никнеймы и данные пользователей
+    { "action": "read", "resource": "hardcoded/*.txt", "effect": "deny" },
+    { "action": "edit", "resource": "hardcoded/*.txt", "effect": "deny" },
+    { "action": "read", "resource": "tests/fixtures/test-users.json", "effect": "deny" },
+    { "action": "edit", "resource": "tests/fixtures/test-users.json", "effect": "deny" },
+
+    // SQL-дампы и одноразовые миграции с реальными данными
+    { "action": "read", "resource": "backup-*.sql", "effect": "deny" },
+    { "action": "read", "resource": "*migration-*.sql", "effect": "deny" },
+    { "action": "edit", "resource": "backup-*.sql", "effect": "deny" },
+    { "action": "edit", "resource": "*migration-*.sql", "effect": "deny" },
+
+    // Локальное состояние wrangler и сгенерированные типы
+    { "action": "read", "resource": ".wrangler/*", "effect": "deny" },
+    { "action": "read", "resource": "dashboard/.wrangler/*", "effect": "deny" },
+    { "action": "edit", "resource": "worker-configuration.d.ts", "effect": "deny" }
+  ]
+}

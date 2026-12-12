@@ -27,3 +27,7 @@ backup-*.sql
 tests/fixtures/test-users.json
 # Генерируется через npm run gen:types из wrangler.jsonc
 worker-configuration.d.ts
+# Runtime-отчёты оркестрации (state): планы этапов версионируются,
+# handoff-отчёты — нет.
+.opencode/state/*-report-*.md
+.opencode/state/stage-*-smoke.md

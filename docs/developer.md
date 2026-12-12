@@ -191,6 +191,35 @@ functions: 90%, lines: 75%). Не блокируют CI, используютс�
 
 ---
 
+## Оркестрация субагентов (OpenCode)
+
+В `.opencode/` лежит project-local оркестрация разработки (AD-021): пять ролей
+(`promocode-orchestrator`, `planner`, `implementer`, `verifier`, `reviewer`),
+права во frontmatter агентов и базовые запреты в `.opencode/opencode.jsonc`.
+Подробный обзор — `.opencode/orchestration.md`, профиль проекта и спецификация —
+`.opencode/project-profile.md` и `.opencode/orchestration-spec.md`.
+
+```bash
+# После правок агентов — перезагрузить конфиг
+opencode reload
+
+# Проверить эффективные роли и права
+opencode debug agents
+
+# Запуск (только НОВОЙ сессией: живая сессия промпт не перечитывает)
+opencode run --agent promocode-orchestrator "Задача: <описание>"
+
+# Static + behavioral проверка оркестрации
+bash .opencode/smoke-test.sh
+```
+
+Оркестратор не имеет прав на `shell`/`edit`/`execute`; единственный писатель —
+`promocode-implementer`. Deploy, миграции D1, секреты, `db:seed:dev` и
+`git commit/push` — human gates: их выполняет человек. Handoff-отчёты
+`.opencode/state/*-report-*.md` — рантайм и не коммитятся.
+
+---
+
 ## Стиль кода
 
 ### JSDoc
