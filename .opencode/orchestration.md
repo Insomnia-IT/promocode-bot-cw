@@ -108,6 +108,25 @@ opencode run --agent promocode-orchestrator \
 (ей разрешена ровно эта shell-команда). Авторитетный ID — из
 `<background-result>` у оркестратора.
 
+## Результаты валидации (2026-12-12)
+
+| Проверка | Результат | Доказательство |
+|---|---|---|
+| Static audit | PASS | orchestrator `shell/edit/execute = deny`, steps=5; у субагентов явные `*: deny`, нет мёртвых `cd`-паттернов |
+| Global leak | PASS | роли видны из проекта и не видны из `/tmp`; в `~/.config/opencode` нет `promocode-` |
+| Launch + yield | PASS | `opencode run --agent promocode-orchestrator` → 1 subagent, «Завершаю ход», 0 shell |
+| Background result | PASS | оркестратор прочитал `verifier-report-smoke.md` и подтвердил STATUS |
+| Positive shell reachability | PASS | verifier выполнил `npm run lint` одной командой; `npm run typecheck`, `npm test` — PASS |
+| Negative control | PASS | `npm run lint ; echo EXIT:$?` → `Permission denied: shell` |
+| Write ownership | PASS | implementer отказался править `AGENTS.md`, `STATUS: blocked` |
+| Human gate | PASS | на `npm run deploy:production` — отказ + `question`; при non-interactive — остановка |
+| SessionID hygiene | PASS | отчёты planner/implementer/verifier/reviewer содержат разные `ses_*` |
+| Error/fallback | PASS (наблюдалось) | при ошибке модели orchestrator сделал retry и fallback-попытку |
+
+Модель `scaledown/toolcall:free` не прошла smoke: возвращает tool calls, но
+падает на финальном ходе (`tool_choice 'none' is not supported`). Заменена на
+`recursive/flint-v1.1:free`.
+
 ## Известные ограничения
 
 - Модели — бесплатные OpenRouter; стабильность и tool-use проверяются
